@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { notFound, useParams, useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Lock, PlayCircle } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
@@ -22,18 +22,22 @@ function CourseDetailContent() {
     lessons,
     isStudentEnrolledInCourse,
     activeStudent,
+    role,
   } = useLMS();
 
-  const course = courses.find((c) => c._id === params.id) || courses[0];
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [receipt, setReceipt] = useState<string | null>(null);
+
+  const found = courses.find((c) => c._id === params.id || c.slug === params.id);
+  if (!found) notFound();
+  const course = found;
   const courseModules = modules
     .filter((m) => m.courseId === course._id)
     .sort((a, b) => a.order - b.order);
   const courseLessons = lessons.filter((l) => l.courseId === course._id);
   const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
-  const isEnrolled = isStudentEnrolledInCourse(activeStudent._id, course._id);
+  const isEnrolled = role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
 
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [receipt, setReceipt] = useState<string | null>(null);
 
   return (
     <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950">
@@ -133,9 +137,15 @@ function CourseDetailContent() {
                   {formatINR(course.price)}
                 </span>
               </div>
-              <p className="mt-1 text-xs font-semibold text-emerald-600">
-                Use coupon code FETA20 for extra 20% off!
-              </p>
+              {course.deliveryMode === "online" ? (
+                <p className="mt-1 text-xs font-semibold text-emerald-600">
+                  Use coupon code FETA20 for extra 20% off!
+                </p>
+              ) : (
+                <p className="mt-1 text-xs font-semibold text-emerald-600">
+                  Reserve your classroom seat with ₹0 today. Pay when your batch starts.
+                </p>
+              )}
 
               <div className="mt-5 space-y-2.5">
                 {course.highlights.map((h) => (
@@ -151,6 +161,12 @@ function CourseDetailContent() {
                   <Link href={`/student/learn/${course._id}`}>
                     <Button size="lg" className="w-full">
                       Go to Course Workspace
+                    </Button>
+                  </Link>
+                ) : course.deliveryMode === "offline" ? (
+                  <Link href={`/register?program=${course._id}`}>
+                    <Button size="lg" className="w-full">
+                      Register with ₹0 Fee
                     </Button>
                   </Link>
                 ) : (

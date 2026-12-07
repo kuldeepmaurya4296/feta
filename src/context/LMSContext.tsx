@@ -62,7 +62,7 @@ interface LMSState {
   roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v11";
+const STORAGE_KEY = "feta_lms_state_v13";
 
 const defaultState: LMSState = {
   role: "admin",
@@ -212,7 +212,9 @@ interface LMSContextValue extends LMSState {
   deleteAnnouncement: (annId: string) => void;
   deleteFeePayment: (feeId: string) => void;
   getStudentPaidAmount: (studentId: string) => number;
-  getStudentAttendanceRate: (studentId: string) => number;
+  /** null when no class has been marked yet (shown as "—", not 100%). */
+  getStudentAttendanceRate: (studentId: string) => number | null;
+  getCertificateStatus: (studentId: string) => { checks: CertificateCheck[]; eligible: boolean; metCount: number };
   getStudentCourseIds: (studentId: string) => string[];
   isStudentEnrolledInCourse: (studentId: string, courseId: string) => boolean;
   getCourseProgress: (studentId: string, courseId: string) => {
@@ -230,6 +232,27 @@ interface LMSContextValue extends LMSState {
 }
 
 const LMSContext = createContext<LMSContextValue | null>(null);
+
+// Id/reference helpers live outside the component so they're never treated as render-time work.
+const timeId = (prefix: string) => `${prefix}_${Date.now()}`;
+const shortRef = () => Date.now().toString().slice(-6);
+
+/** Next free number for a prefix like "FETA-2027-" (max existing + 1, so deletions never cause repeats). */
+function nextSequence(existing: string[], prefix: string, start: number, pad = 0) {
+  const max = existing
+    .filter((v) => v.startsWith(prefix))
+    .map((v) => Number(v.slice(prefix.length)))
+    .filter((n) => Number.isFinite(n))
+    .reduce((m, n) => Math.max(m, n), start);
+  return `${prefix}${String(max + 1).padStart(pad, "0")}`;
+}
+
+export interface CertificateCheck {
+  key: "attendance" | "quizzes" | "practicals" | "fees";
+  label: string;
+  met: boolean;
+  detail: string;
+}
 
 export function LMSProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<LMSState>(defaultState);
@@ -305,7 +328,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const registerStudent = (input: RegisterStudentInput) => {
     const nextNum = state.students.length + 1;
-    const rollNo = `FETA-2027-${String(nextNum).padStart(3, "0")}`;
+    const regBatch = state.batches.find((b) => b._id === input.batchId);
+    const rollYear = (regBatch?.startDate || new Date().toISOString()).slice(0, 4);
+    const rollNo = nextSequence(state.students.map((s) => s.rollNo), `FETA-${rollYear}-`, 0, 3);
     const id = `stu_${Date.now()}`;
     const colors = ["bg-teal-600", "bg-emerald-600", "bg-cyan-600", "bg-slate-700"];
     const student: Student = {
@@ -335,15 +360,17 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
 
-    const targetCourseId = input.courseId || "course_03_expert";
+    // The chosen program wins; otherwise the program the batch teaches.
+    const targetCourseId =
+      input.courseId || regBatch?.assignedCourseIds?.[0] || state.courses[0]?._id || "";
     const enrollment: Enrollment = {
       _id: `enr_${Date.now()}`,
       studentId: id,
       courseId: targetCourseId,
       enrolledAt: new Date().toISOString(),
       amountPaid: input.initialPayment,
-      paymentMode: input.paymentMode,
-      receiptNo: `FETA-RCP-${1000 + state.fees.length + 1}`,
+      paymentMode: input.initialPayment > 0 ? input.paymentMode : "Pay Later",
+      receiptNo: nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000),
     };
 
     let newPayment: FeePayment | null = null;
@@ -428,13 +455,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     courseId?: string;
   }) => {
     const payment: FeePayment = {
-      _id: `fee_${Date.now()}`,
-      receiptNo: `FETA-RCP-${1000 + state.fees.length + 1}`,
+      _id: timeId("fee"),
+      receiptNo: nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000),
       studentId: input.studentId,
-      courseId: input.courseId || "course_03_expert",
+      courseId: input.courseId || getStudentCourseIds(input.studentId)[0],
       amount: input.amount,
       mode: input.mode,
-      referenceId: input.referenceId || `REF-${Date.now().toString().slice(-6)}`,
+      referenceId: input.referenceId || `REF-${shortRef()}`,
       note: input.note || "Installment Payment",
       paidAt: new Date().toISOString().slice(0, 10),
       createdAt: new Date().toISOString(),
@@ -708,7 +735,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     paymentMode: PaymentMode;
     couponUsed?: string;
   }) => {
-    const receiptNo = `FETA-RCP-${1000 + state.fees.length + 1}`;
+    const receiptNo = nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000);
     const enrollment: Enrollment = {
       _id: `enr_${Date.now()}`,
       studentId: input.studentId,
@@ -1103,24 +1130,24 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const getStudentAttendanceRate = (studentId: string) => {
     const recs = state.attendance.filter((a) => a.studentId === studentId);
-    if (recs.length === 0) return 100;
+    if (recs.length === 0) return null;
     const presentCount = recs.filter(
       (a) => a.status === "present" || a.status === "late"
     ).length;
     return Math.round((presentCount / recs.length) * 100);
   };
 
+  // A student is in the programs they enrolled in (plus online courses they bought).
+  // The batch's program is only a fallback for students with no enrollment record,
+  // so a 90-day student no longer also gets the 60-day course.
   const getStudentCourseIds = (studentId: string) => {
+    const enrolled = state.enrollments
+      .filter((e) => e.studentId === studentId)
+      .map((e) => e.courseId);
+    if (enrolled.length) return Array.from(new Set(enrolled));
     const stu = state.students.find((s) => s._id === studentId);
     const batch = stu ? state.batches.find((b) => b._id === stu.batchId) : undefined;
-    return Array.from(
-      new Set([
-        ...(batch?.assignedCourseIds || []),
-        ...state.enrollments
-          .filter((e) => e.studentId === studentId)
-          .map((e) => e.courseId),
-      ])
-    );
+    return batch?.assignedCourseIds?.slice(0, 1) || [];
   };
 
   const isStudentEnrolledInCourse = (studentId: string, courseId: string) =>
@@ -1155,6 +1182,59 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       (f) => f.studentId === studentId && f.courseId && onlineCourseIds.has(f.courseId)
     );
     return { totalCourseFee, paidFee, pendingDue, coursePurchases };
+  };
+
+  // The four conditions the FAQ promises for the FETA certificate.
+  const getCertificateStatus = (studentId: string) => {
+    const rate = getStudentAttendanceRate(studentId);
+    const { pendingDue, totalCourseFee } = getStudentFeeSummary(studentId);
+    const offlineCourse = getStudentCourseIds(studentId)
+      .map((id) => state.courses.find((c) => c._id === id))
+      .find((c) => c && c.deliveryMode === "offline");
+    const quizModules = state.modules.filter(
+      (m) =>
+        m.courseId === offlineCourse?._id &&
+        state.quizzes.some((q) => q.moduleId === m._id && q.questions.length > 0)
+    );
+    const passed = quizModules.filter((m) =>
+      state.quizAttempts.some((a) => a.studentId === studentId && a.moduleId === m._id && a.passed)
+    ).length;
+    const subs = state.submissions.filter((x) => x.studentId === studentId);
+    const openSubs = subs.filter((x) => x.status !== "approved").length;
+
+    const checks: CertificateCheck[] = [
+      {
+        key: "attendance",
+        label: "75%+ attendance",
+        met: rate !== null && rate >= 75,
+        detail: rate === null ? "No classes marked yet" : `${rate}% so far`,
+      },
+      {
+        key: "quizzes",
+        label: "All module quizzes passed",
+        met: quizModules.length > 0 && passed === quizModules.length,
+        detail: `${passed} of ${quizModules.length} passed`,
+      },
+      {
+        key: "practicals",
+        label: "Practicals completed & approved",
+        met: subs.length > 0 && openSubs === 0,
+        detail:
+          subs.length === 0
+            ? "Nothing submitted yet"
+            : openSubs === 0
+            ? `${subs.length} approved`
+            : `${openSubs} awaiting review or changes`,
+      },
+      {
+        key: "fees",
+        label: "Course fees cleared",
+        met: totalCourseFee > 0 && pendingDue === 0,
+        detail: pendingDue === 0 ? "All paid" : `₹${pendingDue.toLocaleString("en-IN")} pending`,
+      },
+    ];
+    const metCount = checks.filter((c) => c.met).length;
+    return { checks, eligible: metCount === checks.length, metCount };
   };
 
   const resetDemoData = () => {
@@ -1219,6 +1299,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         deleteFeePayment,
         getStudentPaidAmount,
         getStudentAttendanceRate,
+        getCertificateStatus,
         getStudentCourseIds,
         isStudentEnrolledInCourse,
         getCourseProgress,

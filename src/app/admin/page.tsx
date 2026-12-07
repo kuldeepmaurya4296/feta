@@ -61,12 +61,13 @@ export default function AdminDashboardPage() {
     return acc + st.totalFee;
   }
   const totalPending = Math.max(0, totalExpected - totalCollected);
-  const avgAttendance = students.length
-    ? Math.round(
-        students.reduce((sum, s) => sum + getStudentAttendanceRate(s._id), 0) /
-          students.length
-      )
-    : 100;
+  // Average only over students who have had at least one class marked.
+  const markedRates = students
+    .map((s) => getStudentAttendanceRate(s._id))
+    .filter((r): r is number => r !== null);
+  const avgAttendance = markedRates.length
+    ? Math.round(markedRates.reduce((sum, r) => sum + r, 0) / markedRates.length)
+    : 0;
 
   const chartData = students.slice(0, 7).map((s) => {
     const paid = getStudentPaidAmount(s._id);

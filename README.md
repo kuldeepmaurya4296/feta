@@ -2,7 +2,7 @@
 
 A modern, lightweight **Learning Management System** built for **FETA (Fakhri eCommerce Training Academy)** — an initiative by **Fakhri IT Services**.
 
-Designed around FETA's **45-Day Career & Entrepreneurship Certification** methodology (**30% Theory · 40% Practical · 30% Live Implementation**), the application runs 100% on the frontend right now using a centralized MongoDB-structured `src/data/` layer with `localStorage` persistence.
+Built around FETA's three classroom programs — **Amazon Business Launchpad (30 days)**, **Amazon Professional (60 days)** and **Digital Commerce & Business Entrepreneurship Expert (90 days)** — the application runs 100% on the frontend right now using a centralized MongoDB-structured `src/data/` layer with `localStorage` persistence.
 
 ---
 
@@ -18,7 +18,7 @@ Designed around FETA's **45-Day Career & Entrepreneurship Certification** method
 ## Key Features
 
 ### 1. Public Portal (`/`, `/courses`, `/register`, `/login`)
-- **Animated Landing Page (`/`):** Interactive Three.js 3D emblem, FETA 30/40/30 methodology showcase, 45-Day Roadmap, and instant Admin/Student portal access.
+- **Animated Landing Page (`/`):** Interactive Three.js 3D emblem, theory/practical methodology showcase, program roadmap, and instant Admin/Student portal access.
 - **Multi-Course Catalog (`/courses`, `/courses/[id]`):** Filterable catalog of **Offline** and **Online** courses, syllabus accordion, free preview video, coupon checkout (`FETA20` / `FAKHRI10`), and instant unlock celebration.
 - **Detailed Student Registration (`/register`):**
   - **Offline Classroom Programs:** Supports **`₹0` registration fee (Pay Course Fee Later when batch starts)** or optional seat booking/installment + Free Bag Pack benefit.
@@ -26,7 +26,7 @@ Designed around FETA's **45-Day Career & Entrepreneurship Certification** method
 
 ### 2. Admin Workspace (`/admin/*`)
 - **Dashboard (`/admin`):** Animated KPIs, Fee Collection `BarChart`, Daily Attendance Trend `AreaChart`, Pending Dues tracker, Practical Submission approvals, and Batch Notice / Live Class link publisher.
-- **Batches & Batch Content Manager (`/admin/batches`, `/admin/batches/[id]`):** Create/edit/delete 45-Day batches, assign courses to batches, add lessons, transfer students between batches, and post batch-specific notices.
+- **Batches & Batch Content Manager (`/admin/batches`, `/admin/batches/[id]`):** Create/edit/delete batches, assign courses to batches, add lessons, transfer students between batches, and post batch-specific notices.
 - **Students Directory & 360° Profile (`/admin/students`, `/admin/students/[id]`):** Search/filter, register students, edit profiles, view Fee Ledger & Attendance Log, force lock/unlock modules per student, preview/print Certificates, and **Export CSV**.
 - **Daily Attendance (`/admin/attendance`):** Animated `Present / Late / Absent` segmented toggles, *"Mark All Present"*, and **Export CSV**.
 - **Fees & Receipts (`/admin/fees`):** Collected vs Pending Dues KPIs, Pending Dues tab with one-click *"Collect"*, printable official FETA receipts, and **Export CSV**.
@@ -36,10 +36,10 @@ Designed around FETA's **45-Day Career & Entrepreneurship Certification** method
   - **Reusable Media Uploader & Rich Text Editor:** Upload or paste URLs for Course/Lesson/Reel Thumbnails, Videos (`mp4`/`webm`/YouTube/Drive), PDFs, and Content Diagrams (via `src/lib/uploadAdapter.ts`, ready for Vercel Blob), plus native React `RichTextEditor` for lesson notes.
   - **Progression Mode Toggle:** `Sequential (Step-by-Step)` vs `Flexible (Free Navigation)`.
 - **Website Content CMS (`/admin/website`):**
-  - 4-Tab CMS with **Tabular CRUD**, **Read/Preview Dialogs**, and **`ConfirmDialog` Deletes** for **Reels & Shorts**, **Hero & Academy Info**, **FAQs**, and **45-Day Roadmap**.
+  - 4-Tab CMS with **Tabular CRUD**, **Read/Preview Dialogs**, and **`ConfirmDialog` Deletes** for **Reels & Shorts**, **Hero & Academy Info**, **FAQs**, and **Program Roadmap**.
 
 ### 3. Student Portal (`/student/*`)
-- **Dashboard (`/student`):** 45-Day progress bar, attendance %, fee balance, batch notices & live class links, and Printable Certificate preview.
+- **Dashboard (`/student`):** Program progress bar, attendance %, fee balance, batch notices & live class links, and Printable Certificate preview.
 - **Module Roadmap (`/student/courses`):** Locked vs Unlocked module cards with animated padlock shake and clear unlock rules.
 - **Dynamic Sub-Sidebar Lesson Viewer (`/student/learn/[courseId]`):**
   - Nested `Module → Lesson → Dynamic Resource Sub-Sidebar` rendering only the resources Admin added (`Pre-Quiz`, `Video`, `PDF`, `Reading & Resources`, `Practical Task`).

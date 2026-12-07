@@ -7,6 +7,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_01_launchpad",
     moduleId: "mod_c1_1",
     title: "Phase 1: Theory Foundation Checkpoint",
+    description: "Check what you learned in Theory Foundation. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 60,
     questions: [
       {
@@ -35,6 +37,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_01_launchpad",
     moduleId: "mod_c1_2",
     title: "Phase 2: Amazon Practical Final Assessment",
+    description: "Check what you learned in Amazon Practical. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -65,6 +69,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_02_professional",
     moduleId: "mod_c2_1",
     title: "Module 1: Computer Basics Checkpoint",
+    description: "Check what you learned in Computer Basics. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 60,
     questions: [
       {
@@ -93,6 +99,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_02_professional",
     moduleId: "mod_c2_2",
     title: "Module 2: Canva Designing with AI Checkpoint",
+    description: "Check what you learned in Canva Designing with AI. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -114,6 +122,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_02_professional",
     moduleId: "mod_c2_3",
     title: "Module 3: Amazon Marketplace Checkpoint",
+    description: "Check what you learned in Amazon Marketplace. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -133,6 +143,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_1",
     title: "Module 1: Computer Basics Checkpoint",
+    description: "Check what you learned in Computer Basics. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 60,
     questions: [
       {
@@ -161,6 +173,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_2",
     title: "Module 2: Canva Designing with AI Checkpoint",
+    description: "Check what you learned in Canva Designing with AI. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -182,6 +196,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_3",
     title: "Module 3: Amazon Marketplace In-Depth Checkpoint",
+    description: "Check what you learned in Amazon Marketplace In-Depth. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -214,6 +230,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_4",
     title: "Module 4: Digital Marketing Workshop Checkpoint",
+    description: "Check what you learned in Digital Marketing Workshop. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 70,
     questions: [
       {
@@ -231,6 +249,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_5",
     title: "Module 5: Personality & Communication Checkpoint",
+    description: "Check what you learned in Personality & Communication. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 75,
     questions: [
       {
@@ -252,6 +272,8 @@ export const initialQuizzes: Quiz[] = [
     courseId: "course_03_expert",
     moduleId: "mod_c3_6",
     title: "Module 6: Business Launch & Extended Support Final Quiz",
+    description: "Check what you learned in Business Launch & Extended Support. Pass to open the next module.",
+    timeLimitMinutes: 10,
     passingScore: 75,
     questions: [
       {

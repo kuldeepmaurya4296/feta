@@ -3,6 +3,11 @@ import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { LMSProvider } from "@/context/LMSContext";
 import { Toaster } from "sonner";
+import { Geist, Geist_Mono } from "next/font/google";
+
+// globals.css already uses these variables; they were never defined, so text fell back to system-ui.
+const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: {
@@ -45,7 +50,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className="h-full antialiased">
+    <html
+      lang="en-IN"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+    >
       <body
         suppressHydrationWarning
         className="min-h-full flex flex-col bg-background text-foreground font-sans"

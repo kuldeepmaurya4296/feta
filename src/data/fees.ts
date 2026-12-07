@@ -82,7 +82,7 @@ export const initialFees: FeePayment[] = [
     mode: "UPI",
     referenceId: "UPI-501122334",
     note: "Full Course Fee Cleared (90-Day Expert)",
-    paidAt: "2026-10-15",
-    createdAt: "2026-10-15T09:15:00Z",
+    paidAt: "2026-07-15",
+    createdAt: "2026-07-15T09:15:00Z",
   },
 ];

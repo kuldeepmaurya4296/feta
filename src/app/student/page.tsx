@@ -32,6 +32,7 @@ export default function StudentDashboardPage() {
     getCourseProgress,
     getStudentAttendanceRate,
     getStudentFeeSummary,
+    getCertificateStatus,
   } = useLMS();
 
   const batch = batches.find((b) => b._id === activeStudent.batchId);
@@ -52,6 +53,7 @@ export default function StudentDashboardPage() {
     (a) => a.batchId === "all" || a.batchId === activeStudent.batchId
   );
   const [certOpen, setCertOpen] = useState(false);
+  const certificate = getCertificateStatus(activeStudent._id);
 
   return (
     <AppShell portal="student">
@@ -73,7 +75,8 @@ export default function StudentDashboardPage() {
 
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20" onClick={() => setCertOpen(true)}>
-                <Award className="h-4 w-4 text-teal-300" /> View Certificate
+                <Award className="h-4 w-4 text-teal-300" />
+                {certificate.eligible ? "View Certificate" : `Certificate (${certificate.metCount}/4)`}
               </Button>
               <Link href={`/student/learn/${primaryCourseId}`}>
                 <Button size="lg">
@@ -97,8 +100,10 @@ export default function StudentDashboardPage() {
           <StatCard
             index={0}
             title="My Attendance"
-            value={`${attRate}%`}
-            subtitle={attRate >= 75 ? "Certificate eligible" : "Need 75%+"}
+            value={attRate === null ? "—" : `${attRate}%`}
+            subtitle={
+              attRate === null ? "Starts on day one" : attRate >= 75 ? "On track (75%+ needed)" : "Need 75%+"
+            }
             icon={CalendarCheck}
             accent="teal"
           />
@@ -201,6 +206,9 @@ export default function StudentDashboardPage() {
         open={certOpen}
         onOpenChange={setCertOpen}
         student={activeStudent}
+        course={myCourses.find((c) => c.deliveryMode === "offline") || myCourses[0]}
+        checks={certificate.checks}
+        eligible={certificate.eligible}
       />
     </AppShell>
   );

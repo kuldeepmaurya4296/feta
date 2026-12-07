@@ -50,7 +50,7 @@ export const initialEnrollments: Enrollment[] = [
     _id: "enr_06",
     studentId: "stu_06",
     courseId: "course_03_expert",
-    enrolledAt: "2026-10-15T09:00:00Z",
+    enrolledAt: "2026-07-15T09:00:00Z",
     amountPaid: 19500,
     paymentMode: "UPI",
     receiptNo: "FETA-RCP-1007",
@@ -87,7 +87,7 @@ export const initialQuizAttempts: QuizAttempt[] = [
     totalQuestions: 2,
     percentage: 100,
     passed: true,
-    attemptedAt: "2026-10-25T14:00:00Z",
+    attemptedAt: "2026-08-08T14:00:00Z",
   },
   {
     _id: "qa_03",
@@ -98,7 +98,7 @@ export const initialQuizAttempts: QuizAttempt[] = [
     totalQuestions: 1,
     percentage: 100,
     passed: true,
-    attemptedAt: "2026-11-05T14:00:00Z",
+    attemptedAt: "2026-08-29T14:00:00Z",
   },
   {
     _id: "qa_04",
@@ -109,6 +109,6 @@ export const initialQuizAttempts: QuizAttempt[] = [
     totalQuestions: 2,
     percentage: 100,
     passed: true,
-    attemptedAt: "2026-11-15T14:00:00Z",
+    attemptedAt: "2026-09-26T14:00:00Z",
   },
 ];

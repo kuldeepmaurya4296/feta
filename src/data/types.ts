@@ -208,7 +208,8 @@ export interface Enrollment {
   enrolledAt: string;
   amountPaid: number;
   couponUsed?: string;
-  paymentMode: PaymentMode;
+  /** "Pay Later" = seat reserved with ₹0; fee is collected from the batch start. */
+  paymentMode: PaymentMode | "Pay Later";
   receiptNo: string;
 }
 

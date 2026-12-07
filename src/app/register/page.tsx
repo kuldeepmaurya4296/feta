@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
   CheckCircle2,
@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   User,
-  Users,
 } from "lucide-react";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
@@ -55,6 +54,8 @@ const offlineFeePlans = [
 export default function DetailedStudentRegistrationPage() {
   const router = useRouter();
   const { batches, courses, registerStudent, setActiveStudentId } = useLMS();
+  const searchParams = useSearchParams();
+  const programParam = searchParams.get("program");
 
   const publishedCourses = courses.filter((c) => c.published);
   const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>("offline");
@@ -62,9 +63,21 @@ export default function DetailedStudentRegistrationPage() {
   const modeCourses = publishedCourses.filter(
     (c) => c.deliveryMode === deliveryMode
   );
+  // ?program=<id or slug> comes from the "Register" buttons on program pages.
   const [selectedCourseId, setSelectedCourseId] = useState<string>(
-    modeCourses[0]?._id || publishedCourses[0]?._id || ""
+    publishedCourses.find((c) => c._id === programParam || c.slug === programParam)?._id ||
+      modeCourses[0]?._id ||
+      publishedCourses[0]?._id ||
+      ""
   );
+
+  // Only batches that teach the chosen program (and haven't finished) are offered.
+  const batchesForCourse = (courseId: string) => {
+    const open = batches.filter((b) => b.status !== "completed");
+    const matching = open.filter((b) => (b.assignedCourseIds || []).includes(courseId));
+    return matching.length ? matching : open;
+  };
+  const [phoneError, setPhoneError] = useState("");
 
   const selectedCourse =
     modeCourses.find((c) => c._id === selectedCourseId) ||
@@ -87,7 +100,7 @@ export default function DetailedStudentRegistrationPage() {
     careerGoal: "Start an eCommerce Business",
     guardianName: "",
     guardianPhone: "",
-    batchId: batches[0]?._id || "batch_feta_01",
+    batchId: batchesForCourse(selectedCourseId)[0]?._id || "",
   });
 
   const [celebration, setCelebration] = useState<{
@@ -118,15 +131,27 @@ export default function DetailedStudentRegistrationPage() {
   const remainingDue = Math.max(0, totalCourseFee - initialPayment);
   const selectedBatch = batches.find((b) => b._id === form.batchId) || batches[0];
 
+  const chooseCourse = (courseId: string) => {
+    setSelectedCourseId(courseId);
+    setForm((f) => ({ ...f, batchId: batchesForCourse(courseId)[0]?._id || "" }));
+  };
+
   const handleModeChange = (mode: CourseDeliveryMode) => {
     setDeliveryMode(mode);
     const first = publishedCourses.find((c) => c.deliveryMode === mode);
-    if (first) setSelectedCourseId(first._id);
+    if (first) chooseCourse(first._id);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.phone || !selectedCourse) return;
+    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setPhoneError("Enter a 10-digit mobile number");
+      document.getElementById("reg-phone")?.focus();
+      return;
+    }
+    setPhoneError("");
     const { student } = registerStudent({
       ...form,
       email:
@@ -227,7 +252,7 @@ export default function DetailedStudentRegistrationPage() {
                     <label className="text-xs font-semibold">Select Course *</label>
                     <Select
                       value={selectedCourse?._id || ""}
-                      onChange={(e) => setSelectedCourseId(e.target.value)}
+                      onChange={(e) => chooseCourse(e.target.value)}
                     >
                       {modeCourses.map((c) => (
                         <option key={c._id} value={c._id}>
@@ -244,7 +269,7 @@ export default function DetailedStudentRegistrationPage() {
                         value={form.batchId}
                         onChange={(e) => setForm({ ...form, batchId: e.target.value })}
                       >
-                        {batches.map((b) => (
+                        {batchesForCourse(selectedCourse?._id || "").map((b) => (
                           <option key={b._id} value={b._id}>
                             {b.name} ({formatDate(b.startDate)})
                           </option>
@@ -277,11 +302,23 @@ export default function DetailedStudentRegistrationPage() {
                   <div>
                     <label className="text-xs font-semibold">WhatsApp / Phone *</label>
                     <Input
+                      id="reg-phone"
                       required
+                      type="tel"
+                      inputMode="numeric"
                       placeholder="+91 98765 43210"
                       value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      onChange={(e) => {
+                        setPhoneError("");
+                        setForm({ ...form, phone: e.target.value });
+                      }}
+                      aria-invalid={phoneError ? true : undefined}
                     />
+                    {phoneError && (
+                      <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                        {phoneError}
+                      </p>
+                    )}
                   </div>
                 </div>
 

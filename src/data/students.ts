@@ -109,10 +109,10 @@ export const initialStudents: Student[] = [
     phone: "+91 91110 66789",
     city: "Bhopal",
     education: "B.Tech CS",
-    batchId: "batch_feta_01",
+    batchId: "batch_feta_00",
     status: "completed",
     totalFee: 19500,
-    joinedAt: "2026-10-15",
+    joinedAt: "2026-07-15",
     completedLessonIds: [
       "les_c3_1",
       "les_c3_2",
@@ -126,7 +126,7 @@ export const initialStudents: Student[] = [
     unlockedModuleOverrides: [],
     lockedModuleOverrides: [],
     avatarColor: "bg-emerald-700",
-    createdAt: "2026-10-15T09:00:00Z",
+    createdAt: "2026-07-15T09:00:00Z",
   },
   {
     _id: "stu_07",

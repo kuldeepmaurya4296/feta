@@ -22,6 +22,7 @@ export default function CoursesCatalogPage() {
     lessons,
     isStudentEnrolledInCourse,
     activeStudent,
+    role,
   } = useLMS();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
@@ -89,10 +90,9 @@ export default function CoursesCatalogPage() {
           {filtered.map((course) => {
             const modCount = modules.filter((m) => m.courseId === course._id).length;
             const lesCount = lessons.filter((l) => l.courseId === course._id).length;
-            const isEnrolled = isStudentEnrolledInCourse(
-              activeStudent._id,
-              course._id
-            );
+            // Visitors aren't signed in: only a student session can be "enrolled".
+            const isEnrolled =
+              role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
 
             return (
               <div
@@ -160,6 +160,10 @@ export default function CoursesCatalogPage() {
                       <Button variant="mint" className="w-full">
                         Open Course
                       </Button>
+                    </Link>
+                  ) : course.deliveryMode === "offline" ? (
+                    <Link href={`/register?program=${course._id}`} className="flex-1">
+                      <Button className="w-full">Register (₹0 Fee)</Button>
                     </Link>
                   ) : (
                     <Button

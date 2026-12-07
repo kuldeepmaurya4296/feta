@@ -617,7 +617,7 @@ function LessonViewerContent() {
                   <div className="space-y-4">
                     <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-xs dark:border-teal-900 dark:bg-teal-950/30">
                       <p className="font-bold text-teal-800 dark:text-teal-200">
-                        40% Practical / 30% Live Assignment
+                        Practical Assignment
                       </p>
                       <p className="mt-1 text-slate-700 dark:text-slate-300">
                         {currentLesson.practicalPrompt}

@@ -128,7 +128,7 @@ export default function AdminStudentsPage() {
                     s.phone,
                     s.city,
                     batches.find((b) => b._id === s.batchId)?.code || "",
-                    getStudentAttendanceRate(s._id),
+                    getStudentAttendanceRate(s._id) ?? "",
                     getStudentPaidAmount(s._id),
                     s.totalFee,
                     s.status,
@@ -213,8 +213,8 @@ export default function AdminStudentsPage() {
                       {batch?.code || "—"}
                     </td>
                     <td className="px-4 py-3.5">
-                      <Badge variant={att >= 75 ? "success" : "warning"}>
-                        {att}%
+                      <Badge variant={att === null ? "secondary" : att >= 75 ? "success" : "warning"}>
+                        {att === null ? "—" : `${att}%`}
                       </Badge>
                     </td>
                     <td className="px-4 py-3.5 text-xs">

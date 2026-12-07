@@ -60,25 +60,6 @@ const methodologyPillars = [
   },
 ];
 
-const faqs = [
-  {
-    q: "Can I register for the Offline 30 / 60 / 90-Day Batches with ₹0 upfront fee?",
-    a: "Yes! For FETA Offline Classroom programs, you can reserve your seat with ₹0 registration fee on the /register page and pay your course fees later when your batch starts.",
-  },
-  {
-    q: "What is the difference between Offline and Online courses?",
-    a: "Offline classroom programs (30-Day ₹14,500, 60-Day ₹17,500, 90-Day ₹19,500) support ₹0 initial registration + pay-later installments. Online self-paced courses require full fee payment upfront and unlock all videos, PDFs, and quizzes immediately.",
-  },
-  {
-    q: "How does the Module Lock/Unlock & Quiz system work?",
-    a: "Modules unlock sequentially as you complete lessons and pass each module's checkpoint quiz. Passing triggers a celebration and automatically unlocks the next module!",
-  },
-  {
-    q: "What is required to earn the official FETA Certificate?",
-    a: "Students need 75%+ attendance, completed module quizzes, and cleared course fees. Both Admin and Students can preview and print the official certificate directly from the LMS.",
-  },
-];
-
 export function InteractiveMethodologySection() {
   const [activeId, setActiveId] = useState("theory");
   const active =

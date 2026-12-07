@@ -1,13 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="rcmp" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#0d9488"/>
-      <stop offset="100%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#020617"/>
     </linearGradient>
   </defs>
-  <rect width="640" height="360" fill="url(#g)"/>
-  <circle cx="540" cy="70" r="110" fill="#ffffff" fill-opacity="0.08"/>
-  <circle cx="90" cy="310" r="90" fill="#2dd4bf" fill-opacity="0.12"/>
-  <text x="48" y="165" fill="#99f6e4" font-family="system-ui,sans-serif" font-size="18" font-weight="700" letter-spacing="3">FETA BHOPAL</text>
-  <text x="48" y="210" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="800">Classroom Vibes</text>
+  <rect width="640" height="360" fill="url(#rcmp)"/>
+  <circle cx="520" cy="90" r="130" fill="#14b8a6" fill-opacity="0.14"/>
+  <circle cx="110" cy="290" r="95" fill="#5eead4" fill-opacity="0.1"/>
+  <g transform="translate(455, 115)">
+    <rect width="116" height="116" rx="26" fill="#14b8a6" fill-opacity="0.16" stroke="#5eead4" stroke-opacity="0.35" stroke-width="2"/>
+    <circle cx="58" cy="48" r="12" fill="none" stroke="#99f6e4" stroke-width="3.2"/>
+    <path d="M36 80c0-11 10-18 22-18s22 7 22 18" fill="none" stroke="#99f6e4" stroke-width="3.2" stroke-linecap="round"/>
+  </g>
 </svg>

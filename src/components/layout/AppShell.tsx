@@ -29,22 +29,23 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
+// `short` is the label used in the phone bottom bar (no truncation).
 const adminNav = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/batches", label: "Batches", icon: Layers },
-  { href: "/admin/students", label: "Students", icon: Users },
-  { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
-  { href: "/admin/fees", label: "Fees & Receipts", icon: CreditCard },
-  { href: "/admin/courses", label: "Courses & CMS", icon: BookOpen },
-  { href: "/admin/website", label: "Website Content", icon: Globe },
+  { href: "/admin", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+  { href: "/admin/batches", label: "Batches", short: "Batches", icon: Layers },
+  { href: "/admin/students", label: "Students", short: "Students", icon: Users },
+  { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
+  { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
+  { href: "/admin/courses", label: "Courses", short: "Courses", icon: BookOpen },
+  { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
 ];
 
 const studentNav = [
-  { href: "/student", label: "My Dashboard", icon: LayoutDashboard },
-  { href: "/student/courses", label: "My Courses", icon: BookOpen },
-  { href: "/student/explore", label: "Explore Courses", icon: Compass },
-  { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
-  { href: "/student/fees", label: "Fees & Receipts", icon: CreditCard },
+  { href: "/student", label: "My Dashboard", short: "Home", icon: LayoutDashboard },
+  { href: "/student/courses", label: "My Courses", short: "Courses", icon: BookOpen },
+  { href: "/student/explore", label: "Explore Courses", short: "Explore", icon: Compass },
+  { href: "/student/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
+  { href: "/student/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
 ];
 
 export function AppShell({
@@ -64,6 +65,7 @@ export function AppShell({
     setActiveStudentId,
     setRole,
     resetDemoData,
+    hydrated,
   } = useLMS();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -128,7 +130,7 @@ export function AppShell({
           {portal === "student" && (
             <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
               <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                Previewing As Student
+                Viewing as (demo)
               </p>
               <select
                 value={activeStudent._id}
@@ -223,14 +225,27 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {children}
+          {/* Wait for saved data so the demo seed doesn't flash before the user's own data. */}
+          {hydrated ? (
+            children
+          ) : (
+            <div aria-busy="true" aria-label="Loading" className="space-y-4">
+              <div className="h-8 w-56 animate-pulse rounded-xl bg-slate-200/70 dark:bg-slate-800" />
+              <div className="h-36 animate-pulse rounded-3xl bg-slate-200/70 dark:bg-slate-800" />
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
+                ))}
+              </div>
+            </div>
+          )}
         </main>
       </div>
 
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 py-2 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -244,12 +259,12 @@ export function AppShell({
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center gap-1 px-2 py-1 text-[10px] font-semibold",
+                "flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold",
                 active ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
               )}
             >
               <Icon className="h-4 w-4" />
-              <span className="truncate max-w-[64px]">{item.label.split(" ")[0]}</span>
+              <span className="whitespace-nowrap">{item.short}</span>
             </Link>
           );
         })}
@@ -309,12 +324,12 @@ export function AppShell({
       <ConfirmDialog
         open={resetConfirmOpen}
         onOpenChange={setResetConfirmOpen}
-        title="Reset Demo Data?"
-        description="This will restore all students, fees, attendance, courses, and quiz progress back to the initial MongoDB seed data."
-        confirmLabel="Reset Everything"
+        title="Restore demo data?"
+        description="This puts every student, fee, attendance mark, course and quiz result back to the original demo data. Your changes will be lost."
+        confirmLabel="Restore demo data"
         onConfirm={() => {
           resetDemoData();
-          toast.success("Demo data reset to initial MongoDB seed!");
+          toast.success("Demo data restored");
         }}
       />
     </div>

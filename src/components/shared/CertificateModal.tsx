@@ -1,38 +1,74 @@
 "use client";
 
 import { useEffect } from "react";
-import { Award, Printer } from "lucide-react";
+import { Award, CheckCircle2, Circle, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { triggerCelebrationConfetti } from "@/components/shared/CelebrationModal";
-import { Student } from "@/data";
+import { Course, Student } from "@/data";
+import type { CertificateCheck } from "@/context/LMSContext";
 
 export function CertificateModal({
   open,
   onOpenChange,
   student,
-  courseTitle = "Digital Commerce & Business Entrepreneurship Expert Certification",
+  course,
+  checks = [],
+  eligible = true,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   student: Student;
-  courseTitle?: string;
+  course?: Course;
+  /** Eligibility checklist; when not eligible the certificate shows as a watermarked preview. */
+  checks?: CertificateCheck[];
+  eligible?: boolean;
 }) {
+  const courseTitle = course?.title ?? "FETA Program";
   useEffect(() => {
-    if (open) {
+    if (open && eligible) {
       triggerCelebrationConfetti();
     }
-  }, [open]);
+  }, [open, eligible]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Official FETA Certificate Preview</DialogTitle>
+          <DialogTitle>{eligible ? "Official FETA Certificate" : "Certificate Preview"}</DialogTitle>
         </DialogHeader>
 
+        {checks.length > 0 && (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {checks.map((c) => (
+              <li
+                key={c.key}
+                className="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+              >
+                {c.met ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <Circle className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                )}
+                <span>
+                  <span className="block font-semibold text-slate-900 dark:text-white">{c.label}</span>
+                  <span className="text-slate-500">{c.detail}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
         <div className="relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
+          {!eligible && (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 flex items-center justify-center text-6xl font-extrabold uppercase tracking-widest text-slate-900/[0.06] -rotate-12 dark:text-white/[0.07]"
+            >
+              Preview
+            </span>
+          )}
           <div className="flex justify-center">
             <FetaLogo size="md" />
           </div>
@@ -53,8 +89,8 @@ export function CertificateModal({
             for successfully completing the{" "}
             <span className="font-bold text-slate-900 dark:text-white">
               {courseTitle}
-            </span>{" "}
-            covering 30% Theory, 40% Practical, and 30% Live Implementation.
+            </span>
+            {course && parseInt(course.duration) ? `, a ${parseInt(course.duration)}-day classroom program at FETA, Bhopal.` : "."}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 text-xs dark:border-slate-800">
@@ -73,9 +109,15 @@ export function CertificateModal({
         </div>
 
         <div className="mt-3 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" /> Print / Save PDF
-          </Button>
+          {eligible ? (
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" /> Print / Save PDF
+            </Button>
+          ) : (
+            <p className="mr-auto self-center text-xs text-slate-500">
+              Printing opens once all four conditions are met.
+            </p>
+          )}
           <Button onClick={() => onOpenChange(false)}>Close</Button>
         </div>
       </DialogContent>

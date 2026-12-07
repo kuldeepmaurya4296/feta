@@ -3,7 +3,7 @@ import { Batch } from "./types";
 export const initialBatches: Batch[] = [
   {
     _id: "batch_feta_01",
-    name: "FETA 90-Day Expert — Dec 2026",
+    name: "FETA 90-Day Expert — Nov 2026",
     code: "FETA-2026-D1",
     startDate: "2026-11-18",
     endDate: "2027-02-16",
@@ -11,7 +11,7 @@ export const initialBatches: Batch[] = [
     instructor: "Abdul Quadir",
     capacity: 30,
     status: "active",
-    assignedCourseIds: ["course_03_expert", "course_02_professional"],
+    assignedCourseIds: ["course_03_expert"],
     createdAt: "2026-11-10T09:00:00Z",
   },
   {
@@ -37,7 +37,20 @@ export const initialBatches: Batch[] = [
     instructor: "Abdul Quadir & Mentors",
     capacity: 30,
     status: "upcoming",
-    assignedCourseIds: ["course_01_launchpad", "course_03_expert"],
+    assignedCourseIds: ["course_01_launchpad"],
     createdAt: "2026-12-01T11:00:00Z",
+  },
+  {
+    _id: "batch_feta_00",
+    name: "FETA 90-Day Expert — Jul 2026",
+    code: "FETA-2026-A1",
+    startDate: "2026-07-20",
+    endDate: "2026-10-17",
+    timing: "11:00 AM – 01:30 PM IST",
+    instructor: "Abdul Quadir",
+    capacity: 30,
+    status: "completed",
+    assignedCourseIds: ["course_03_expert"],
+    createdAt: "2026-07-10T09:00:00Z",
   },
 ];

@@ -23,8 +23,11 @@ export default function StudentAttendancePage() {
               75%+ attendance is required for official FETA Certification.
             </p>
           </div>
-          <Badge variant={rate >= 75 ? "success" : "warning"} className="text-sm px-4 py-1.5">
-            Overall: {rate}%
+          <Badge
+            variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"}
+            className="text-sm px-4 py-1.5"
+          >
+            {rate === null ? "No classes marked yet" : `Overall: ${rate}%`}
           </Badge>
         </div>
 

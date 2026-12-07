@@ -30,6 +30,7 @@ function Student360Content() {
     quizAttempts,
     getStudentFeeSummary,
     getStudentAttendanceRate,
+    getCertificateStatus,
     getStudentCourseIds,
     getCourseProgress,
     isModuleUnlockedForStudent,
@@ -46,12 +47,9 @@ function Student360Content() {
   const studentQuizzes = quizAttempts.filter((q) => q.studentId === student._id);
   const enrolledCourseIds = getStudentCourseIds(student._id);
   const enrolledCourses = courses.filter((c) => enrolledCourseIds.includes(c._id));
-  const { percentage: completionPct } = getCourseProgress(
-    student._id,
-    enrolledCourses[0]?._id || "course_03_expert"
-  );
 
-  const certEligible = attRate >= 75 && pending === 0 && completionPct >= 80;
+  const certificate = getCertificateStatus(student._id);
+  const certEligible = certificate.eligible;
   const [, setRefresh] = useState(0);
   const [certOpen, setCertOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -84,7 +82,7 @@ function Student360Content() {
               <Award className="h-3.5 w-3.5" />
               {certEligible
                 ? "Eligible for FETA Certificate"
-                : "Certificate In Progress"}
+                : `Certificate: ${certificate.metCount} of 4 done`}
             </Badge>
             <Button size="sm" variant="outline" onClick={() => setCertOpen(true)}>
               Preview Certificate
@@ -146,7 +144,7 @@ function Student360Content() {
             <div className="grid grid-cols-3 gap-6 text-center">
               <div>
                 <p className="text-xs text-slate-500">Attendance</p>
-                <p className="text-xl font-extrabold text-teal-600">{attRate}%</p>
+                <p className="text-xl font-extrabold text-teal-600">{attRate === null ? "—" : `${attRate}%`}</p>
               </div>
               <div>
                 <p className="text-xs text-slate-500">Paid</p>
@@ -315,7 +313,14 @@ function Student360Content() {
           </div>
         </div>
       </div>
-      <CertificateModal open={certOpen} onOpenChange={setCertOpen} student={student} />
+      <CertificateModal
+        open={certOpen}
+        onOpenChange={setCertOpen}
+        student={student}
+        course={enrolledCourses.find((c) => c.deliveryMode === "offline") || enrolledCourses[0]}
+        checks={certificate.checks}
+        eligible={certEligible}
+      />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}

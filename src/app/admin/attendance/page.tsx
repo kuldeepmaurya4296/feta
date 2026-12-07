@@ -62,7 +62,7 @@ export default function AdminAttendancePage() {
                       s.name,
                       date,
                       rec?.status || "unmarked",
-                      getStudentAttendanceRate(s._id),
+                      getStudentAttendanceRate(s._id) ?? "",
                     ];
                   })
                 )
@@ -143,8 +143,8 @@ export default function AdminAttendancePage() {
                         <div className="flex items-center gap-2 text-xs text-slate-500">
                           <span className="font-mono">{s.rollNo}</span>
                           <span>·</span>
-                          <Badge variant={rate >= 75 ? "success" : "warning"}>
-                            Overall: {rate}%
+                          <Badge variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"}>
+                            {rate === null ? "No classes yet" : `Overall: ${rate}%`}
                           </Badge>
                         </div>
                       </div>

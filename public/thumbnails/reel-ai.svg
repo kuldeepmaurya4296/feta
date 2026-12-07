@@ -1,13 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#06b6d4"/>
+    <linearGradient id="rai" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0891b2"/>
       <stop offset="100%" stop-color="#0f172a"/>
     </linearGradient>
   </defs>
-  <rect width="640" height="360" fill="url(#g)"/>
-  <circle cx="540" cy="70" r="110" fill="#ffffff" fill-opacity="0.08"/>
-  <circle cx="90" cy="310" r="90" fill="#2dd4bf" fill-opacity="0.12"/>
-  <text x="48" y="165" fill="#99f6e4" font-family="system-ui,sans-serif" font-size="18" font-weight="700" letter-spacing="3">AI PHOTOSHOOT</text>
-  <text x="48" y="210" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="800">No Studio Needed</text>
+  <rect width="640" height="360" fill="url(#rai)"/>
+  <circle cx="520" cy="90" r="130" fill="#38bdf8" fill-opacity="0.14"/>
+  <circle cx="110" cy="290" r="95" fill="#2dd4bf" fill-opacity="0.1"/>
+  <g transform="translate(455, 115)">
+    <rect width="116" height="116" rx="26" fill="#38bdf8" fill-opacity="0.15" stroke="#7dd3fc" stroke-opacity="0.35" stroke-width="2"/>
+    <path d="M58 32l6 18 18 6-18 6-6 18-6-18-18-6 18-6 6-18z" fill="none" stroke="#bae6fd" stroke-width="3.2" stroke-linejoin="round"/>
+  </g>
 </svg>

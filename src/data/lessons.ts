@@ -14,7 +14,7 @@ export const initialLessons: Lesson[] = [
     methodologyTag: "theory",
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-web.svg",
+    thumbnailUrl: "/thumbnails/course-launchpad.svg",
     pdfUrl: "/feta-syllabus.pdf",
     pdfTitle: "FETA_Course01_Launchpad_Foundation.pdf",
     content: `# FETA Course 01 — Theory Foundation (Days 1 – 4)
@@ -74,7 +74,7 @@ Welcome to **Amazon Business Launchpad (30 Days)** — *Learn Practically. Build
     methodologyTag: "practical",
     durationMinutes: 60,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-flagship.svg",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
     content: `# Phase 2: Amazon Practical Execution (Days 8 – 18)
 
 In this hands-on lab, you navigate **Amazon Seller Central** live:
@@ -119,7 +119,7 @@ In this hands-on lab, you navigate **Amazon Seller Central** live:
     methodologyTag: "theory",
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-ai.svg",
+    thumbnailUrl: "/thumbnails/course-professional.svg",
     pdfUrl: "/feta-syllabus.pdf",
     pdfTitle: "FETA_Course02_Professional_Computer_Basics.pdf",
     content: `# Module 1: Computer Basics (Days 1 – 11)
@@ -166,7 +166,7 @@ Designed for aspiring professionals and entrepreneurs:
     methodologyTag: "practical",
     durationMinutes: 65,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-flagship.svg",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
     content: `# Module 3: Amazon Marketplace (Days 17 – 56 · 10 Theory + 30 Practical)
 
 - **Setup & Compliance:** GST, Trademark, Seller Account Creation, and Catalog Mapping.
@@ -208,7 +208,7 @@ Designed for aspiring professionals and entrepreneurs:
     methodologyTag: "theory",
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-flagship.svg",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
     pdfUrl: "/feta-syllabus.pdf",
     pdfTitle: "FETA_Course03_Expert_Curriculum.pdf",
     content: `# Module 1: Computer Basics (Days 1 – 11 · 4 Theory + 7 Practical)
@@ -347,7 +347,7 @@ Four dedicated **Special Guest Lectures**:
     methodologyTag: "live",
     durationMinutes: 55,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-flagship.svg",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
     content: `# Module 6: Business Launch, Extended Support & Certification (Days 80 – 90)
 
 - **Days 80–81:** Freelancing & account management agency opportunities, SOPs, and business scaling & automation.

@@ -108,7 +108,7 @@ export default function AdminWebsiteContentPage() {
     dayRange: "Days 1 – 10",
     title: "",
     description: "",
-    tag: "30% Theory",
+    tag: "Theory",
     order: 1,
     published: true,
   });
@@ -568,7 +568,7 @@ export default function AdminWebsiteContentPage() {
           </div>
         )}
 
-        {/* TAB 4: 45-DAY ROADMAP (TABULAR CRUD) */}
+        {/* TAB 4: PROGRAM ROADMAP (TABULAR CRUD) */}
         {tab === "roadmap" && (
           <div className="space-y-4">
             <div className="flex justify-end">
@@ -579,7 +579,7 @@ export default function AdminWebsiteContentPage() {
                     dayRange: "Days 1 – 10",
                     title: "",
                     description: "",
-                    tag: "30% Theory",
+                    tag: "Theory",
                     order: roadmap.length + 1,
                     published: true,
                   });

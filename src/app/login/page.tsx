@@ -18,7 +18,8 @@ import { toast } from "sonner";
 export default function LoginPage() {
   const router = useRouter();
   const { students, setActiveStudentId, setRole } = useLMS();
-  const [identifier, setIdentifier] = useState("admin@feta.academy");
+  const [identifier, setIdentifier] = useState(students[0]?.rollNo || "");
+  const [error, setError] = useState("");
   const [password, setPassword] = useState("feta2027");
   const [mode, setMode] = useState<"student" | "admin">("student");
 
@@ -30,12 +31,19 @@ export default function LoginPage() {
       router.push("/admin");
       return;
     }
-    const found =
-      students.find(
-        (s) =>
-          s.email.toLowerCase() === identifier.toLowerCase() ||
-          s.rollNo.toLowerCase() === identifier.toLowerCase()
-      ) || students[0];
+    const q = identifier.trim().toLowerCase();
+    const found = students.find(
+      (s) => s.email.toLowerCase() === q || s.rollNo.toLowerCase() === q
+    );
+    if (!found) {
+      setError("No student found with that roll number or email. Check your fee receipt and try again.");
+      return;
+    }
+    if (found.status === "dropped") {
+      setError("This enrollment is closed. Please contact the FETA front desk.");
+      return;
+    }
+    setError("");
     setActiveStudentId(found._id);
     setRole("student");
     toast.success(`Welcome back, ${found.name}!`);
@@ -69,6 +77,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => {
                 setMode("student");
+                setError("");
                 setIdentifier(students[0]?.rollNo || "FETA-2026-001");
               }}
               className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-all cursor-pointer ${
@@ -83,6 +92,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => {
                 setMode("admin");
+                setError("");
                 setIdentifier("admin@feta.academy");
               }}
               className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-all cursor-pointer ${
@@ -103,9 +113,19 @@ export default function LoginPage() {
               <Input
                 required
                 value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                onChange={(e) => {
+                  setIdentifier(e.target.value);
+                  setError("");
+                }}
                 placeholder={mode === "student" ? "FETA-2026-001" : "admin@feta.academy"}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "login-error" : undefined}
               />
+              {error && (
+                <p id="login-error" role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+                  {error}
+                </p>
+              )}
             </div>
             <div>
               <label className="text-xs font-semibold">Password</label>

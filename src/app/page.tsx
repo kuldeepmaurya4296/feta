@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import {
   ArrowRight,
@@ -13,7 +12,6 @@ import {
   CalendarCheck,
   CheckCircle2,
   CreditCard,
-  Gift,
   Lock,
   Phone,
   PlayCircle,
@@ -42,16 +40,6 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { formatINR } from "@/lib/utils";
-
-const highlightsList = [
-  "Course 01: Amazon Business Launchpad (30 Days · ₹14,500)",
-  "Course 02: Amazon Professional (60 Days · ₹17,500)",
-  "Course 03: Digital Commerce & Entrepreneurship Expert (90 Days · ₹19,500)",
-  "Computer Basics & Canva Designing with AI",
-  "Real Amazon Seller Account, APOB & FBA",
-  "Digital Marketing Workshop & Meta Ads",
-  "8-Day Extended Support & Certification",
-];
 
 const roadmapSteps = [
   {
@@ -91,17 +79,24 @@ export default function LandingPage() {
     registerStudent,
     isStudentEnrolledInCourse,
     activeStudent,
+    setActiveStudentId,
+    role,
   } = useLMS();
   const publishedCourses = courses.filter((c) => c.published);
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+  // Auto-rotation stops for good once the visitor picks a program, pauses while
+  // the card is hovered or focused, and never runs with reduced motion (WCAG 2.2.2).
+  const [heroAutoPlay, setHeroAutoPlay] = useState(true);
+  const [heroPaused, setHeroPaused] = useState(false);
 
   useEffect(() => {
-    if (publishedCourses.length <= 1) return;
+    if (publishedCourses.length <= 1 || !heroAutoPlay || heroPaused) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const timer = setInterval(() => {
       setActiveHeroIndex((prev) => (prev + 1) % publishedCourses.length);
-    }, 3500);
+    }, 5000);
     return () => clearInterval(timer);
-  }, [publishedCourses.length]);
+  }, [publishedCourses.length, heroAutoPlay, heroPaused]);
 
   const activeHeroCourse =
     publishedCourses[activeHeroIndex % Math.max(publishedCourses.length, 1)] ||
@@ -163,19 +158,38 @@ export default function LandingPage() {
     details: [],
   });
 
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    city: "Bhopal",
-    education: "",
-    batchId: batches[0]?._id || "batch_feta_01",
-    initialPayment: 5000,
-  });
+  const batchesForCourse = (courseId: string) => {
+    const open = batches.filter((b) => b.status !== "completed");
+    const matching = open.filter((b) => (b.assignedCourseIds || []).includes(courseId));
+    return matching.length ? matching : open;
+  };
+  const emptyForm = () => {
+    const courseId = publishedCourses[0]?._id || "";
+    return {
+      name: "",
+      email: "",
+      phone: "",
+      city: "Bhopal",
+      education: "",
+      courseId,
+      batchId: batchesForCourse(courseId)[0]?._id || "",
+      initialPayment: 0,
+    };
+  };
+  const [form, setForm] = useState(emptyForm);
+  const [phoneError, setPhoneError] = useState("");
+  const formCourse = courses.find((c) => c._id === form.courseId) || publishedCourses[0];
+  const formFee = formCourse?.offerPrice || 0;
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.phone) return;
+    if (!form.name || !form.phone || !formCourse) return;
+    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setPhoneError("Enter a 10-digit mobile number");
+      return;
+    }
+    setPhoneError("");
     const { student, receiptNo } = registerStudent({
       name: form.name,
       email: form.email || `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
@@ -183,10 +197,12 @@ export default function LandingPage() {
       city: form.city || "Bhopal",
       education: form.education || "Graduate",
       batchId: form.batchId,
-      totalFee: 19500,
-      initialPayment: Number(form.initialPayment) || 0,
+      courseId: formCourse._id,
+      totalFee: formFee,
+      initialPayment: Math.min(formFee, Math.max(0, Number(form.initialPayment) || 0)),
       paymentMode: "UPI",
     });
+    setActiveStudentId(student._id);
     setEnrollOpen(false);
     setCelebration({
       open: true,
@@ -195,19 +211,12 @@ export default function LandingPage() {
       badge: "Admission Confirmed",
       details: [
         { label: "Roll Number", value: student.rollNo },
+        { label: "Program", value: formCourse.title },
         { label: "Batch", value: batches.find((b) => b._id === student.batchId)?.code || "FETA-2026" },
         { label: "Receipt No", value: receiptNo || "Pending Payment" },
       ],
     });
-    setForm({
-      name: "",
-      email: "",
-      phone: "",
-      city: "Bhopal",
-      education: "",
-      batchId: batches[0]?._id || "batch_feta_01",
-      initialPayment: 5000,
-    });
+    setForm(emptyForm());
   };
 
   return (
@@ -316,13 +325,23 @@ export default function LandingPage() {
             transition={{ duration: 0.55, delay: 0.1 }}
             className="lg:col-span-5"
           >
-            <div className="relative rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex items-center justify-center gap-1.5">
+            <div
+              onMouseEnter={() => setHeroPaused(true)}
+              onMouseLeave={() => setHeroPaused(false)}
+              onFocusCapture={() => setHeroPaused(true)}
+              onBlurCapture={() => setHeroPaused(false)}
+              className="relative rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <div className="mb-3 flex items-center justify-center gap-1.5" role="group" aria-label="Choose a program">
                 {publishedCourses.map((c, idx) => (
                   <button
                     key={c._id}
                     type="button"
-                    onClick={() => setActiveHeroIndex(idx)}
+                    onClick={() => {
+                      setHeroAutoPlay(false);
+                      setActiveHeroIndex(idx);
+                    }}
+                    aria-pressed={idx === activeHeroIndex % publishedCourses.length}
                     className={`rounded-full px-3 py-1 text-[11px] font-bold transition-all cursor-pointer ${
                       idx === activeHeroIndex % publishedCourses.length
                         ? "bg-teal-600 text-white shadow-sm"
@@ -429,10 +448,8 @@ export default function LandingPage() {
             {courses
               .filter((c) => c.published)
               .map((course, i) => {
-                const isEnrolled = isStudentEnrolledInCourse(
-                  activeStudent._id,
-                  course._id
-                );
+                const isEnrolled =
+                  role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
                 return (
                   <motion.div
                     key={course._id}
@@ -498,7 +515,7 @@ export default function LandingPage() {
                           </Button>
                         </Link>
                       ) : course.deliveryMode === "offline" ? (
-                        <Link href="/register" className="flex-1">
+                        <Link href={`/register?program=${course._id}`} className="flex-1">
                           <Button size="sm" className="w-full">
                             Register (₹0 Fee)
                           </Button>
@@ -616,7 +633,7 @@ export default function LandingPage() {
             </Button>
           </div>
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {(liveRoadmap.length ? liveRoadmap : roadmapSteps.map((s, i) => ({
               _id: `fallback_${i}`,
               dayRange: s.day,
@@ -692,10 +709,17 @@ export default function LandingPage() {
                 <label className="text-xs font-semibold">Phone Number *</label>
                 <Input
                   required
+                  type="tel"
+                  inputMode="numeric"
                   placeholder="+91 98765 43210"
                   value={form.phone}
-                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  onChange={(e) => {
+                    setPhoneError("");
+                    setForm({ ...form, phone: e.target.value });
+                  }}
+                  aria-invalid={phoneError ? true : undefined}
                 />
+                {phoneError && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{phoneError}</p>}
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -717,6 +741,26 @@ export default function LandingPage() {
                 />
               </div>
             </div>
+            <div>
+              <label className="text-xs font-semibold">Program *</label>
+              <Select
+                value={form.courseId}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    courseId: e.target.value,
+                    batchId: batchesForCourse(e.target.value)[0]?._id || "",
+                    initialPayment: 0,
+                  })
+                }
+              >
+                {publishedCourses.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.title} — {c.duration} · {formatINR(c.offerPrice)}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold">Select Batch</label>
@@ -724,7 +768,7 @@ export default function LandingPage() {
                   value={form.batchId}
                   onChange={(e) => setForm({ ...form, batchId: e.target.value })}
                 >
-                  {batches.map((b) => (
+                  {batchesForCourse(form.courseId).map((b) => (
                     <option key={b._id} value={b._id}>
                       {b.name}
                     </option>
@@ -732,11 +776,11 @@ export default function LandingPage() {
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-semibold">Booking Amount (₹)</label>
+                <label className="text-xs font-semibold">Pay now (₹0 to reserve)</label>
                 <Input
                   type="number"
                   min={0}
-                  max={19500}
+                  max={formFee}
                   value={form.initialPayment}
                   onChange={(e) =>
                     setForm({ ...form, initialPayment: Number(e.target.value) })

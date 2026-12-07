@@ -1171,9 +1171,9 @@ export default function AdminCoursesCMSPage() {
                     })
                   }
                 >
-                  <option value="theory">30% Theory</option>
-                  <option value="practical">40% Practical</option>
-                  <option value="live">30% Live</option>
+                  <option value="theory">Theory</option>
+                  <option value="practical">Practical</option>
+                  <option value="live">Live / Guest</option>
                 </Select>
               </div>
               <div>
