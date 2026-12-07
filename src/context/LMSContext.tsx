@@ -15,6 +15,7 @@ import {
   PracticalSubmission,
   Quiz,
   QuizAttempt,
+  Reel,
   Student,
   SubmissionStatus,
   UnlockRule,
@@ -29,6 +30,7 @@ import {
   initialModules,
   initialQuizAttempts,
   initialQuizzes,
+  initialReels,
   initialStudents,
   initialSubmissions,
 } from "@/data";
@@ -48,9 +50,10 @@ interface LMSState {
   announcements: Announcement[];
   enrollments: Enrollment[];
   quizAttempts: QuizAttempt[];
+  reels: Reel[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v4";
+const STORAGE_KEY = "feta_lms_state_v6";
 
 const defaultState: LMSState = {
   role: "admin",
@@ -67,6 +70,7 @@ const defaultState: LMSState = {
   announcements: initialAnnouncements,
   enrollments: initialEnrollments,
   quizAttempts: initialQuizAttempts,
+  reels: initialReels,
 };
 
 interface RegisterStudentInput {
@@ -182,6 +186,10 @@ interface LMSContextValue extends LMSState {
     couponUsed?: string;
   }) => { enrollment: Enrollment; payment: FeePayment };
   addAnnouncement: (input: Omit<Announcement, "_id" | "createdAt">) => Announcement;
+  addReel: (input: Omit<Reel, "_id" | "createdAt">) => Reel;
+  updateReel: (reelId: string, patch: Partial<Omit<Reel, "_id" | "createdAt">>) => void;
+  deleteReel: (reelId: string) => void;
+  toggleReelPublish: (reelId: string) => void;
   getStudentPaidAmount: (studentId: string) => number;
   getStudentAttendanceRate: (studentId: string) => number;
   resetDemoData: () => void;
@@ -935,6 +943,42 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     return item;
   };
 
+  const addReel = (input: Omit<Reel, "_id" | "createdAt">) => {
+    const item: Reel = {
+      ...input,
+      _id: `reel_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, reels: [item, ...prev.reels] }));
+    return item;
+  };
+
+  const updateReel = (
+    reelId: string,
+    patch: Partial<Omit<Reel, "_id" | "createdAt">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      reels: prev.reels.map((r) => (r._id === reelId ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const deleteReel = (reelId: string) => {
+    setState((prev) => ({
+      ...prev,
+      reels: prev.reels.filter((r) => r._id !== reelId),
+    }));
+  };
+
+  const toggleReelPublish = (reelId: string) => {
+    setState((prev) => ({
+      ...prev,
+      reels: prev.reels.map((r) =>
+        r._id === reelId ? { ...r, published: !r.published } : r
+      ),
+    }));
+  };
+
   const getStudentPaidAmount = (studentId: string) =>
     state.fees
       .filter((f) => f.studentId === studentId && (!f.courseId || f.courseId === "course_feta_45"))
@@ -996,6 +1040,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         reviewSubmission,
         purchaseCourse,
         addAnnouncement,
+        addReel,
+        updateReel,
+        deleteReel,
+        toggleReelPublish,
         getStudentPaidAmount,
         getStudentAttendanceRate,
         resetDemoData,

@@ -61,7 +61,7 @@ function BatchContentManager() {
     dayNumber: 1,
     methodologyTag: "practical" as MethodologyTag,
     durationMinutes: 25,
-    videoUrl: "https://www.youtube.com/watch?v=ysz5S6PUM-U",
+    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
     pdfUrl: "",
     content: "",
   });

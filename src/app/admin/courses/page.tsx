@@ -307,7 +307,7 @@ export default function AdminCoursesCMSPage() {
       dayNumber: 1,
       methodologyTag: "practical",
       durationMinutes: 20,
-      videoUrl: "https://www.youtube.com/watch?v=ysz5S6PUM-U",
+      videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
       pdfUrl: "",
       content: "",
       practicalPrompt: "",

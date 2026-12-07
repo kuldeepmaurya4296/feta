@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   Compass,
   CreditCard,
+  Film,
   GraduationCap,
   Layers,
   LayoutDashboard,
@@ -35,12 +36,13 @@ const adminNav = [
   { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/fees", label: "Fees & Receipts", icon: CreditCard },
   { href: "/admin/courses", label: "Courses & CMS", icon: BookOpen },
+  { href: "/admin/reels", label: "Reels & Shorts", icon: Film },
 ];
 
 const studentNav = [
   { href: "/student", label: "My Dashboard", icon: LayoutDashboard },
   { href: "/student/courses", label: "My Courses", icon: BookOpen },
-  { href: "/student/explore", label: "Explore Catalog", icon: Compass },
+  { href: "/student/explore", label: "Explore Courses", icon: Compass },
   { href: "/student/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/student/fees", label: "Fees & Receipts", icon: CreditCard },
 ];

@@ -209,3 +209,15 @@ export interface Enrollment {
   paymentMode: PaymentMode;
   receiptNo: string;
 }
+
+export interface Reel {
+  _id: string;
+  title: string;
+  tag: string;
+  duration: string;
+  views: string;
+  gradient: string;
+  videoUrl: string;
+  published: boolean;
+  createdAt: string;
+}

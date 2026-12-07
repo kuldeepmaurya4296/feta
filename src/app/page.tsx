@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { motion } from "framer-motion";
+import { motion, useScroll, useSpring, useTransform } from "framer-motion";
 import {
   ArrowRight,
   Award,
@@ -14,20 +14,23 @@ import {
   CheckCircle2,
   CreditCard,
   Gift,
-  GraduationCap,
   Lock,
-  Moon,
   Phone,
   PlayCircle,
-  Shield,
   Sparkles,
-  Sun,
   Unlock,
 } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
 import { Course } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
+import { LenisWrapper } from "@/components/landing/LenisWrapper";
+import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
+import {
+  InteractiveFaqSection,
+  InteractiveMethodologySection,
+  InteractiveQuizUnlockDemo,
+} from "@/components/landing/InteractiveShowcase";
 const Hero3DCanvas = dynamic(
   () => import("@/components/shared/Hero3DCanvas").then((m) => m.Hero3DCanvas),
   { ssr: false, loading: () => <div className="h-52 w-full rounded-2xl bg-teal-50/40 animate-pulse" /> }
@@ -80,6 +83,22 @@ const roadmapSteps = [
 export default function LandingPage() {
   const router = useRouter();
   const { courses, batches, registerStudent, enrollments, activeStudent } = useLMS();
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress } = useScroll();
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 180,
+    damping: 30,
+    restDelta: 0.001,
+  });
+  const heroBlobY = useTransform(heroScroll, [0, 1], [0, 180]);
+  const heroCardY = useTransform(heroScroll, [0, 1], [0, -90]);
+  const heroCardScale = useTransform(heroScroll, [0, 1], [1, 0.94]);
+  const heroTextY = useTransform(heroScroll, [0, 1], [0, 75]);
+  const heroTextOpacity = useTransform(heroScroll, [0, 0.85], [1, 0.25]);
 
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
@@ -145,13 +164,22 @@ export default function LandingPage() {
   };
 
   return (
+    <LenisWrapper>
     <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <motion.div
+        style={{ scaleX }}
+        className="fixed top-0 left-0 right-0 z-50 h-1 origin-left bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-400"
+      />
       <PublicNavbar />
 
-      <section className="relative overflow-hidden py-12 sm:py-20">
-        <div className="pointer-events-none absolute -top-24 left-1/2 h-96 w-[720px] -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10" />
+      <section ref={heroRef} className="relative overflow-hidden py-12 sm:py-20">
+        <motion.div
+          style={{ y: heroBlobY }}
+          className="pointer-events-none absolute -top-24 left-1/2 h-96 w-[720px] -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10"
+        />
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
           <motion.div
+            style={{ y: heroTextY, opacity: heroTextOpacity }}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
@@ -235,6 +263,7 @@ export default function LandingPage() {
           </motion.div>
 
           <motion.div
+            style={{ y: heroCardY, scale: heroCardScale }}
             initial={{ opacity: 0, scale: 0.94 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.55, delay: 0.1 }}
@@ -244,6 +273,20 @@ export default function LandingPage() {
               <div className="flex flex-col items-center text-center">
                 <div className="relative h-52 w-full">
                   <Hero3DCanvas className="h-full w-full cursor-grab" />
+                  <motion.div
+                    animate={{ y: [0, -6, 0] }}
+                    transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
+                    className="pointer-events-none absolute left-2 top-3 rounded-full border border-teal-200 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-teal-700 shadow-sm backdrop-blur-sm dark:border-teal-800 dark:bg-slate-950/90 dark:text-teal-300"
+                  >
+                    ₹0 Offline Reg
+                  </motion.div>
+                  <motion.div
+                    animate={{ y: [0, 6, 0] }}
+                    transition={{ repeat: Infinity, duration: 3.4, ease: "easeInOut" }}
+                    className="pointer-events-none absolute right-2 bottom-3 rounded-full border border-emerald-200 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-sm backdrop-blur-sm dark:border-emerald-800 dark:bg-slate-950/90 dark:text-emerald-300"
+                  >
+                    Free Bag Pack
+                  </motion.div>
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="rounded-full bg-white/80 p-2 backdrop-blur-sm shadow-md dark:bg-slate-950/80">
                       <FetaLogo size="sm" showSubtitle={false} />
@@ -298,7 +341,10 @@ export default function LandingPage() {
       </section>
 
       <section id="methodology" className="border-t border-slate-200/80 bg-slate-50/70 py-16 dark:border-slate-800 dark:bg-slate-900/40">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-14">
+          <InteractiveMethodologySection />
+
+          <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <Badge>Multiple Courses & Tracks</Badge>
@@ -393,6 +439,14 @@ export default function LandingPage() {
                 );
               })}
           </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="py-14">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-16">
+          <ReelsCarousel />
+          <InteractiveQuizUnlockDemo />
         </div>
       </section>
 
@@ -507,6 +561,18 @@ export default function LandingPage() {
               </motion.div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="py-16 bg-slate-50/70 dark:bg-slate-900/40">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="text-center mb-8">
+            <Badge>Got Questions?</Badge>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
+              Frequently Asked Questions
+            </h2>
+          </div>
+          <InteractiveFaqSection />
         </div>
       </section>
 
@@ -630,5 +696,6 @@ export default function LandingPage() {
         onCtaClick={() => router.push("/student")}
       />
     </div>
+    </LenisWrapper>
   );
 }
