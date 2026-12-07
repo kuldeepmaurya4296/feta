@@ -1,36 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FETA LMS — Fakhri eCommerce Training Academy
 
-## Getting Started
+A modern, lightweight **Learning Management System** built for **FETA (Fakhri eCommerce Training Academy)** — an initiative by **Fakhri IT Services**.
 
-First, run the development server:
+Designed around FETA's **45-Day Career & Entrepreneurship Certification** methodology (**30% Theory · 40% Practical · 30% Live Implementation**), the application runs 100% on the frontend right now using a centralized MongoDB-structured `src/data/` layer with `localStorage` persistence.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 16 (App Router, TypeScript)
+- **Styling & UI:** Tailwind CSS v4 + Radix UI (`shadcn/ui` primitives) + `next-themes` (Light/Dark Mode)
+- **Animations & 3D:** Framer Motion, `canvas-confetti`, Three.js (`Hero3DCanvas` lazy-loaded via `next/dynamic`)
+- **Analytics & UX:** Recharts, `lucide-react`, `sonner` toasts, `cmdk` (`⌘K` quick search), `vaul` mobile drawers
+
+---
+
+## Key Features
+
+### 1. Public Portal (`/`, `/courses`, `/register`, `/login`)
+- **Animated Landing Page (`/`):** Interactive Three.js 3D emblem, FETA 30/40/30 methodology showcase, 45-Day Roadmap, and instant Admin/Student portal access.
+- **Multi-Course Catalog (`/courses`, `/courses/[id]`):** Filterable catalog of **Offline** and **Online** courses, syllabus accordion, free preview video, coupon checkout (`FETA20` / `FAKHRI10`), and instant unlock celebration.
+- **Detailed Student Registration (`/register`):**
+  - **Offline Classroom Programs:** Supports **`₹0` registration fee (Pay Course Fee Later when batch starts)** or optional seat booking/installment + Free Bag Pack benefit.
+  - **Online Self-Paced Courses:** Full course fee upfront with instant course unlock.
+
+### 2. Admin Workspace (`/admin/*`)
+- **Dashboard (`/admin`):** Animated KPIs, Fee Collection `BarChart`, Daily Attendance Trend `AreaChart`, Pending Dues tracker, Practical Submission approvals, and Batch Notice / Live Class link publisher.
+- **Batches & Batch Content Manager (`/admin/batches`, `/admin/batches/[id]`):** Create/edit/delete 45-Day batches, assign courses to batches, add lessons, transfer students between batches, and post batch-specific notices.
+- **Students Directory & 360° Profile (`/admin/students`, `/admin/students/[id]`):** Search/filter, register students, edit profiles, view Fee Ledger & Attendance Log, force lock/unlock modules per student, preview/print Certificates, and **Export CSV**.
+- **Daily Attendance (`/admin/attendance`):** Animated `Present / Late / Absent` segmented toggles, *"Mark All Present"*, and **Export CSV**.
+- **Fees & Receipts (`/admin/fees`):** Collected vs Pending Dues KPIs, Pending Dues tab with one-click *"Collect"*, printable official FETA receipts, and **Export CSV**.
+- **Course & Curriculum Studio (`/admin/courses`):**
+  - 2-column studio with `All | Offline | Online` filtering.
+  - Full **Create / Edit / Delete** CRUD for Courses, Modules, Lessons, and MCQ Quizzes.
+  - **Dynamic Lesson Resource Toggles:** Pre-Quiz Check, Video URL (YouTube/Vimeo/Loom/Drive/MP4), PDF Workbook, Rich Reading Notes, and Practical Assignment Prompt.
+  - **Progression Mode Toggle:** `Sequential (Step-by-Step)` vs `Flexible (Free Navigation)`.
+
+### 3. Student Portal (`/student/*`)
+- **Dashboard (`/student`):** 45-Day progress bar, attendance %, fee balance, batch notices & live class links, and Printable Certificate preview.
+- **Module Roadmap (`/student/courses`):** Locked vs Unlocked module cards with animated padlock shake and clear unlock rules.
+- **Dynamic Sub-Sidebar Lesson Viewer (`/student/learn/[courseId]`):**
+  - Nested `Module → Lesson → Dynamic Resource Sub-Sidebar` rendering only the resources Admin added (`Pre-Quiz`, `Video`, `PDF`, `Reading & Resources`, `Practical Task`).
+  - Strict step-by-step locking when **Sequential Mode** is enabled, rich markdown notes renderer, local `/feta-syllabus.pdf` viewer, and practical project submission.
+- **Timed Quiz Arena (`/student/quiz/[moduleId]`):** Live countdown timer, question-by-question answer review with explanations, and **Confetti + Next Module Unlocked!** celebration.
+- **Attendance & Fees (`/student/attendance`, `/student/fees`):** Attendance log, **"Pay Course Fee Now"** for pay-later students, and printable receipts.
+
+---
+
+## Route Map
+
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Animated FETA Landing Page |
+| `/courses`, `/courses/[id]` | Public Course Catalog, Syllabus & Checkout |
+| `/register` | Detailed Student Registration (Offline ₹0 Pay-Later / Online Full Fee) |
+| `/login` | FETA Portal Sign-In (Student & Admin) |
+| `/admin` | Admin Analytics Dashboard |
+| `/admin/batches`, `/admin/batches/[id]` | Batch Management & Batch Content Workspace |
+| `/admin/students`, `/admin/students/[id]` | Student Directory & 360° Profile |
+| `/admin/attendance` | Daily Attendance Toggle Matrix |
+| `/admin/fees` | Fee Receipts & Pending Dues |
+| `/admin/courses` | Course, Module, Lesson & Quiz Studio |
+| `/student` | Student Dashboard & Certificate |
+| `/student/courses`, `/student/explore` | Module Roadmap & Course Catalog |
+| `/student/learn/[courseId]` | Dynamic Sub-Sidebar Lesson Workspace |
+| `/student/quiz/[moduleId]` | Timed Module Quiz Arena |
+| `/student/attendance`, `/student/fees` | Personal Attendance & Pay-Later Fee Portal |
+
+---
+
+## Project Structure & Future Backend Migration
+
+```text
+src/
+├── app/                # Next.js App Router pages (Public, Admin, Student)
+├── components/
+│   ├── layout/         # AppShell (sidebar, ⌘K search, role switcher), PublicNavbar
+│   ├── shared/         # VideoPlayer, PdfViewer, RichNotesRenderer, ConfirmDialog, CelebrationModal, etc.
+│   └── ui/             # Radix + Tailwind UI primitives
+├── context/            # LMSContext.tsx (centralized state + localStorage persistence)
+├── data/               # MongoDB-style collections (types.ts, courses.ts, modules.ts, lessons.ts, etc.)
+└── lib/                # Utilities (video URL parser, getLessonSteps, CSV export, INR formatter)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Migrating to MongoDB Atlas Later
+All interfaces in `src/data/types.ts` already mirror MongoDB document shapes (`_id`, `createdAt`, ObjectId-style references). To connect a real backend:
+1. Create Mongoose models matching `src/data/types.ts`.
+2. Add Next.js Route Handlers under `src/app/api/*`.
+3. Swap `LMSContext.tsx` `localStorage` mutations with `fetch("/api/...")` calls.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Local Development
 
-## Learn More
+```bash
+npm install
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Scripts
+- `npm run dev` — Start local development server
+- `npm run build` — Build production bundle
+- `npm run lint` — Run ESLint
+# feta
