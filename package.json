@@ -1,6 +1,7 @@
 {
-  "name": "lms2",
-  "version": "0.1.0",
+  "name": "feta-lms",
+  "version": "1.0.0",
+  "description": "Fakhri eCommerce Training Academy (FETA) Learning Management System",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,18 +10,42 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.12",
+    "@radix-ui/react-accordion": "^1.3.3",
+    "@radix-ui/react-avatar": "^1.3.3",
+    "@radix-ui/react-dialog": "^1.3.3",
+    "@radix-ui/react-progress": "^1.2.3",
+    "@radix-ui/react-switch": "^1.4.3",
+    "@radix-ui/react-tabs": "^1.2.3",
+    "@tanstack/react-table": "^9.3.1",
+    "@types/canvas-confetti": "^1.9.0",
+    "@types/three": "^0.187.0",
+    "canvas-confetti": "^1.9.4",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "framer-motion": "^15.0.1",
+    "lucide-react": "^1.88.0",
     "next": "16.5.0",
+    "next-themes": "^0.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.93.0",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3",
+    "three": "^0.187.0",
+    "vaul": "^1.1.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@tailwindcss/turbopack": "^4.3.5",
+    "@types/node": "^26.6.11",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
   }
 }

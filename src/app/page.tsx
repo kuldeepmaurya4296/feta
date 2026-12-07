@@ -1,69 +1,634 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTheme } from "next-themes";
+import { motion } from "framer-motion";
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  CalendarCheck,
+  CheckCircle2,
+  CreditCard,
+  Gift,
+  GraduationCap,
+  Lock,
+  Moon,
+  Phone,
+  PlayCircle,
+  Shield,
+  Sparkles,
+  Sun,
+  Unlock,
+} from "lucide-react";
+import { useLMS } from "@/context/LMSContext";
+import { Course } from "@/data";
+import { FetaLogo } from "@/components/shared/FetaLogo";
+import { PublicNavbar } from "@/components/layout/PublicNavbar";
+const Hero3DCanvas = dynamic(
+  () => import("@/components/shared/Hero3DCanvas").then((m) => m.Hero3DCanvas),
+  { ssr: false, loading: () => <div className="h-52 w-full rounded-2xl bg-teal-50/40 animate-pulse" /> }
+);
+import { CelebrationModal } from "@/components/shared/CelebrationModal";
+import { CheckoutModal } from "@/components/shared/CheckoutModal";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input, Select } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { formatINR } from "@/lib/utils";
+
+const highlightsList = [
+  "45 Days Practical Training",
+  "Live Project Experience",
+  "AI Tools & Automation",
+  "Canva Design Training",
+  "Website Development",
+  "Certification",
+  "Business & Marketing Fundamentals",
+];
+
+const roadmapSteps = [
+  {
+    day: "Days 1 – 10",
+    title: "eCommerce & Unit Economics",
+    desc: "Business models, product research, marketplace fees, and competitor audits.",
+    tag: "30% Theory",
+  },
+  {
+    day: "Days 11 – 20",
+    title: "Canva & Brand Creatives",
+    desc: "Product infographics, Amazon A+ EBC banners, and brand kits.",
+    tag: "40% Practical",
+  },
+  {
+    day: "Days 21 – 32",
+    title: "Website & Storefront Setup",
+    desc: "Responsive D2C store, payment gateway, SEO, and mobile UX.",
+    tag: "40% Practical",
+  },
+  {
+    day: "Days 33 – 45",
+    title: "AI Automation & Live Launch",
+    desc: "AI workflows, ad creatives, live capstone store launch & FETA certification.",
+    tag: "30% Live",
+  },
+];
+
+export default function LandingPage() {
+  const router = useRouter();
+  const { courses, batches, registerStudent, enrollments, activeStudent } = useLMS();
+
+  const [enrollOpen, setEnrollOpen] = useState(false);
+  const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
+  const [celebration, setCelebration] = useState<{
+    open: boolean;
+    title: string;
+    subtitle: string;
+    badge: string;
+    details: { label: string; value: string }[];
+  }>({
+    open: false,
+    title: "",
+    subtitle: "",
+    badge: "",
+    details: [],
+  });
+
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    city: "Bhopal",
+    education: "",
+    batchId: batches[0]?._id || "batch_feta_01",
+    initialPayment: 5000,
+  });
+
+  const handleRegister = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.phone) return;
+    const { student, receiptNo } = registerStudent({
+      name: form.name,
+      email: form.email || `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
+      phone: form.phone,
+      city: form.city || "Bhopal",
+      education: form.education || "Graduate",
+      batchId: form.batchId,
+      totalFee: 12500,
+      initialPayment: Number(form.initialPayment) || 0,
+      paymentMode: "UPI",
+    });
+    setEnrollOpen(false);
+    setCelebration({
+      open: true,
+      title: `Welcome to FETA, ${student.name}!`,
+      subtitle: "Your registration is complete & your Free Bag Pack benefit is reserved.",
+      badge: "Admission Confirmed",
+      details: [
+        { label: "Roll Number", value: student.rollNo },
+        { label: "Batch", value: batches.find((b) => b._id === student.batchId)?.code || "FETA-2026" },
+        { label: "Receipt No", value: receiptNo || "Pending Payment" },
+      ],
+    });
+    setForm({
+      name: "",
+      email: "",
+      phone: "",
+      city: "Bhopal",
+      education: "",
+      batchId: batches[0]?._id || "batch_feta_01",
+      initialPayment: 5000,
+    });
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <PublicNavbar />
+
+      <section className="relative overflow-hidden py-12 sm:py-20">
+        <div className="pointer-events-none absolute -top-24 left-1/2 h-96 w-[720px] -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10" />
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+            className="lg:col-span-7"
+          >
+            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/90 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              Fakhri e-Commerce Training Academy
+            </div>
+
+            <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white leading-[1.1]">
+              Build Your Career in{" "}
+              <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">
+                eCommerce
+              </span>{" "}
+              in{" "}
+              <span className="bg-gradient-to-r from-teal-600 to-cyan-500 bg-clip-text text-transparent">
+                45 Days
+              </span>
+            </h1>
+
+            <div className="mt-5 flex items-center gap-3">
+              <span className="h-0.5 w-8 bg-teal-600 rounded-full" />
+              <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-700 dark:text-slate-300">
+                Learn. Build. Launch.
+              </p>
+            </div>
+
+            <p className="mt-4 max-w-xl text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              Transform your future with our 45-Day Career & Entrepreneurship
+              Certification Course. Master practical, job-ready skills in
+              eCommerce, AI automation, Canva design, and live store building.
+            </p>
+
+            <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 max-w-xl">
+              {highlightsList.map((item) => (
+                <div key={item} className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
+                  <span>{item}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link href="/register">
+                <Button size="lg">
+                  Register Now (₹0 Fee) <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+              <Link href="/student">
+                <Button size="lg" variant="navy">
+                  <PlayCircle className="h-4 w-4 text-teal-400" /> Launch Student LMS
+                </Button>
+              </Link>
+              <a
+                href="tel:+918982675004"
+                className="inline-flex h-12 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
+              >
+                <Phone className="h-4 w-4 text-teal-600" /> 89826 75004
+              </a>
+            </div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+              className="mt-6 inline-flex items-center gap-3 rounded-2xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/40"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+              <div className="rounded-xl bg-teal-600 p-2 text-white">
+                <Gift className="h-4 w-4" />
+              </div>
+              <div className="text-xs">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  Special Enrollment Benefit
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Get a <span className="font-bold text-teal-700 dark:text-teal-300">Free Bag Pack</span> with registrations open today!
+                </p>
+              </div>
+            </motion.div>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.55, delay: 0.1 }}
+            className="lg:col-span-5"
+          >
+            <div className="relative rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col items-center text-center">
+                <div className="relative h-52 w-full">
+                  <Hero3DCanvas className="h-full w-full cursor-grab" />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div className="rounded-full bg-white/80 p-2 backdrop-blur-sm shadow-md dark:bg-slate-950/80">
+                      <FetaLogo size="sm" showSubtitle={false} />
+                    </div>
+                  </div>
+                </div>
+
+                <h2 className="mt-2 text-xl font-extrabold tracking-tight">FETA</h2>
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                  eCommerce Training Academy
+                </p>
+
+                <div className="mt-5 w-full border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Course Methodology
+                  </p>
+                  <div className="mt-3 grid grid-cols-3 gap-2.5">
+                    {[
+                      { pct: "30%", label: "Theory" },
+                      { pct: "40%", label: "Practical" },
+                      { pct: "30%", label: "Live Implementation" },
+                    ].map((m) => (
+                      <div
+                        key={m.label}
+                        className="rounded-2xl bg-teal-50/80 p-3 dark:bg-teal-950/50"
+                      >
+                        <p className="text-xl font-extrabold text-slate-900 dark:text-white">
+                          {m.pct}
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                          {m.label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mt-4 w-full rounded-2xl bg-slate-900 p-4 text-left text-xs text-white dark:bg-slate-950">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Duration:</span>
+                    <span className="font-bold text-teal-400">45 Days Complete</span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between">
+                    <span className="text-slate-400">Admission Helpline:</span>
+                    <span className="font-mono font-bold">89826 75004</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      <section id="methodology" className="border-t border-slate-200/80 bg-slate-50/70 py-16 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <Badge>Multiple Courses & Tracks</Badge>
+              <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
+                Explore FETA Programs
+              </h2>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                Browse our flagship 45-day certification or specialized skill bootcamps.
+              </p>
+            </div>
+            <Link href="/courses">
+              <Button variant="outline">
+                View All Courses <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {courses
+              .filter((c) => c.published)
+              .map((course, i) => {
+                const isEnrolled = enrollments.some(
+                  (e) => e.studentId === activeStudent._id && e.courseId === course._id
+                );
+                return (
+                  <motion.div
+                    key={course._id}
+                    initial={{ opacity: 0, y: 18 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: i * 0.07 }}
+                    className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all hover:-translate-y-1 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
+                  >
+                    <div>
+                      <div
+                        className={`relative h-32 bg-gradient-to-br ${course.thumbnailGradient} p-4 text-white flex flex-col justify-between`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase backdrop-blur-sm">
+                            {course.badgeText}
+                          </span>
+                          <span className="text-xs font-semibold text-teal-100">
+                            {course.duration}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-teal-200">
+                          {course.category}
+                        </p>
+                      </div>
+
+                      <div className="p-5">
+                        <h3 className="font-bold text-slate-900 dark:text-white line-clamp-2">
+                          {course.title}
+                        </h3>
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                          {course.subtitle}
+                        </p>
+                        <div className="mt-4 flex items-baseline gap-2">
+                          <span className="text-lg font-extrabold text-teal-600 dark:text-teal-400">
+                            {formatINR(course.offerPrice)}
+                          </span>
+                          <span className="text-xs line-through text-slate-400">
+                            {formatINR(course.price)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
+                      <Link href={`/courses/${course._id}`} className="flex-1">
+                        <Button variant="outline" size="sm" className="w-full">
+                          View Syllabus
+                        </Button>
+                      </Link>
+                      {isEnrolled ? (
+                        <Link href={`/student/learn/${course._id}`} className="flex-1">
+                          <Button size="sm" variant="mint" className="w-full">
+                            Open Course
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => setCheckoutCourse(course)}
+                        >
+                          Buy Now
+                        </Button>
+                      )}
+                    </div>
+                  </motion.div>
+                );
+              })}
+          </div>
+        </div>
+      </section>
+
+      <section id="features" className="py-16">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto">
+            <Badge>Industry-Level LMS</Badge>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
+              Built for Both Admin & Students
+            </h2>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+              Complete student lifecycle, one-click attendance toggles, fee receipts,
+              multi-format lessons, and quiz-gated module unlocks.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              {
+                icon: CalendarCheck,
+                title: "One-Click Attendance Toggles",
+                desc: "Batch-wise Present / Late / Absent animated switches with auto-calculated certification eligibility.",
+              },
+              {
+                icon: Lock,
+                title: "Quiz-Gated Module Unlocking",
+                desc: "Modules stay locked until students pass the checkpoint quiz — triggering confetti & instant unlock!",
+              },
+              {
+                icon: BookOpen,
+                title: "Video, PDF & Notes Viewer",
+                desc: "Universal YouTube/Drive/Loom player, embedded PDF workbook viewer, and practical task submission.",
+              },
+              {
+                icon: CreditCard,
+                title: "Fees Ledger & Instant Receipts",
+                desc: "Track installments, pending dues, course purchases, coupons, and print official FETA receipts.",
+              },
+              {
+                icon: Unlock,
+                title: "Admin Overrides & CMS",
+                desc: "Add unlimited courses, modules, lessons, and manually lock/unlock modules per student.",
+              },
+              {
+                icon: Award,
+                title: "360° Student Profiles",
+                desc: "View every student's attendance %, fee balance, quiz scores, and certificate readiness in one view.",
+              },
+            ].map((f, idx) => {
+              const Icon = f.icon;
+              return (
+                <motion.div
+                  key={f.title}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: idx * 0.05 }}
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                >
+                  <div className="inline-flex rounded-xl bg-teal-50 p-3 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="mt-4 font-bold text-slate-900 dark:text-white">
+                    {f.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    {f.desc}
+                  </p>
+                </motion.div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section id="roadmap" className="border-t border-slate-200/80 bg-slate-900 py-16 text-white dark:border-slate-800">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="rounded-full bg-teal-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-300">
+                45-Day Journey
+              </span>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight">
+                From Beginner to Live eCommerce Launch
+              </h2>
+            </div>
+            <Button onClick={() => setEnrollOpen(true)}>
+              Start Your 45-Day Journey <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {roadmapSteps.map((step, i) => (
+              <motion.div
+                key={step.day}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ delay: i * 0.08 }}
+                className="rounded-2xl border border-slate-800 bg-slate-800/50 p-5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-teal-400">{step.day}</span>
+                  <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
+                    {step.tag}
+                  </span>
+                </div>
+                <h3 className="mt-3 text-base font-bold">{step.title}</h3>
+                <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
+                  {step.desc}
+                </p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <footer className="border-t border-slate-200 bg-white py-8 dark:border-slate-800 dark:bg-slate-950">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
+          <FetaLogo size="sm" />
+          <p className="text-xs text-slate-500">
+            Fakhri eCommerce Training Academy (FETA) · An Initiative by Fakhri IT Services · Bhopal
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </footer>
+
+      <Dialog open={enrollOpen} onOpenChange={setEnrollOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Enroll in FETA 45-Day Batch</DialogTitle>
+            <DialogDescription>
+              Complete registration to generate your Roll Number & reserve your Free Bag Pack.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleRegister} className="space-y-3.5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold">Full Name *</label>
+                <Input
+                  required
+                  placeholder="e.g. Ayesha Siddiqui"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Phone Number *</label>
+                <Input
+                  required
+                  placeholder="+91 98765 43210"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold">Email</label>
+                <Input
+                  type="email"
+                  placeholder="ayesha@example.com"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">City</label>
+                <Input
+                  placeholder="Bhopal"
+                  value={form.city}
+                  onChange={(e) => setForm({ ...form, city: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold">Select Batch</label>
+                <Select
+                  value={form.batchId}
+                  onChange={(e) => setForm({ ...form, batchId: e.target.value })}
+                >
+                  {batches.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Booking Amount (₹)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={12500}
+                  value={form.initialPayment}
+                  onChange={(e) =>
+                    setForm({ ...form, initialPayment: Number(e.target.value) })
+                  }
+                />
+              </div>
+            </div>
+            <Button type="submit" size="lg" className="w-full">
+              Confirm Registration
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <CheckoutModal
+        open={!!checkoutCourse}
+        onOpenChange={(v) => !v && setCheckoutCourse(null)}
+        course={checkoutCourse}
+        onSuccess={(receiptNo) => {
+          setCelebration({
+            open: true,
+            title: "Course Unlocked!",
+            subtitle: "You now have full access to all modules, videos, PDFs, and quizzes.",
+            badge: "Purchase Successful",
+            details: [
+              { label: "Student", value: activeStudent.name },
+              { label: "Receipt No", value: receiptNo },
+            ],
+          });
+        }}
+      />
+
+      <CelebrationModal
+        open={celebration.open}
+        onOpenChange={(v) => setCelebration((c) => ({ ...c, open: v }))}
+        title={celebration.title}
+        subtitle={celebration.subtitle}
+        badgeText={celebration.badge}
+        details={celebration.details}
+        ctaLabel="Go to Student Portal"
+        onCtaClick={() => router.push("/student")}
+      />
     </div>
   );
 }

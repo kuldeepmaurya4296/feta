@@ -1,0 +1,390 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  AlertCircle,
+  BookOpen,
+  CalendarCheck,
+  CreditCard,
+  Megaphone,
+  Users,
+} from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { AppShell } from "@/components/layout/AppShell";
+import { StatCard } from "@/components/shared/StatCard";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLMS } from "@/context/LMSContext";
+import { formatINR } from "@/lib/utils";
+import { toast } from "sonner";
+
+export default function AdminDashboardPage() {
+  const {
+    students,
+    batches,
+    courses,
+    fees,
+    attendance,
+    submissions,
+    announcements,
+    getStudentPaidAmount,
+    getStudentAttendanceRate,
+    reviewSubmission,
+    addAnnouncement,
+  } = useLMS();
+
+  const [annOpen, setAnnOpen] = useState(false);
+  const [annForm, setAnnForm] = useState({
+    title: "",
+    message: "",
+    liveLink: "",
+    batchId: "all",
+    type: "live_class" as "live_class" | "notice" | "assignment",
+  });
+
+  const totalCollected = fees.reduce((s, f) => s + f.amount, 0);
+  const totalExpected = students.reduce((s, st) => sumExpected(s, st), 0);
+  function sumExpected(acc: number, st: { totalFee: number }) {
+    return acc + st.totalFee;
+  }
+  const totalPending = Math.max(0, totalExpected - totalCollected);
+  const avgAttendance = students.length
+    ? Math.round(
+        students.reduce((sum, s) => sum + getStudentAttendanceRate(s._id), 0) /
+          students.length
+      )
+    : 100;
+
+  const chartData = students.slice(0, 7).map((s) => {
+    const paid = getStudentPaidAmount(s._id);
+    return {
+      name: s.name.split(" ")[0],
+      Paid: paid,
+      Pending: Math.max(0, s.totalFee - paid),
+    };
+  });
+
+  // Attendance trend grouped by date
+  const uniqueDates = Array.from(new Set(attendance.map((a) => a.date))).sort();
+  const attendanceTrend = uniqueDates.map((d) => {
+    const dayRecs = attendance.filter((a) => a.date === d);
+    const present = dayRecs.filter(
+      (a) => a.status === "present" || a.status === "late"
+    ).length;
+    return {
+      date: d.slice(5),
+      Rate: dayRecs.length ? Math.round((present / dayRecs.length) * 100) : 100,
+    };
+  });
+
+  const dueStudents = students
+    .map((s) => ({
+      student: s,
+      paid: getStudentPaidAmount(s._id),
+      due: Math.max(0, s.totalFee - getStudentPaidAmount(s._id)),
+    }))
+    .filter((item) => item.due > 0);
+
+  const handleAddAnnouncement = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annForm.title) return;
+    addAnnouncement(annForm);
+    setAnnOpen(false);
+    setAnnForm({
+      title: "",
+      message: "",
+      liveLink: "",
+      batchId: "all",
+      type: "live_class",
+    });
+    toast.success("Announcement posted to Student Portal!");
+  };
+
+  return (
+    <AppShell portal="admin">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+              FETA Admin Dashboard
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Manage students, fees, daily attendance, courses & module unlocks.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setAnnOpen(true)}>
+              <Megaphone className="h-4 w-4 text-teal-600" /> Post Notice / Live Link
+            </Button>
+            <Link href="/admin/attendance">
+              <Button>
+                <CalendarCheck className="h-4 w-4" /> Mark Attendance
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        {/* KPI Cards */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            index={0}
+            title="Total Students"
+            value={students.length}
+            subtitle={`${batches.filter((b) => b.status === "active").length} active batches`}
+            icon={Users}
+            trend="FETA 45-Day Program"
+            accent="teal"
+          />
+          <StatCard
+            index={1}
+            title="Fees Collected"
+            value={formatINR(totalCollected)}
+            subtitle={`Pending: ${formatINR(totalPending)}`}
+            icon={CreditCard}
+            trend={`${dueStudents.length} students with dues`}
+            accent="emerald"
+          />
+          <StatCard
+            index={2}
+            title="Avg Attendance"
+            value={`${avgAttendance}%`}
+            subtitle="75%+ required for certificate"
+            icon={CalendarCheck}
+            accent="navy"
+          />
+          <StatCard
+            index={3}
+            title="Published Courses"
+            value={courses.filter((c) => c.published).length}
+            subtitle={`${courses.filter((c) => c.deliveryMode === "offline").length} Offline · ${courses.filter((c) => c.deliveryMode === "online").length} Online`}
+            icon={BookOpen}
+            accent="amber"
+          />
+        </div>
+
+        {/* Charts Row */}
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardHeader>
+              <CardTitle>Student Fee Status (Paid vs Pending)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chartData}>
+                    <XAxis dataKey="name" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip />
+                    <Bar dataKey="Paid" fill="#0d9488" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="Pending" fill="#e2e8f0" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-5">
+            <CardHeader>
+              <CardTitle>Daily Attendance Trend (%)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="h-64 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={attendanceTrend}>
+                    <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis domain={[0, 100]} fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip />
+                    <Area
+                      type="monotone"
+                      dataKey="Rate"
+                      stroke="#0d9488"
+                      fill="#0d9488"
+                      fillOpacity={0.18}
+                      strokeWidth={2.5}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Bottom Widgets: Pending Dues + Practical Submissions */}
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-6">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 text-amber-500" /> Pending Course Fees ({dueStudents.length})
+              </CardTitle>
+              <Link href="/admin/fees">
+                <Button size="sm" variant="outline">
+                  Manage Fees
+                </Button>
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {dueStudents.length === 0 ? (
+                <p className="text-xs text-slate-500">All student fees are cleared!</p>
+              ) : (
+                dueStudents.map(({ student, paid, due }) => (
+                  <div
+                    key={student._id}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+                  >
+                    <div>
+                      <Link
+                        href={`/admin/students/${student._id}`}
+                        className="font-bold hover:text-teal-600"
+                      >
+                        {student.name}
+                      </Link>
+                      <p className="text-slate-500">
+                        {student.rollNo} · Paid: {formatINR(paid)}
+                      </p>
+                    </div>
+                    <Badge variant={paid === 0 ? "warning" : "destructive"}>
+                      {paid === 0 ? `Pay Later: ${formatINR(due)}` : `Due: ${formatINR(due)}`}
+                    </Badge>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-6">
+            <CardHeader>
+              <CardTitle>Practical Submissions & Latest Notice</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {submissions.map((sub) => {
+                const st = students.find((s) => s._id === sub.studentId);
+                return (
+                  <div
+                    key={sub._id}
+                    className="rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold">{st?.name || "Student"}</span>
+                      <Badge
+                        variant={
+                          sub.status === "approved"
+                            ? "success"
+                            : sub.status === "needs_revision"
+                            ? "destructive"
+                            : "warning"
+                        }
+                      >
+                        {sub.status}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-slate-500">{sub.notes}</p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <a
+                        href={sub.projectUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-teal-600 hover:underline truncate max-w-[180px]"
+                      >
+                        View Project Link
+                      </a>
+                      {sub.status === "pending" && (
+                        <Button
+                          size="sm"
+                          variant="mint"
+                          onClick={() => {
+                            reviewSubmission(sub._id, "approved", "Well done!");
+                            toast.success("Submission approved!");
+                          }}
+                        >
+                          Approve
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {announcements[0] && (
+                <div className="rounded-xl bg-teal-50/70 p-3 text-xs dark:bg-teal-950/40">
+                  <p className="font-bold text-teal-800 dark:text-teal-200">
+                    Latest Notice: {announcements[0].title}
+                  </p>
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    {announcements[0].message}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={annOpen} onOpenChange={setAnnOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Post Batch Announcement / Live Class Link</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddAnnouncement} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold">Title *</label>
+              <Input
+                required
+                placeholder="e.g. Today's Live Canva Workshop"
+                value={annForm.title}
+                onChange={(e) => setAnnForm({ ...annForm, title: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Message</label>
+              <Textarea
+                placeholder="Session details..."
+                value={annForm.message}
+                onChange={(e) => setAnnForm({ ...annForm, message: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Live Meet/Zoom URL</label>
+                <Input
+                  placeholder="https://meet.google.com/..."
+                  value={annForm.liveLink}
+                  onChange={(e) => setAnnForm({ ...annForm, liveLink: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Target Batch</label>
+                <Select
+                  value={annForm.batchId}
+                  onChange={(e) => setAnnForm({ ...annForm, batchId: e.target.value })}
+                >
+                  <option value="all">All Batches</option>
+                  {batches.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.code}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <Button type="submit" className="w-full">
+              Publish Notice
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}

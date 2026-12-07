@@ -1,0 +1,700 @@
+"use client";
+
+import { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  HelpCircle,
+  Lock,
+  Menu,
+  PlayCircle,
+  Send,
+  Wrench,
+} from "lucide-react";
+import { Drawer } from "vaul";
+import { AppShell } from "@/components/layout/AppShell";
+import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
+import { PdfViewer } from "@/components/shared/PdfViewer";
+import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input, Textarea } from "@/components/ui/input";
+import { useLMS } from "@/context/LMSContext";
+import { CourseModule, Lesson, LessonStepType, Quiz } from "@/data";
+import { cn, DynamicLessonStep, getLessonSteps } from "@/lib/utils";
+import { toast } from "sonner";
+
+const stepIconMap: Record<LessonStepType, typeof PlayCircle> = {
+  prequiz: HelpCircle,
+  video: PlayCircle,
+  pdf: FileText,
+  notes: BookOpen,
+  practical: Wrench,
+};
+
+function DynamicCurriculumSidebar({
+  courseMods,
+  courseLessons,
+  quizzes,
+  activeStudentId,
+  completedLessonIds,
+  completedStepIds,
+  currentLessonId,
+  currentStepKey,
+  isSequential,
+  unlockedStepKeys,
+  isModuleUnlockedForStudent,
+  onSelectStep,
+}: {
+  courseMods: CourseModule[];
+  courseLessons: Lesson[];
+  quizzes: Quiz[];
+  activeStudentId: string;
+  completedLessonIds: string[];
+  completedStepIds: string[];
+  currentLessonId?: string;
+  currentStepKey?: string;
+  isSequential: boolean;
+  unlockedStepKeys: Set<string>;
+  isModuleUnlockedForStudent: (
+    moduleId: string,
+    studentId: string
+  ) => { unlocked: boolean; reason: string };
+  onSelectStep: (lessonId: string, stepKey: string, stepType: LessonStepType) => void;
+}) {
+  const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between px-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          Course Curriculum
+        </span>
+        <Badge variant={isSequential ? "warning" : "default"} className="text-[10px]">
+          {isSequential ? "Sequential" : "Flexible"}
+        </Badge>
+      </div>
+
+      {courseMods.map((mod) => {
+        const lockState = isModuleUnlockedForStudent(mod._id, activeStudentId);
+        const modLessons = courseLessons
+          .filter((l) => l.moduleId === mod._id)
+          .sort((a, b) => a.order - b.order);
+        const modQuiz = quizzes.find((q) => q.moduleId === mod._id);
+        const allModLessonsDone = modLessons.every((l) =>
+          completedLessonIds.includes(l._id)
+        );
+        const quizLocked = isSequential && !allModLessonsDone;
+
+        return (
+          <div key={mod._id} className="space-y-1.5">
+            <div className="flex items-center justify-between px-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600">
+                {mod.dayRange}
+              </span>
+              {!lockState.unlocked && <Lock className="h-3.5 w-3.5 text-amber-500" />}
+            </div>
+            <p className="px-2 text-xs font-bold text-slate-900 dark:text-white">
+              {mod.title}
+            </p>
+
+            <div className="space-y-1.5">
+              {modLessons.map((les) => {
+                const lesSteps = getLessonSteps(les);
+                const lesDone =
+                  completedLessonIds.includes(les._id) ||
+                  (lesSteps.length > 0 &&
+                    lesSteps.every((s) => completedStepIds.includes(s.key)));
+                const isSelectedLesson = currentLessonId === les._id;
+                const isExpanded =
+                  expandedLessons[les._id] !== undefined
+                    ? expandedLessons[les._id]
+                    : isSelectedLesson;
+
+                return (
+                  <div
+                    key={les._id}
+                    className="rounded-xl border border-slate-200/70 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-950/40"
+                  >
+                    <button
+                      type="button"
+                      disabled={!lockState.unlocked}
+                      onClick={() => {
+                        if (!lockState.unlocked) {
+                          toast.warning(lockState.reason);
+                          return;
+                        }
+                        setExpandedLessons((prev) => ({
+                          ...prev,
+                          [les._id]: !isExpanded,
+                        }));
+                        const firstStep = lesSteps[0];
+                        if (firstStep) {
+                          if (isSequential && !unlockedStepKeys.has(firstStep.key)) {
+                            toast.warning("Complete the previous lesson steps first.");
+                            return;
+                          }
+                          onSelectStep(les._id, firstStep.key, firstStep.type);
+                        }
+                      }}
+                      className={cn(
+                        "w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-all cursor-pointer",
+                        !lockState.unlocked && "opacity-50 cursor-not-allowed",
+                        isSelectedLesson
+                          ? "bg-teal-600 text-white font-semibold shadow-sm"
+                          : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
+                      )}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        {lesDone ? (
+                          <CheckCircle2
+                            className={cn(
+                              "h-3.5 w-3.5 shrink-0",
+                              isSelectedLesson ? "text-white" : "text-emerald-500"
+                            )}
+                          />
+                        ) : (
+                          <PlayCircle className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">{les.title}</span>
+                      </span>
+                      {isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                      )}
+                    </button>
+
+                    {/* Dynamic Resource Sub-Sidebar */}
+                    {lockState.unlocked && isExpanded && lesSteps.length > 0 && (
+                      <div className="space-y-1 p-2 pl-4 border-t border-slate-200/70 dark:border-slate-800">
+                        {lesSteps.map((step) => {
+                          const Icon = stepIconMap[step.type];
+                          const stepDone =
+                            completedStepIds.includes(step.key) ||
+                            completedLessonIds.includes(les._id);
+                          const stepUnlocked =
+                            !isSequential || unlockedStepKeys.has(step.key);
+                          const activeStep = currentStepKey === step.key;
+
+                          return (
+                            <button
+                              key={step.key}
+                              type="button"
+                              onClick={() => {
+                                if (!stepUnlocked) {
+                                  toast.warning(
+                                    "Complete the previous step first (Sequential Mode)"
+                                  );
+                                  return;
+                                }
+                                onSelectStep(les._id, step.key, step.type);
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition-all cursor-pointer",
+                                !stepUnlocked &&
+                                  "opacity-55 text-slate-400 cursor-not-allowed",
+                                activeStep
+                                  ? "bg-teal-100 text-teal-900 font-bold dark:bg-teal-950 dark:text-teal-200"
+                                  : stepUnlocked
+                                  ? "text-slate-600 hover:bg-slate-200/60 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  : ""
+                              )}
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                {!stepUnlocked ? (
+                                  <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                                ) : stepDone ? (
+                                  <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-500" />
+                                ) : (
+                                  <Icon className="h-3 w-3 shrink-0 text-teal-600" />
+                                )}
+                                <span className="truncate">{step.label}</span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {modQuiz && lockState.unlocked && (
+                <div className="pt-1">
+                  {quizLocked ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toast.warning(
+                          "Complete all lessons in this module to unlock the Module Quiz!"
+                        )
+                      }
+                      className="w-full flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 cursor-not-allowed dark:border-slate-800 dark:bg-slate-900"
+                    >
+                      <Lock className="h-3.5 w-3.5 text-amber-500" /> Take Module Quiz
+                    </button>
+                  ) : (
+                    <Link href={`/student/quiz/${mod._id}`} className="block">
+                      <Button size="sm" variant="mint" className="w-full justify-start">
+                        <HelpCircle className="h-3.5 w-3.5" /> Take Module Quiz
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function LessonViewerContent() {
+  const params = useParams<{ courseId: string }>();
+  const {
+    activeStudent,
+    courses,
+    modules,
+    lessons,
+    quizzes,
+    submissions,
+    isModuleUnlockedForStudent,
+    markStepComplete,
+    submitPractical,
+  } = useLMS();
+
+  const course = courses.find((c) => c._id === params.courseId) || courses[0];
+  const isSequential = (course.progressionMode || "sequential") === "sequential";
+
+  const courseMods = useMemo(
+    () =>
+      modules
+        .filter((m) => m.courseId === course._id)
+        .sort((a, b) => a.order - b.order),
+    [modules, course._id]
+  );
+
+  const courseLessons = useMemo(
+    () => lessons.filter((l) => l.courseId === course._id),
+    [lessons, course._id]
+  );
+
+  // Build ordered flat list of all unlocked module steps
+  const orderedSteps = useMemo(() => {
+    const list: { lesson: Lesson; step: DynamicLessonStep }[] = [];
+    for (const mod of courseMods) {
+      if (!isModuleUnlockedForStudent(mod._id, activeStudent._id).unlocked) continue;
+      const modLessons = courseLessons
+        .filter((l) => l.moduleId === mod._id)
+        .sort((a, b) => a.order - b.order);
+      for (const les of modLessons) {
+        for (const step of getLessonSteps(les)) {
+          list.push({ lesson: les, step });
+        }
+      }
+    }
+    return list;
+  }, [courseMods, courseLessons, activeStudent._id, isModuleUnlockedForStudent]);
+
+  // Compute which step keys are unlocked in sequential mode
+  const unlockedStepKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of orderedSteps) {
+      set.add(item.step.key);
+      const isDone =
+        activeStudent.completedStepIds.includes(item.step.key) ||
+        activeStudent.completedLessonIds.includes(item.lesson._id);
+      if (isSequential && !isDone) {
+        break; // Stop unlocking after first incomplete step
+      }
+    }
+    return set;
+  }, [orderedSteps, activeStudent.completedStepIds, activeStudent.completedLessonIds, isSequential]);
+
+  const firstIncomplete =
+    orderedSteps.find(
+      (item) =>
+        !activeStudent.completedStepIds.includes(item.step.key) &&
+        !activeStudent.completedLessonIds.includes(item.lesson._id)
+    ) || orderedSteps[0];
+
+  const [activeLessonId, setActiveLessonId] = useState(
+    firstIncomplete?.lesson._id || courseLessons[0]?._id || ""
+  );
+  const [activeStepType, setActiveStepType] = useState<LessonStepType>(
+    firstIncomplete?.step.type || "video"
+  );
+
+  const [preQuizChoice, setPreQuizChoice] = useState<number | null>(null);
+  const [projectUrl, setProjectUrl] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const currentLesson =
+    courseLessons.find((l) => l._id === activeLessonId) || courseLessons[0];
+  const currentSteps = useMemo(
+    () => (currentLesson ? getLessonSteps(currentLesson) : []),
+    [currentLesson]
+  );
+
+  const activeStep =
+    currentSteps.find((s) => s.type === activeStepType) || currentSteps[0];
+
+  const currentStepIdx = activeStep
+    ? orderedSteps.findIndex((o) => o.step.key === activeStep.key)
+    : -1;
+  const prevStepItem = currentStepIdx > 0 ? orderedSteps[currentStepIdx - 1] : null;
+  const nextStepItem =
+    currentStepIdx >= 0 && currentStepIdx < orderedSteps.length - 1
+      ? orderedSteps[currentStepIdx + 1]
+      : null;
+
+  const isStepDone = activeStep
+    ? activeStudent.completedStepIds.includes(activeStep.key) ||
+      activeStudent.completedLessonIds.includes(currentLesson._id)
+    : false;
+
+  const existingSub = currentLesson
+    ? submissions.find(
+        (s) =>
+          s.studentId === activeStudent._id && s.lessonId === currentLesson._id
+      )
+    : undefined;
+
+  const handleCompleteAndContinue = () => {
+    if (!currentLesson || !activeStep) return;
+    markStepComplete(
+      activeStudent._id,
+      currentLesson._id,
+      activeStep.key,
+      currentSteps.map((s) => s.key)
+    );
+    toast.success(`Completed: ${activeStep.label}`);
+    if (nextStepItem) {
+      setActiveLessonId(nextStepItem.lesson._id);
+      setActiveStepType(nextStepItem.step.type);
+      setPreQuizChoice(null);
+    }
+  };
+
+  const handlePracticalSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentLesson || !projectUrl) return;
+    submitPractical({
+      studentId: activeStudent._id,
+      lessonId: currentLesson._id,
+      moduleId: currentLesson.moduleId,
+      projectUrl,
+      notes,
+    });
+    setProjectUrl("");
+    setNotes("");
+    handleCompleteAndContinue();
+  };
+
+  return (
+    <AppShell portal="student">
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Badge>{course.category}</Badge>
+            <h1 className="mt-1 text-xl font-extrabold sm:text-2xl">
+              {course.title}
+            </h1>
+          </div>
+
+          <div className="lg:hidden">
+            <Drawer.Root>
+              <Drawer.Trigger asChild>
+                <Button variant="outline" size="sm">
+                  <Menu className="h-4 w-4" /> Curriculum
+                </Button>
+              </Drawer.Trigger>
+              <Drawer.Portal>
+                <Drawer.Overlay className="fixed inset-0 z-50 bg-black/50" />
+                <Drawer.Content className="fixed bottom-0 inset-x-0 z-50 max-h-[82vh] overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-slate-900">
+                  <div className="mx-auto mb-4 h-1.5 w-12 rounded-full bg-slate-300" />
+                  <DynamicCurriculumSidebar
+                    courseMods={courseMods}
+                    courseLessons={courseLessons}
+                    quizzes={quizzes}
+                    activeStudentId={activeStudent._id}
+                    completedLessonIds={activeStudent.completedLessonIds}
+                    completedStepIds={activeStudent.completedStepIds}
+                    currentLessonId={currentLesson?._id}
+                    currentStepKey={activeStep?.key}
+                    isSequential={isSequential}
+                    unlockedStepKeys={unlockedStepKeys}
+                    isModuleUnlockedForStudent={isModuleUnlockedForStudent}
+                    onSelectStep={(lid, _key, stype) => {
+                      setActiveLessonId(lid);
+                      setActiveStepType(stype);
+                      setPreQuizChoice(null);
+                    }}
+                  />
+                </Drawer.Content>
+              </Drawer.Portal>
+            </Drawer.Root>
+          </div>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12 items-start">
+          {/* Desktop Dynamic Sub-Sidebar */}
+          <aside className="hidden lg:block lg:sticky lg:top-20 lg:col-span-4 rounded-2xl border border-slate-200 bg-white p-4 max-h-[calc(100vh-6.5rem)] overflow-y-auto dark:border-slate-800 dark:bg-slate-900">
+            <DynamicCurriculumSidebar
+              courseMods={courseMods}
+              courseLessons={courseLessons}
+              quizzes={quizzes}
+              activeStudentId={activeStudent._id}
+              completedLessonIds={activeStudent.completedLessonIds}
+              completedStepIds={activeStudent.completedStepIds}
+              currentLessonId={currentLesson?._id}
+              currentStepKey={activeStep?.key}
+              isSequential={isSequential}
+              unlockedStepKeys={unlockedStepKeys}
+              isModuleUnlockedForStudent={isModuleUnlockedForStudent}
+              onSelectStep={(lid, _key, stype) => {
+                setActiveLessonId(lid);
+                setActiveStepType(stype);
+                setPreQuizChoice(null);
+              }}
+            />
+          </aside>
+
+          {/* Main Stage */}
+          <div className="lg:col-span-8 space-y-5">
+            {currentLesson && activeStep ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="default" className="uppercase">
+                        Day {currentLesson.dayNumber} · {currentLesson.methodologyTag}
+                      </Badge>
+                      <Badge variant="secondary">{activeStep.label}</Badge>
+                    </div>
+                    <h2 className="mt-2 text-lg font-extrabold sm:text-xl leading-snug">
+                      {currentLesson.title}
+                    </h2>
+                  </div>
+
+                  <Button
+                    className="shrink-0"
+                    variant={isStepDone ? "mint" : "default"}
+                    onClick={handleCompleteAndContinue}
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {isStepDone ? "Step Completed" : "Complete & Continue"}
+                  </Button>
+                </div>
+
+                {/* Dynamic Stage Content */}
+                {activeStep.type === "prequiz" && currentLesson.preQuiz && (
+                  <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-5 space-y-4 dark:border-teal-900 dark:bg-teal-950/30">
+                    <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                      Lesson Warm-Up Pre-Quiz
+                    </p>
+                    <h3 className="text-base font-bold">
+                      {currentLesson.preQuiz.question}
+                    </h3>
+                    <div className="space-y-2">
+                      {currentLesson.preQuiz.options.map((opt, idx) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setPreQuizChoice(idx)}
+                          className={cn(
+                            "w-full rounded-xl border p-3 text-left text-xs font-semibold transition-all cursor-pointer",
+                            preQuizChoice === idx
+                              ? "border-teal-600 bg-white shadow-sm dark:bg-slate-900"
+                              : "border-slate-200 bg-white/60 hover:bg-white dark:border-slate-800 dark:bg-slate-900/50"
+                          )}
+                        >
+                          {opt}
+                        </button>
+                      ))}
+                    </div>
+                    <Button
+                      disabled={preQuizChoice === null}
+                      onClick={() => {
+                        if (preQuizChoice === currentLesson.preQuiz?.correctIndex) {
+                          handleCompleteAndContinue();
+                        } else {
+                          toast.error("Not quite! Try another option to unlock the video.");
+                        }
+                      }}
+                    >
+                      Verify & Unlock Next Step
+                    </Button>
+                  </div>
+                )}
+
+                {activeStep.type === "video" && (
+                  <UniversalVideoPlayer
+                    url={currentLesson.videoUrl}
+                    title={currentLesson.title}
+                  />
+                )}
+
+                {activeStep.type === "pdf" && (
+                  <PdfViewer
+                    url={currentLesson.pdfUrl}
+                    title={currentLesson.pdfTitle}
+                  />
+                )}
+
+                {activeStep.type === "notes" && (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl bg-slate-50 p-5 dark:bg-slate-950">
+                      <RichNotesRenderer content={currentLesson.content} />
+                    </div>
+                    {currentLesson.resources.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                          Attached Resources
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {currentLesson.resources.map((res) => (
+                            <a
+                              key={res.label}
+                              href={res.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs font-semibold hover:border-teal-500 dark:border-slate-800"
+                            >
+                              <span>{res.label}</span>
+                              <ExternalLink className="h-3.5 w-3.5 text-teal-600" />
+                            </a>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {activeStep.type === "practical" && (
+                  <div className="space-y-4">
+                    <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-xs dark:border-teal-900 dark:bg-teal-950/30">
+                      <p className="font-bold text-teal-800 dark:text-teal-200">
+                        40% Practical / 30% Live Assignment
+                      </p>
+                      <p className="mt-1 text-slate-700 dark:text-slate-300">
+                        {currentLesson.practicalPrompt}
+                      </p>
+                    </div>
+
+                    {existingSub && (
+                      <div className="rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold">Latest Submission</span>
+                          <Badge
+                            variant={
+                              existingSub.status === "approved" ? "success" : "warning"
+                            }
+                          >
+                            {existingSub.status}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-teal-600 truncate">
+                          {existingSub.projectUrl}
+                        </p>
+                      </div>
+                    )}
+
+                    <form onSubmit={handlePracticalSubmit} className="space-y-3">
+                      <div>
+                        <label className="text-xs font-semibold">
+                          Project / Canva / Website URL *
+                        </label>
+                        <Input
+                          required
+                          type="url"
+                          placeholder="https://..."
+                          value={projectUrl}
+                          onChange={(e) => setProjectUrl(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold">Notes</label>
+                        <Textarea
+                          placeholder="Describe what you built..."
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                        />
+                      </div>
+                      <Button type="submit">
+                        <Send className="h-4 w-4" /> Submit & Complete Step
+                      </Button>
+                    </form>
+                  </div>
+                )}
+
+                {/* Sequential Step Footer */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!prevStepItem}
+                    onClick={() => {
+                      if (!prevStepItem) return;
+                      setActiveLessonId(prevStepItem.lesson._id);
+                      setActiveStepType(prevStepItem.step.type);
+                      setPreQuizChoice(null);
+                    }}
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> Previous Step
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    disabled={!nextStepItem}
+                    onClick={() => {
+                      if (!nextStepItem) return;
+                      if (isSequential && !unlockedStepKeys.has(nextStepItem.step.key)) {
+                        toast.warning("Complete the current step first to unlock the next!");
+                        return;
+                      }
+                      setActiveLessonId(nextStepItem.lesson._id);
+                      setActiveStepType(nextStepItem.step.type);
+                      setPreQuizChoice(null);
+                    }}
+                  >
+                    Next Step <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                <BookOpen className="mx-auto mb-3 h-10 w-10 text-teal-600" />
+                <h3 className="text-lg font-bold">No Lessons Unlocked Yet</h3>
+                <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
+                  This course either has no lessons yet or its modules are currently locked. Check your module roadmap to unlock the next stage.
+                </p>
+                <Link href="/student/courses" className="mt-4 inline-block">
+                  <Button size="sm">View Module Roadmap</Button>
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+export default function LessonViewerPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading lesson viewer...</div>}>
+      <LessonViewerContent />
+    </Suspense>
+  );
+}

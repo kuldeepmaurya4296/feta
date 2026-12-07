@@ -1,0 +1,43 @@
+import { Batch } from "./types";
+
+export const initialBatches: Batch[] = [
+  {
+    _id: "batch_feta_01",
+    name: "FETA 45-Day Flagship — Dec 2026",
+    code: "FETA-2026-D1",
+    startDate: "2026-11-18",
+    endDate: "2027-01-02",
+    timing: "11:00 AM – 01:30 PM IST",
+    instructor: "Abdul Quadir & Hamza Saify",
+    capacity: 30,
+    status: "active",
+    assignedCourseIds: ["course_feta_45", "course_ai_auto"],
+    createdAt: "2026-11-10T09:00:00Z",
+  },
+  {
+    _id: "batch_feta_02",
+    name: "FETA Evening Pro — Dec 2026",
+    code: "FETA-2026-E2",
+    startDate: "2026-12-01",
+    endDate: "2027-01-15",
+    timing: "06:30 PM – 08:30 PM IST",
+    instructor: "Fakhri Training Team",
+    capacity: 25,
+    status: "active",
+    assignedCourseIds: ["course_feta_45"],
+    createdAt: "2026-11-22T10:30:00Z",
+  },
+  {
+    _id: "batch_feta_03",
+    name: "FETA New Year Batch — Jan 2027",
+    code: "FETA-2027-J1",
+    startDate: "2027-01-05",
+    endDate: "2027-02-19",
+    timing: "11:00 AM – 01:30 PM IST",
+    instructor: "Abdul Quadir & Mentors",
+    capacity: 30,
+    status: "upcoming",
+    assignedCourseIds: ["course_feta_45"],
+    createdAt: "2026-12-01T11:00:00Z",
+  },
+];

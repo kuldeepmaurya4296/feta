@@ -1,0 +1,158 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function formatINR(amount: number): string {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export function formatDate(dateStr: string): string {
+  if (!dateStr) return "";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export interface ParsedVideo {
+  provider: "youtube" | "vimeo" | "loom" | "gdrive" | "mp4" | "external";
+  embedUrl: string;
+  originalUrl: string;
+}
+
+export function parseVideoUrl(url: string): ParsedVideo {
+  const clean = (url || "").trim();
+  if (!clean) {
+    return { provider: "external", embedUrl: "", originalUrl: "" };
+  }
+
+  // YouTube watch / share / embed
+  const ytMatch = clean.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/
+  );
+  if (ytMatch) {
+    return {
+      provider: "youtube",
+      embedUrl: `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0`,
+      originalUrl: clean,
+    };
+  }
+
+  // Vimeo
+  const vimeoMatch = clean.match(/vimeo\.com\/(\d+)/);
+  if (vimeoMatch) {
+    return {
+      provider: "vimeo",
+      embedUrl: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
+      originalUrl: clean,
+    };
+  }
+
+  // Loom
+  const loomMatch = clean.match(/loom\.com\/(?:share|embed)\/([A-Za-z0-9]+)/);
+  if (loomMatch) {
+    return {
+      provider: "loom",
+      embedUrl: `https://www.loom.com/embed/${loomMatch[1]}`,
+      originalUrl: clean,
+    };
+  }
+
+  // Google Drive
+  const gdriveMatch = clean.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+  if (gdriveMatch) {
+    return {
+      provider: "gdrive",
+      embedUrl: `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`,
+      originalUrl: clean,
+    };
+  }
+
+  // Direct MP4 / WebM
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
+    return { provider: "mp4", embedUrl: clean, originalUrl: clean };
+  }
+
+  return { provider: "external", embedUrl: clean, originalUrl: clean };
+}
+
+export interface DynamicLessonStep {
+  key: string;
+  type: "prequiz" | "video" | "pdf" | "notes" | "practical";
+  label: string;
+}
+
+export function getLessonSteps(lesson: {
+  _id: string;
+  videoUrl?: string;
+  pdfUrl?: string;
+  pdfTitle?: string;
+  content?: string;
+  resources?: { label: string }[];
+  practicalPrompt?: string;
+  preQuiz?: { question: string };
+  stepOrder?: ("prequiz" | "video" | "pdf" | "notes" | "practical")[];
+}): DynamicLessonStep[] {
+  const defaultOrder: ("prequiz" | "video" | "pdf" | "notes" | "practical")[] = [
+    "prequiz",
+    "video",
+    "pdf",
+    "notes",
+    "practical",
+  ];
+  const order = lesson.stepOrder?.length ? lesson.stepOrder : defaultOrder;
+  const steps: DynamicLessonStep[] = [];
+
+  for (const type of order) {
+    if (type === "prequiz" && lesson.preQuiz?.question) {
+      steps.push({ key: `${lesson._id}:prequiz`, type: "prequiz", label: "Pre-Quiz Check" });
+    } else if (type === "video" && lesson.videoUrl?.trim()) {
+      steps.push({ key: `${lesson._id}:video`, type: "video", label: "Video Lesson" });
+    } else if (type === "pdf" && lesson.pdfUrl?.trim()) {
+      steps.push({
+        key: `${lesson._id}:pdf`,
+        type: "pdf",
+        label: lesson.pdfTitle ? `PDF: ${lesson.pdfTitle}` : "PDF Workbook",
+      });
+    } else if (
+      type === "notes" &&
+      (lesson.content?.trim() || (lesson.resources && lesson.resources.length > 0))
+    ) {
+      steps.push({ key: `${lesson._id}:notes`, type: "notes", label: "Reading & Resources" });
+    } else if (type === "practical" && lesson.practicalPrompt?.trim()) {
+      steps.push({ key: `${lesson._id}:practical`, type: "practical", label: "Practical Task" });
+    }
+  }
+
+  return steps;
+}
+
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number)[][]
+) {
+  const escape = (val: string | number) =>
+    `"${String(val ?? "").replace(/"/g, '""')}"`;
+  const csv = [
+    headers.map(escape).join(","),
+    ...rows.map((r) => r.map(escape).join(",")),
+  ].join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

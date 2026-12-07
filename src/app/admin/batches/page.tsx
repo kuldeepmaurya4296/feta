@@ -1,0 +1,299 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  BookOpen,
+  Calendar,
+  Layers,
+  Pencil,
+  Plus,
+  Settings2,
+  Trash2,
+  Users,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { Input, Select } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLMS } from "@/context/LMSContext";
+import { Batch } from "@/data";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
+
+export default function AdminBatchesPage() {
+  const { batches, students, addBatch, updateBatch, deleteBatch } = useLMS();
+  const [open, setOpen] = useState(false);
+  const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Batch | null>(null);
+
+  const [form, setForm] = useState({
+    name: "",
+    code: "",
+    startDate: "2027-01-10",
+    endDate: "2027-02-24",
+    timing: "11:00 AM – 01:30 PM IST",
+    instructor: "Abdul Quadir & Hamza Saify",
+    capacity: 30,
+    status: "upcoming" as "active" | "upcoming" | "completed",
+  });
+
+  const openCreate = () => {
+    setEditingBatch(null);
+    setForm({
+      name: "",
+      code: "",
+      startDate: "2027-01-10",
+      endDate: "2027-02-24",
+      timing: "11:00 AM – 01:30 PM IST",
+      instructor: "Abdul Quadir & Hamza Saify",
+      capacity: 30,
+      status: "upcoming",
+    });
+    setOpen(true);
+  };
+
+  const openEdit = (b: Batch) => {
+    setEditingBatch(b);
+    setForm({
+      name: b.name,
+      code: b.code,
+      startDate: b.startDate,
+      endDate: b.endDate,
+      timing: b.timing,
+      instructor: b.instructor,
+      capacity: b.capacity,
+      status: b.status,
+    });
+    setOpen(true);
+  };
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name || !form.code) return;
+    if (editingBatch) {
+      updateBatch(editingBatch._id, { ...form, capacity: Number(form.capacity) });
+      toast.success(`Batch ${form.code} updated!`);
+    } else {
+      addBatch({ ...form, capacity: Number(form.capacity) });
+      toast.success("New 45-Day FETA Batch created!");
+    }
+    setOpen(false);
+  };
+
+  return (
+    <AppShell portal="admin">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              45-Day Batch Management
+            </h1>
+            <p className="text-sm text-slate-500">
+              Create, edit, and assign courses & content to FETA batches.
+            </p>
+          </div>
+          <Button onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Create Batch
+          </Button>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {batches.map((b) => {
+            const count = students.filter((s) => s.batchId === b._id).length;
+            return (
+              <Card key={b._id} className="hover:shadow-md transition-shadow">
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-teal-600">
+                      {b.code}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge
+                        variant={
+                          b.status === "active"
+                            ? "success"
+                            : b.status === "upcoming"
+                            ? "default"
+                            : "secondary"
+                        }
+                        className="uppercase"
+                      >
+                        {b.status}
+                      </Badge>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(b)}
+                        aria-label="Edit batch"
+                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      {batches.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(b)}
+                          aria-label="Delete batch"
+                          className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <CardTitle className="mt-1">{b.name}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-xs text-slate-600 dark:text-slate-300">
+                  <div className="flex items-center gap-2">
+                    <Calendar className="h-3.5 w-3.5 text-teal-600" />
+                    <span>
+                      {formatDate(b.startDate)} → {formatDate(b.endDate)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Layers className="h-3.5 w-3.5 text-teal-600" />
+                    <span>{b.timing}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+                    <span className="flex items-center gap-1.5 font-semibold">
+                      <Users className="h-3.5 w-3.5 text-teal-600" /> Enrolled
+                    </span>
+                    <span className="font-extrabold">
+                      {count} / {b.capacity}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl bg-teal-50/70 p-3 dark:bg-teal-950/40">
+                    <span className="flex items-center gap-1.5 font-semibold text-teal-800 dark:text-teal-200">
+                      <BookOpen className="h-3.5 w-3.5 text-teal-600" /> Assigned Courses
+                    </span>
+                    <span className="font-extrabold text-teal-700 dark:text-teal-300">
+                      {(b.assignedCourseIds || []).length}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500">
+                    Mentors: <span className="font-semibold">{b.instructor}</span>
+                  </p>
+                  <Link href={`/admin/batches/${b._id}`} className="block pt-1">
+                    <Button variant="outline" size="sm" className="w-full">
+                      <Settings2 className="h-3.5 w-3.5 text-teal-600" /> Manage Batch Content
+                    </Button>
+                  </Link>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingBatch ? "Edit Batch" : "Create 45-Day Batch"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSave} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Batch Name *</label>
+                <Input
+                  required
+                  placeholder="FETA Feb 2027"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Batch Code *</label>
+                <Input
+                  required
+                  placeholder="FETA-2027-F1"
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Start Date</label>
+                <Input
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">End Date</label>
+                <Input
+                  type="date"
+                  value={form.endDate}
+                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Instructor / Mentors</label>
+                <Input
+                  value={form.instructor}
+                  onChange={(e) => setForm({ ...form, instructor: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Max Capacity</label>
+                <Input
+                  type="number"
+                  value={form.capacity}
+                  onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Timing</label>
+                <Input
+                  value={form.timing}
+                  onChange={(e) => setForm({ ...form, timing: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Status</label>
+                <Select
+                  value={form.status}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      status: e.target.value as "active" | "upcoming" | "completed",
+                    })
+                  }
+                >
+                  <option value="upcoming">Upcoming</option>
+                  <option value="active">Active</option>
+                  <option value="completed">Completed</option>
+                </Select>
+              </div>
+            </div>
+            <Button type="submit" className="w-full">
+              {editingBatch ? "Save Batch Changes" : "Create Batch"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+        title={`Delete ${deleteTarget?.code}?`}
+        description="This will remove the batch from the schedule. Students in this batch will remain in the directory."
+        confirmLabel="Delete Batch"
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteBatch(deleteTarget._id);
+            toast.success(`Batch ${deleteTarget.code} deleted`);
+          }
+        }}
+      />
+    </AppShell>
+  );
+}

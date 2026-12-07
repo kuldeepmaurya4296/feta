@@ -1,0 +1,17 @@
+{
+  "framework": "nextjs",
+  "headers": [
+    {
+      "source": "/feta-logo.png",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/feta-syllabus.pdf",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
+      ]
+    }
+  ]
+}

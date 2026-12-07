@@ -1,0 +1,81 @@
+"use client";
+
+import { ExternalLink, Film } from "lucide-react";
+import { parseVideoUrl } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+
+export function UniversalVideoPlayer({
+  url,
+  title,
+}: {
+  url: string;
+  title: string;
+}) {
+  const parsed = parseVideoUrl(url);
+
+  if (!parsed.embedUrl) {
+    return (
+      <div className="flex aspect-video flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-900">
+        <Film className="mb-2 h-10 w-10 text-slate-400" />
+        <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+          No video link attached to this lesson yet
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 shadow-lg dark:border-slate-800">
+        {parsed.provider === "mp4" ? (
+          <video
+            src={parsed.embedUrl}
+            controls
+            className="h-full w-full object-contain"
+          />
+        ) : parsed.provider === "external" ? (
+          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-white">
+            <Film className="mb-3 h-10 w-10 text-teal-400" />
+            <p className="text-base font-semibold">{title}</p>
+            <p className="mt-1 text-xs text-slate-400">
+              External video resource
+            </p>
+            <a
+              href={parsed.originalUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500"
+            >
+              Open Video <ExternalLink className="h-4 w-4" />
+            </a>
+          </div>
+        ) : (
+          <iframe
+            src={parsed.embedUrl}
+            title={title}
+            className="h-full w-full"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2">
+          <Badge variant="default" className="uppercase">
+            {parsed.provider}
+          </Badge>
+          <span className="truncate max-w-[260px] sm:max-w-md">{title}</span>
+        </div>
+        <a
+          href={parsed.originalUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-teal-600 hover:underline dark:text-teal-400"
+        >
+          Open Original Link <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      </div>
+    </div>
+  );
+}

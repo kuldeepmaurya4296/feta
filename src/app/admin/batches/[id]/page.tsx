@@ -1,0 +1,542 @@
+"use client";
+
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  Lock,
+  Megaphone,
+  Plus,
+  Unlock,
+  Users,
+  Video,
+} from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLMS } from "@/context/LMSContext";
+import { MethodologyTag, UnlockRule } from "@/data";
+import { formatDate } from "@/lib/utils";
+import { toast } from "sonner";
+
+function BatchContentManager() {
+  const params = useParams<{ id: string }>();
+  const {
+    batches,
+    courses,
+    modules,
+    lessons,
+    students,
+    announcements,
+    toggleBatchCourse,
+    updateModuleRule,
+    updateStudent,
+    addLesson,
+    addAnnouncement,
+  } = useLMS();
+
+  const [transferStudentId, setTransferStudentId] = useState("");
+
+  const batch = batches.find((b) => b._id === params.id) || batches[0];
+  const assignedIds = batch.assignedCourseIds || [];
+  const assignedCourses = courses.filter((c) => assignedIds.includes(c._id));
+  const batchStudents = students.filter((s) => s.batchId === batch._id);
+  const batchNotices = announcements.filter(
+    (a) => a.batchId === batch._id || a.batchId === "all"
+  );
+
+  const [lessonModal, setLessonModal] = useState(false);
+  const [noticeModal, setNoticeModal] = useState(false);
+
+  const [lessonForm, setLessonForm] = useState({
+    courseId: assignedCourses[0]?._id || courses[0]?._id || "",
+    moduleId: "",
+    title: "",
+    dayNumber: 1,
+    methodologyTag: "practical" as MethodologyTag,
+    durationMinutes: 25,
+    videoUrl: "https://www.youtube.com/watch?v=ysz5S6PUM-U",
+    pdfUrl: "",
+    content: "",
+  });
+
+  const [noticeForm, setNoticeForm] = useState({
+    title: "",
+    message: "",
+    liveLink: "",
+  });
+
+  const selectedCourseMods = modules.filter(
+    (m) => m.courseId === (lessonForm.courseId || assignedCourses[0]?._id)
+  );
+
+  const handleAddLesson = (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetCourseId = lessonForm.courseId || assignedCourses[0]?._id;
+    const targetModId = lessonForm.moduleId || selectedCourseMods[0]?._id;
+    if (!targetCourseId || !targetModId || !lessonForm.title) return;
+    const modLessons = lessons.filter((l) => l.moduleId === targetModId);
+    addLesson({
+      courseId: targetCourseId,
+      moduleId: targetModId,
+      order: modLessons.length + 1,
+      dayNumber: Number(lessonForm.dayNumber),
+      title: lessonForm.title,
+      methodologyTag: lessonForm.methodologyTag,
+      durationMinutes: Number(lessonForm.durationMinutes),
+      videoUrl: lessonForm.videoUrl,
+      pdfUrl: lessonForm.pdfUrl || undefined,
+      pdfTitle: lessonForm.pdfUrl ? "Batch_Resource.pdf" : undefined,
+      content: lessonForm.content || "### Batch Session Notes\nWatch the video and complete the task.",
+      resources: [],
+    });
+    setLessonModal(false);
+    setLessonForm((f) => ({ ...f, title: "", content: "", pdfUrl: "" }));
+    toast.success("Lesson added to batch curriculum!");
+  };
+
+  const handleAddNotice = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noticeForm.title) return;
+    addAnnouncement({
+      batchId: batch._id,
+      title: noticeForm.title,
+      message: noticeForm.message,
+      liveLink: noticeForm.liveLink || undefined,
+      type: noticeForm.liveLink ? "live_class" : "notice",
+    });
+    setNoticeModal(false);
+    setNoticeForm({ title: "", message: "", liveLink: "" });
+    toast.success(`Posted notice to ${batch.code}!`);
+  };
+
+  return (
+    <AppShell portal="admin">
+      <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link href="/admin/batches">
+            <Button variant="ghost" size="sm">
+              <ArrowLeft className="h-4 w-4" /> All Batches
+            </Button>
+          </Link>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-mono text-xs font-bold text-teal-600">
+                {batch.code}
+              </span>
+              <Badge variant="success" className="uppercase">
+                {batch.status}
+              </Badge>
+            </div>
+            <h1 className="text-2xl font-extrabold tracking-tight">{batch.name}</h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setNoticeModal(true)}>
+            <Megaphone className="h-4 w-4 text-teal-600" /> Post Batch Notice
+          </Button>
+          <Button
+            onClick={() => {
+              const firstCourse = assignedCourses[0]?._id || courses[0]?._id || "";
+              const firstMod = modules.find((m) => m.courseId === firstCourse)?._id || "";
+              setLessonForm((f) => ({
+                ...f,
+                courseId: firstCourse,
+                moduleId: firstMod,
+              }));
+              setLessonModal(true);
+            }}
+          >
+            <Plus className="h-4 w-4" /> Add Lesson Content
+          </Button>
+        </div>
+      </div>
+
+      {/* Assign Courses to Batch */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-teal-600" /> Assign Courses to This Batch
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-xs text-slate-500 mb-4">
+            Toggle which courses are unlocked for students enrolled in{" "}
+            <span className="font-semibold text-slate-800 dark:text-slate-200">
+              {batch.name}
+            </span>
+            .
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {courses.map((c) => {
+              const active = assignedIds.includes(c._id);
+              return (
+                <button
+                  key={c._id}
+                  type="button"
+                  onClick={() => {
+                    toggleBatchCourse(batch._id, c._id);
+                    toast.success(
+                      active
+                        ? `Removed "${c.title}" from ${batch.code}`
+                        : `Assigned "${c.title}" to ${batch.code}`
+                    );
+                  }}
+                  className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                    active
+                      ? "border-teal-600 bg-teal-50/70 shadow-sm dark:bg-teal-950/40"
+                      : "border-slate-200 bg-white opacity-75 hover:opacity-100 dark:border-slate-800 dark:bg-slate-900"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant={active ? "default" : "secondary"}>
+                      {c.category}
+                    </Badge>
+                    {active && <CheckCircle2 className="h-4 w-4 text-teal-600" />}
+                  </div>
+                  <p className="mt-2 font-bold text-xs text-slate-900 dark:text-white line-clamp-2">
+                    {c.title}
+                  </p>
+                  <p className="mt-2 text-[11px] font-semibold text-teal-600">
+                    {active ? "Assigned to Batch" : "+ Click to Assign"}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Batch Curriculum & Module Lock Controls */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <Card className="lg:col-span-8">
+          <CardHeader>
+            <CardTitle>Assigned Curriculum & Module Lock Controls</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {assignedCourses.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No courses assigned yet. Click a course card above to assign content to this batch.
+              </p>
+            ) : (
+              assignedCourses.map((course) => {
+                const courseMods = modules
+                  .filter((m) => m.courseId === course._id)
+                  .sort((a, b) => a.order - b.order);
+                return (
+                  <div key={course._id} className="space-y-3">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-2 dark:border-slate-800">
+                      <h3 className="font-bold text-sm text-teal-700 dark:text-teal-300">
+                        {course.title}
+                      </h3>
+                      <span className="text-xs text-slate-400">
+                        {courseMods.length} Modules
+                      </span>
+                    </div>
+
+                    {courseMods.map((mod) => {
+                      const modLessons = lessons.filter((l) => l.moduleId === mod._id);
+                      return (
+                        <div
+                          key={mod._id}
+                          className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <span className="text-[11px] font-bold text-teal-600">
+                                {mod.dayRange}
+                              </span>
+                              <p className="text-xs font-bold">{mod.title}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {mod.unlockRule === "open" ? (
+                                <Unlock className="h-3.5 w-3.5 text-emerald-600" />
+                              ) : (
+                                <Lock className="h-3.5 w-3.5 text-amber-500" />
+                              )}
+                              <Select
+                                value={mod.unlockRule}
+                                onChange={(e) => {
+                                  updateModuleRule(mod._id, e.target.value as UnlockRule);
+                                  toast.success(`Updated rule for ${mod.title}`);
+                                }}
+                                className="h-8 w-44 text-xs"
+                              >
+                                <option value="open">Open Access</option>
+                                <option value="quiz_gated">Quiz Gated</option>
+                                <option value="completion_gated">Complete Prev Module</option>
+                                <option value="manual_locked">Manual Lock</option>
+                              </Select>
+                            </div>
+                          </div>
+                          <div className="mt-2 space-y-1">
+                            {modLessons.map((les) => (
+                              <div
+                                key={les._id}
+                                className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-xs dark:bg-slate-800/60"
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <Video className="h-3 w-3 text-teal-600" />
+                                  Day {les.dayNumber}: {les.title}
+                                </span>
+                                <Badge variant="secondary" className="text-[10px] uppercase">
+                                  {les.methodologyTag}
+                                </Badge>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Batch Students & Notices */}
+        <div className="lg:col-span-4 space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Users className="h-4 w-4 text-teal-600" /> Batch Students ({batchStudents.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              <div className="flex gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <Select
+                  value={transferStudentId}
+                  onChange={(e) => setTransferStudentId(e.target.value)}
+                  className="h-8 text-xs"
+                >
+                  <option value="">+ Assign / Transfer Student...</option>
+                  {students
+                    .filter((s) => s.batchId !== batch._id)
+                    .map((s) => (
+                      <option key={s._id} value={s._id}>
+                        {s.name} ({s.rollNo})
+                      </option>
+                    ))}
+                </Select>
+                <Button
+                  size="sm"
+                  disabled={!transferStudentId}
+                  onClick={() => {
+                    if (!transferStudentId) return;
+                    updateStudent(transferStudentId, { batchId: batch._id });
+                    toast.success("Student assigned to " + batch.code);
+                    setTransferStudentId("");
+                  }}
+                >
+                  Add
+                </Button>
+              </div>
+              {batchStudents.length === 0 ? (
+                <p className="text-xs text-slate-500">No students enrolled yet.</p>
+              ) : (
+                batchStudents.map((s) => (
+                  <Link
+                    key={s._id}
+                    href={`/admin/students/${s._id}`}
+                    className="flex items-center justify-between rounded-xl border border-slate-200 p-2.5 text-xs hover:border-teal-500 dark:border-slate-800"
+                  >
+                    <span className="font-bold">{s.name}</span>
+                    <span className="font-mono text-slate-500">{s.rollNo}</span>
+                  </Link>
+                ))
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Batch Notices & Live Links</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {batchNotices.map((n) => (
+                <div
+                  key={n._id}
+                  className="rounded-xl bg-teal-50/70 p-3 text-xs dark:bg-teal-950/40"
+                >
+                  <p className="font-bold">{n.title}</p>
+                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                    {n.message}
+                  </p>
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    {formatDate(n.createdAt)}
+                  </p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Add Lesson Modal */}
+      <Dialog open={lessonModal} onOpenChange={setLessonModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Lesson to {batch.code}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddLesson} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold">Course</label>
+              <Select
+                value={lessonForm.courseId}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  const firstMod = modules.find((m) => m.courseId === cid)?._id || "";
+                  setLessonForm({ ...lessonForm, courseId: cid, moduleId: firstMod });
+                }}
+              >
+                {(assignedCourses.length ? assignedCourses : courses).map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Module</label>
+              <Select
+                value={lessonForm.moduleId}
+                onChange={(e) => setLessonForm({ ...lessonForm, moduleId: e.target.value })}
+              >
+                {selectedCourseMods.map((m) => (
+                  <option key={m._id} value={m._id}>
+                    {m.title}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Lesson Title *</label>
+              <Input
+                required
+                placeholder="e.g. Day 10 Live Store Audit"
+                value={lessonForm.title}
+                onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="text-xs font-semibold">Day #</label>
+                <Input
+                  type="number"
+                  value={lessonForm.dayNumber}
+                  onChange={(e) =>
+                    setLessonForm({ ...lessonForm, dayNumber: Number(e.target.value) })
+                  }
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Type</label>
+                <Select
+                  value={lessonForm.methodologyTag}
+                  onChange={(e) =>
+                    setLessonForm({
+                      ...lessonForm,
+                      methodologyTag: e.target.value as MethodologyTag,
+                    })
+                  }
+                >
+                  <option value="theory">Theory</option>
+                  <option value="practical">Practical</option>
+                  <option value="live">Live</option>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Mins</label>
+                <Input
+                  type="number"
+                  value={lessonForm.durationMinutes}
+                  onChange={(e) =>
+                    setLessonForm({
+                      ...lessonForm,
+                      durationMinutes: Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Video URL (YouTube/Drive/Loom)</label>
+              <Input
+                value={lessonForm.videoUrl}
+                onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">PDF Workbook URL (Optional)</label>
+              <Input
+                placeholder="https://.../notes.pdf"
+                value={lessonForm.pdfUrl}
+                onChange={(e) => setLessonForm({ ...lessonForm, pdfUrl: e.target.value })}
+              />
+            </div>
+            <Button type="submit" className="w-full">
+              Add Lesson to Batch
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Post Batch Notice Modal */}
+      <Dialog open={noticeModal} onOpenChange={setNoticeModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Post Notice to {batch.code}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddNotice} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold">Title *</label>
+              <Input
+                required
+                placeholder="e.g. Today's Live Session Link"
+                value={noticeForm.title}
+                onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Message</label>
+              <Textarea
+                placeholder="Join at 11:00 AM..."
+                value={noticeForm.message}
+                onChange={(e) => setNoticeForm({ ...noticeForm, message: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Live Class URL (Optional)</label>
+              <Input
+                placeholder="https://meet.google.com/..."
+                value={noticeForm.liveLink}
+                onChange={(e) => setNoticeForm({ ...noticeForm, liveLink: e.target.value })}
+              />
+            </div>
+            <Button type="submit" className="w-full">
+              Publish to Batch Students
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+    </AppShell>
+  );
+}
+
+export default function BatchDetailPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading batch...</div>}>
+      <BatchContentManager />
+    </Suspense>
+  );
+}
