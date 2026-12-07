@@ -45,12 +45,20 @@ export default function StudentExploreCoursesPage() {
                 >
                   <div>
                     <div
-                      className={`h-28 bg-gradient-to-br ${course.thumbnailGradient} p-4 text-white flex flex-col justify-between`}
+                      className={`relative h-28 overflow-hidden bg-gradient-to-br ${course.thumbnailGradient} p-4 text-white flex flex-col justify-between`}
                     >
-                      <Badge className="w-fit bg-white/20 text-white">
+                      {course.thumbnailUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={course.thumbnailUrl}
+                          alt={course.title}
+                          className="absolute inset-0 h-full w-full object-cover opacity-85"
+                        />
+                      )}
+                      <Badge className="relative z-10 w-fit bg-slate-950/45 text-white backdrop-blur-sm">
                         {course.badgeText}
                       </Badge>
-                      <p className="text-xs font-bold uppercase text-teal-100">
+                      <p className="relative z-10 text-xs font-bold uppercase text-teal-100">
                         {course.category} · {course.duration}
                       </p>
                     </div>

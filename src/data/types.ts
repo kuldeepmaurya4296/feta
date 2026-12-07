@@ -36,6 +36,7 @@ export interface Course {
   level: "Beginner" | "Intermediate" | "All Levels";
   price: number;
   offerPrice: number;
+  thumbnailUrl?: string;
   thumbnailGradient: string;
   badgeText: string;
   isFlagship?: boolean;
@@ -84,6 +85,7 @@ export interface Lesson {
   methodologyTag: MethodologyTag;
   durationMinutes: number;
   videoUrl: string;
+  thumbnailUrl?: string;
   pdfUrl?: string;
   pdfTitle?: string;
   content: string; // Markdown-like rich text sections
@@ -218,6 +220,7 @@ export interface Reel {
   duration: string;
   views: string;
   gradient: string;
+  thumbnailUrl?: string;
   videoUrl: string;
   order: number;
   published: boolean;

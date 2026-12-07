@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { MediaUploader } from "@/components/shared/MediaUploader";
+import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -95,6 +97,7 @@ export default function AdminCoursesCMSPage() {
     level: "All Levels" as "Beginner" | "Intermediate" | "All Levels",
     duration: "30 Days",
     badgeText: "New Program",
+    thumbnailUrl: "",
     price: 9999,
     offerPrice: 6999,
     highlightsText:
@@ -119,8 +122,10 @@ export default function AdminCoursesCMSPage() {
     dayNumber: 1,
     methodologyTag: "practical" as MethodologyTag,
     durationMinutes: 20,
-    videoUrl: "https://www.youtube.com/watch?v=ysz5S6PUM-U",
+    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    thumbnailUrl: "",
     pdfUrl: "",
+    attachmentImageUrl: "",
     content: "",
     practicalPrompt: "",
     isFreePreview: false,
@@ -168,6 +173,7 @@ export default function AdminCoursesCMSPage() {
       level: "All Levels",
       duration: "30 Days",
       badgeText: "New Program",
+      thumbnailUrl: "",
       price: 9999,
       offerPrice: 6999,
       highlightsText:
@@ -191,6 +197,7 @@ export default function AdminCoursesCMSPage() {
       level: c.level,
       duration: c.duration,
       badgeText: c.badgeText,
+      thumbnailUrl: c.thumbnailUrl || "",
       price: c.price,
       offerPrice: c.offerPrice,
       highlightsText: c.highlights.join(", "),
@@ -219,6 +226,7 @@ export default function AdminCoursesCMSPage() {
       level: courseForm.level,
       price: Number(courseForm.price),
       offerPrice: Number(courseForm.offerPrice),
+      thumbnailUrl: courseForm.thumbnailUrl || undefined,
       thumbnailGradient:
         courseForm.deliveryMode === "offline"
           ? "from-teal-500 via-emerald-600 to-slate-900"
@@ -310,7 +318,9 @@ export default function AdminCoursesCMSPage() {
       methodologyTag: "practical",
       durationMinutes: 20,
       videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+      thumbnailUrl: "",
       pdfUrl: "",
+      attachmentImageUrl: "",
       content: "",
       practicalPrompt: "",
       isFreePreview: false,
@@ -333,7 +343,10 @@ export default function AdminCoursesCMSPage() {
       methodologyTag: l.methodologyTag,
       durationMinutes: l.durationMinutes,
       videoUrl: l.videoUrl,
+      thumbnailUrl: l.thumbnailUrl || "",
       pdfUrl: l.pdfUrl || "",
+      attachmentImageUrl:
+        l.resources.find((r) => r.label === "Lesson Visual / Image")?.url || "",
       content: l.content,
       practicalPrompt: l.practicalPrompt || "",
       isFreePreview: Boolean(l.isFreePreview),
@@ -359,6 +372,7 @@ export default function AdminCoursesCMSPage() {
       methodologyTag: lessonForm.methodologyTag,
       durationMinutes: Number(lessonForm.durationMinutes),
       videoUrl: lessonForm.videoUrl,
+      thumbnailUrl: lessonForm.thumbnailUrl || undefined,
       pdfUrl: lessonForm.pdfUrl || undefined,
       pdfTitle: lessonForm.pdfUrl ? "Attached_Resource.pdf" : undefined,
       content: lessonForm.content.trim(),
@@ -379,7 +393,17 @@ export default function AdminCoursesCMSPage() {
     };
 
     if (editingLesson) {
-      updateLesson(editingLesson._id, payload);
+      const nextResources = editingLesson.resources.filter(
+        (r) => r.label !== "Lesson Visual / Image"
+      );
+      if (lessonForm.attachmentImageUrl) {
+        nextResources.push({
+          label: "Lesson Visual / Image",
+          url: lessonForm.attachmentImageUrl,
+          type: "link",
+        });
+      }
+      updateLesson(editingLesson._id, { ...payload, resources: nextResources });
       toast.success("Lesson updated!");
     } else {
       const modLessons = lessons.filter((l) => l.moduleId === targetModId);
@@ -387,7 +411,15 @@ export default function AdminCoursesCMSPage() {
         ...payload,
         courseId: activeCourse._id,
         order: modLessons.length + 1,
-        resources: [],
+        resources: lessonForm.attachmentImageUrl
+          ? [
+              {
+                label: "Lesson Visual / Image",
+                url: lessonForm.attachmentImageUrl,
+                type: "link",
+              },
+            ]
+          : [],
       });
       toast.success("Lesson added!");
     }
@@ -976,6 +1008,13 @@ export default function AdminCoursesCMSPage() {
               </div>
             </div>
 
+            <MediaUploader
+              kind="image"
+              label="Course Thumbnail Image (Optional)"
+              value={courseForm.thumbnailUrl}
+              onChange={(url) => setCourseForm({ ...courseForm, thumbnailUrl: url })}
+            />
+
             <div>
               <label className="text-xs font-semibold">Key Highlights (comma-separated)</label>
               <Input
@@ -1151,29 +1190,39 @@ export default function AdminCoursesCMSPage() {
                 />
               </div>
             </div>
+            <MediaUploader
+              kind="video"
+              label="Lesson Video (YouTube / Drive URL or Upload)"
+              value={lessonForm.videoUrl}
+              onChange={(url) => setLessonForm({ ...lessonForm, videoUrl: url })}
+            />
+            <MediaUploader
+              kind="image"
+              label="Video Thumbnail Image (Optional)"
+              value={lessonForm.thumbnailUrl}
+              onChange={(url) => setLessonForm({ ...lessonForm, thumbnailUrl: url })}
+            />
+            <MediaUploader
+              kind="pdf"
+              label="PDF Workbook (URL or Upload)"
+              value={lessonForm.pdfUrl}
+              onChange={(url) => setLessonForm({ ...lessonForm, pdfUrl: url })}
+            />
+            <MediaUploader
+              kind="image"
+              label="Course Content Image / Diagram (Optional)"
+              value={lessonForm.attachmentImageUrl}
+              onChange={(url) =>
+                setLessonForm({ ...lessonForm, attachmentImageUrl: url })
+              }
+            />
             <div>
-              <label className="text-xs font-semibold">
-                Video URL (YouTube, Vimeo, Loom, Google Drive, or MP4)
+              <label className="text-xs font-semibold mb-1 block">
+                Reading Notes (Rich Text Editor)
               </label>
-              <Input
-                value={lessonForm.videoUrl}
-                onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">PDF Workbook URL (Optional)</label>
-              <Input
-                placeholder="https://.../workbook.pdf"
-                value={lessonForm.pdfUrl}
-                onChange={(e) => setLessonForm({ ...lessonForm, pdfUrl: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Reading Notes</label>
-              <Textarea
-                placeholder="Lesson summary and key takeaways..."
+              <RichTextEditor
                 value={lessonForm.content}
-                onChange={(e) => setLessonForm({ ...lessonForm, content: e.target.value })}
+                onChange={(html) => setLessonForm({ ...lessonForm, content: html })}
               />
             </div>
             <div>

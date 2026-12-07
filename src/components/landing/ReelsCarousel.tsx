@@ -107,9 +107,11 @@ export function ReelsCarousel() {
           {seamlessReels.map((reel, idx) => {
             const cardKey = `${reel._id}-${idx}`;
             const isHovered = hoveredKey === cardKey;
-            const hoverEmbed = isHovered
-              ? `${parseVideoUrl(reel.videoUrl).embedUrl}&autoplay=1&mute=1&controls=0`
-              : "";
+            const parsedHover = parseVideoUrl(reel.videoUrl);
+            const hoverEmbed =
+              isHovered && parsedHover.provider !== "mp4"
+                ? `${parsedHover.embedUrl}&autoplay=1&mute=1&controls=0`
+                : "";
 
             return (
               <button
@@ -123,8 +125,26 @@ export function ReelsCarousel() {
                 <div
                   className={`absolute inset-0 bg-gradient-to-b ${reel.gradient} opacity-95`}
                 />
+                {reel.thumbnailUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={reel.thumbnailUrl}
+                    alt={reel.title}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                )}
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22),transparent_60%)]" />
 
+                {isHovered && parsedHover.provider === "mp4" && (
+                  <video
+                    src={parsedHover.embedUrl}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    className="pointer-events-none absolute inset-0 z-10 h-full w-full object-cover"
+                  />
+                )}
                 {isHovered && hoverEmbed && (
                   <iframe
                     src={hoverEmbed}
@@ -175,13 +195,22 @@ export function ReelsCarousel() {
           </DialogHeader>
           {parsed?.embedUrl && (
             <div className="aspect-[9/16] w-full overflow-hidden rounded-2xl bg-slate-950">
-              <iframe
-                src={`${parsed.embedUrl}&autoplay=1`}
-                title={activeReel?.title}
-                className="h-full w-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
+              {parsed.provider === "mp4" ? (
+                <video
+                  src={parsed.embedUrl}
+                  controls
+                  autoPlay
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <iframe
+                  src={`${parsed.embedUrl}&autoplay=1`}
+                  title={activeReel?.title}
+                  className="h-full w-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              )}
             </div>
           )}
         </DialogContent>

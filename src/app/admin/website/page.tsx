@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -75,6 +76,7 @@ export default function AdminWebsiteContentPage() {
     duration: "0:45",
     views: "1.2K views",
     gradient: gradients[0].value,
+    thumbnailUrl: "",
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
     order: 1,
     published: true,
@@ -130,6 +132,7 @@ export default function AdminWebsiteContentPage() {
       duration: "0:50",
       views: "New",
       gradient: gradients[0].value,
+      thumbnailUrl: "",
       videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
       order: reels.length + 1,
       published: true,
@@ -146,6 +149,7 @@ export default function AdminWebsiteContentPage() {
       duration: r.duration,
       views: r.views,
       gradient: r.gradient,
+      thumbnailUrl: r.thumbnailUrl || "",
       videoUrl: r.videoUrl,
       order: r.order || 1,
       published: r.published,
@@ -721,14 +725,18 @@ export default function AdminWebsiteContentPage() {
                 />
               </div>
             </div>
-            <div>
-              <label className="text-xs font-semibold">YouTube / Video URL *</label>
-              <Input
-                required
-                value={reelForm.videoUrl}
-                onChange={(e) => setReelForm({ ...reelForm, videoUrl: e.target.value })}
-              />
-            </div>
+            <MediaUploader
+              kind="image"
+              label="Thumbnail Image (Optional — URL or Upload)"
+              value={reelForm.thumbnailUrl}
+              onChange={(url) => setReelForm({ ...reelForm, thumbnailUrl: url })}
+            />
+            <MediaUploader
+              kind="video"
+              label="Reel Video (YouTube/Drive URL or Upload) *"
+              value={reelForm.videoUrl}
+              onChange={(url) => setReelForm({ ...reelForm, videoUrl: url })}
+            />
             <div>
               <label className="text-xs font-semibold">Card Gradient Theme</label>
               <Select

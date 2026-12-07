@@ -78,8 +78,8 @@ export function parseVideoUrl(url: string): ParsedVideo {
     };
   }
 
-  // Direct MP4 / WebM
-  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
+  // Direct MP4 / WebM or local uploaded blob video
+  if (clean.startsWith("blob:") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(clean)) {
     return { provider: "mp4", embedUrl: clean, originalUrl: clean };
   }
 

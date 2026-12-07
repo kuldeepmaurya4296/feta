@@ -12,6 +12,7 @@ export const initialLessons: Lesson[] = [
     methodologyTag: "theory",
     durationMinutes: 18,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    thumbnailUrl: "/thumbnails/lesson-roadmap.svg",
     pdfUrl: "/feta-syllabus.pdf",
     pdfTitle: "FETA_45_Day_Curriculum_Handbook.pdf",
     isFreePreview: true,
@@ -41,6 +42,7 @@ Welcome to **Fakhri eCommerce Training Academy (FETA)**. Over the next 45 days, 
       "List 3 niche product ideas you would like to build a store around and share a Google Doc link.",
     resources: [
       { label: "45-Day FETA Syllabus PDF", url: "/feta-syllabus.pdf", type: "pdf" },
+      { label: "Lesson Visual / Image", url: "/thumbnails/lesson-roadmap.svg", type: "link" },
       { label: "Product Research Sheet Template", url: "https://docs.google.com/spreadsheets", type: "sheet" },
     ],
     createdAt: "2026-11-01T08:00:00Z",
@@ -109,6 +111,7 @@ In this live walkthrough, we audit real category leaders on Amazon.in and top In
     methodologyTag: "practical",
     durationMinutes: 32,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    thumbnailUrl: "/thumbnails/lesson-canva.svg",
     pdfUrl: "/feta-syllabus.pdf",
     pdfTitle: "Canva_EBC_Design_Playbook.pdf",
     content: `### High-Converting Product Visuals

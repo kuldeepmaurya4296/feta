@@ -7,9 +7,11 @@ import { Badge } from "@/components/ui/badge";
 export function UniversalVideoPlayer({
   url,
   title,
+  thumbnailUrl,
 }: {
   url: string;
   title: string;
+  thumbnailUrl?: string;
 }) {
   const parsed = parseVideoUrl(url);
 
@@ -30,6 +32,7 @@ export function UniversalVideoPlayer({
         {parsed.provider === "mp4" ? (
           <video
             src={parsed.embedUrl}
+            poster={thumbnailUrl}
             controls
             className="h-full w-full object-contain"
           />

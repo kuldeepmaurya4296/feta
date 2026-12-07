@@ -62,7 +62,7 @@ interface LMSState {
   roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v7";
+const STORAGE_KEY = "feta_lms_state_v8";
 
 const defaultState: LMSState = {
   role: "admin",

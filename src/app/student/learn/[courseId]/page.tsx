@@ -558,6 +558,7 @@ function LessonViewerContent() {
                   <UniversalVideoPlayer
                     url={currentLesson.videoUrl}
                     title={currentLesson.title}
+                    thumbnailUrl={currentLesson.thumbnailUrl}
                   />
                 )}
 
@@ -573,6 +574,21 @@ function LessonViewerContent() {
                     <div className="rounded-2xl bg-slate-50 p-5 dark:bg-slate-950">
                       <RichNotesRenderer content={currentLesson.content} />
                     </div>
+                    {currentLesson.resources
+                      .filter((r) => r.label === "Lesson Visual / Image")
+                      .map((imgRes) => (
+                        <div
+                          key={imgRes.url}
+                          className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={imgRes.url}
+                            alt={currentLesson.title}
+                            className="w-full max-h-72 object-cover"
+                          />
+                        </div>
+                      ))}
                     {currentLesson.resources.length > 0 && (
                       <div className="space-y-2">
                         <p className="text-xs font-bold uppercase tracking-wider text-slate-400">

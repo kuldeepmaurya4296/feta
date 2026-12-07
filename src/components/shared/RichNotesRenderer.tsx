@@ -27,7 +27,19 @@ function renderInline(text: string): React.ReactNode[] {
 }
 
 export function RichNotesRenderer({ content }: { content: string }) {
-  const lines = (content || "").split("\n");
+  const trimmed = (content || "").trim();
+  const isHtml = /<[a-z][\s\S]*>/i.test(trimmed);
+
+  if (isHtml) {
+    return (
+      <div
+        className="space-y-2 text-sm leading-relaxed text-slate-700 dark:text-slate-300 [&_h3]:text-base [&_h3]:font-extrabold [&_h3]:text-slate-900 dark:[&_h3]:text-white [&_h3]:pt-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-teal-600 [&_a]:underline [&_strong]:font-bold [&_strong]:text-slate-900 dark:[&_strong]:text-white"
+        dangerouslySetInnerHTML={{ __html: trimmed }}
+      />
+    );
+  }
+
+  const lines = trimmed.split("\n");
 
   return (
     <div className="space-y-2.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">

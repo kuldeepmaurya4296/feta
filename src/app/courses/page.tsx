@@ -101,15 +101,25 @@ export default function CoursesCatalogPage() {
               >
                 <div>
                   <div
-                    className={`h-36 bg-gradient-to-br ${course.thumbnailGradient} p-5 text-white flex flex-col justify-between`}
+                    className={`relative h-36 overflow-hidden bg-gradient-to-br ${course.thumbnailGradient} p-5 text-white flex flex-col justify-between`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold">
+                    {course.thumbnailUrl && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={course.thumbnailUrl}
+                        alt={course.title}
+                        className="absolute inset-0 h-full w-full object-cover opacity-85"
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center justify-between">
+                      <span className="rounded-full bg-slate-950/45 px-2.5 py-0.5 text-[11px] font-bold backdrop-blur-sm">
                         {course.badgeText}
                       </span>
-                      <span className="text-xs font-semibold">{course.duration}</span>
+                      <span className="rounded-full bg-slate-950/45 px-2 py-0.5 text-xs font-semibold backdrop-blur-sm">
+                        {course.duration}
+                      </span>
                     </div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-teal-200">
+                    <p className="relative z-10 text-xs font-bold uppercase tracking-wider text-teal-200">
                       {course.category} · {course.level}
                     </p>
                   </div>

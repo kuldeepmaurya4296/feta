@@ -33,8 +33,10 @@ Designed around FETA's **45-Day Career & Entrepreneurship Certification** method
 - **Course & Curriculum Studio (`/admin/courses`):**
   - 2-column studio with `All | Offline | Online` filtering.
   - Full **Create / Edit / Delete** CRUD for Courses, Modules, Lessons, and MCQ Quizzes.
-  - **Dynamic Lesson Resource Toggles:** Pre-Quiz Check, Video URL (YouTube/Vimeo/Loom/Drive/MP4), PDF Workbook, Rich Reading Notes, and Practical Assignment Prompt.
+  - **Reusable Media Uploader & Rich Text Editor:** Upload or paste URLs for Course/Lesson/Reel Thumbnails, Videos (`mp4`/`webm`/YouTube/Drive), PDFs, and Content Diagrams (via `src/lib/uploadAdapter.ts`, ready for Vercel Blob), plus native React `RichTextEditor` for lesson notes.
   - **Progression Mode Toggle:** `Sequential (Step-by-Step)` vs `Flexible (Free Navigation)`.
+- **Website Content CMS (`/admin/website`):**
+  - 4-Tab CMS with **Tabular CRUD**, **Read/Preview Dialogs**, and **`ConfirmDialog` Deletes** for **Reels & Shorts**, **Hero & Academy Info**, **FAQs**, and **45-Day Roadmap**.
 
 ### 3. Student Portal (`/student/*`)
 - **Dashboard (`/student`):** 45-Day progress bar, attendance %, fee balance, batch notices & live class links, and Printable Certificate preview.
@@ -61,6 +63,7 @@ Designed around FETA's **45-Day Career & Entrepreneurship Certification** method
 | `/admin/attendance` | Daily Attendance Toggle Matrix |
 | `/admin/fees` | Fee Receipts & Pending Dues |
 | `/admin/courses` | Course, Module, Lesson & Quiz Studio |
+| `/admin/website` | Website Content CMS (Reels, Hero, FAQs, Roadmap) |
 | `/student` | Student Dashboard & Certificate |
 | `/student/courses`, `/student/explore` | Module Roadmap & Course Catalog |
 | `/student/learn/[courseId]` | Dynamic Sub-Sidebar Lesson Workspace |

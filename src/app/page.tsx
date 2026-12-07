@@ -390,17 +390,25 @@ export default function LandingPage() {
                   >
                     <div>
                       <div
-                        className={`relative h-32 bg-gradient-to-br ${course.thumbnailGradient} p-4 text-white flex flex-col justify-between`}
+                        className={`relative h-32 overflow-hidden bg-gradient-to-br ${course.thumbnailGradient} p-4 text-white flex flex-col justify-between`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-bold uppercase backdrop-blur-sm">
+                        {course.thumbnailUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={course.thumbnailUrl}
+                            alt={course.title}
+                            className="absolute inset-0 h-full w-full object-cover opacity-85 transition-transform duration-300 group-hover:scale-105"
+                          />
+                        )}
+                        <div className="relative z-10 flex items-center justify-between">
+                          <span className="rounded-full bg-slate-950/45 px-2.5 py-0.5 text-[10px] font-bold uppercase backdrop-blur-sm">
                             {course.badgeText}
                           </span>
-                          <span className="text-xs font-semibold text-teal-100">
+                          <span className="rounded-full bg-slate-950/45 px-2 py-0.5 text-xs font-semibold text-teal-100 backdrop-blur-sm">
                             {course.duration}
                           </span>
                         </div>
-                        <p className="text-xs font-bold uppercase tracking-wider text-teal-200">
+                        <p className="relative z-10 text-xs font-bold uppercase tracking-wider text-teal-200">
                           {course.category}
                         </p>
                       </div>
