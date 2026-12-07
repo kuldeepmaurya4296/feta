@@ -145,7 +145,7 @@ export default function AdminDashboardPage() {
             value={students.length}
             subtitle={`${batches.filter((b) => b.status === "active").length} active batches`}
             icon={Users}
-            trend="FETA 45-Day Program"
+            trend="FETA 30/60/90-Day"
             accent="teal"
           />
           <StatCard

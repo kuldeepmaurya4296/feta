@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
 import {
   ArrowRight,
   Award,
@@ -44,39 +44,39 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { formatINR } from "@/lib/utils";
 
 const highlightsList = [
-  "45 Days Practical Training",
-  "Live Project Experience",
-  "AI Tools & Automation",
-  "Canva Design Training",
-  "Website Development",
-  "Certification",
-  "Business & Marketing Fundamentals",
+  "Course 01: Amazon Business Launchpad (30 Days · ₹14,500)",
+  "Course 02: Amazon Professional (60 Days · ₹17,500)",
+  "Course 03: Digital Commerce & Entrepreneurship Expert (90 Days · ₹19,500)",
+  "Computer Basics & Canva Designing with AI",
+  "Real Amazon Seller Account, APOB & FBA",
+  "Digital Marketing Workshop & Meta Ads",
+  "8-Day Extended Support & Certification",
 ];
 
 const roadmapSteps = [
   {
-    day: "Days 1 – 10",
-    title: "eCommerce & Unit Economics",
-    desc: "Business models, product research, marketplace fees, and competitor audits.",
-    tag: "30% Theory",
+    day: "Days 1 – 11",
+    title: "Computer Basics & Excel",
+    desc: "Windows, file management, cloud storage, MS Word, MS Excel formulas, and business email.",
+    tag: "4T + 7P",
   },
   {
-    day: "Days 11 – 20",
-    title: "Canva & Brand Creatives",
-    desc: "Product infographics, Amazon A+ EBC banners, and brand kits.",
-    tag: "40% Practical",
+    day: "Days 12 – 16",
+    title: "Canva Designing with AI",
+    desc: "Social media creatives, product infographics, A+ Content & Brand Story banners, and Brand Kits.",
+    tag: "1T + 4P",
   },
   {
-    day: "Days 21 – 32",
-    title: "Website & Storefront Setup",
-    desc: "Responsive D2C store, payment gateway, SEO, and mobile UX.",
-    tag: "40% Practical",
+    day: "Days 17 – 72",
+    title: "Amazon Marketplace In-Depth",
+    desc: "GST, Seller Account, single/bulk/mapping listings, APOB & FBA, Sponsored Ads, POA & Live Project.",
+    tag: "12T + 44P",
   },
   {
-    day: "Days 33 – 45",
-    title: "AI Automation & Live Launch",
-    desc: "AI workflows, ad creatives, live capstone store launch & FETA certification.",
-    tag: "30% Live",
+    day: "Days 73 – 90",
+    title: "Digital Marketing, PD & Extended Support",
+    desc: "Meta Ads basics, 4 Guest Lectures, freelancing/scaling, 8-Day Extended Support & Certification.",
+    tag: "8 Extended Days",
   },
 ];
 
@@ -84,6 +84,7 @@ export default function LandingPage() {
   const router = useRouter();
   const {
     courses,
+    modules,
     batches,
     heroConfig,
     roadmap,
@@ -91,6 +92,41 @@ export default function LandingPage() {
     isStudentEnrolledInCourse,
     activeStudent,
   } = useLMS();
+  const publishedCourses = courses.filter((c) => c.published);
+  const [activeHeroIndex, setActiveHeroIndex] = useState(0);
+
+  useEffect(() => {
+    if (publishedCourses.length <= 1) return;
+    const timer = setInterval(() => {
+      setActiveHeroIndex((prev) => (prev + 1) % publishedCourses.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [publishedCourses.length]);
+
+  const activeHeroCourse =
+    publishedCourses[activeHeroIndex % Math.max(publishedCourses.length, 1)] ||
+    courses[0];
+  const activeCourseModulesCount = activeHeroCourse
+    ? modules.filter((m) => m.courseId === activeHeroCourse._id).length
+    : 0;
+  const heroSplitMetrics =
+    activeHeroCourse?._id === "course_01_launchpad"
+      ? [
+          { val: "7 Days", label: "Theory Foundation" },
+          { val: "23 Days", label: "Amazon Practical" },
+          { val: `${activeCourseModulesCount || 2} Phases`, label: "Structured Track" },
+        ]
+      : activeHeroCourse?._id === "course_02_professional"
+      ? [
+          { val: "18 Days", label: "Theory Sessions" },
+          { val: "42 Days", label: "Practical Labs" },
+          { val: `${activeCourseModulesCount || 4} Modules`, label: "Pro Curriculum" },
+        ]
+      : [
+          { val: "24 Days", label: "Theory Sessions" },
+          { val: "58 Days", label: "Practical Labs" },
+          { val: "8 Days", label: "Extended Support" },
+        ];
   const liveRoadmap = [...roadmap]
     .filter((r) => r.published)
     .sort((a, b) => a.order - b.order);
@@ -147,7 +183,7 @@ export default function LandingPage() {
       city: form.city || "Bhopal",
       education: form.education || "Graduate",
       batchId: form.batchId,
-      totalFee: 12500,
+      totalFee: 19500,
       initialPayment: Number(form.initialPayment) || 0,
       paymentMode: "UPI",
     });
@@ -155,7 +191,7 @@ export default function LandingPage() {
     setCelebration({
       open: true,
       title: `Welcome to FETA, ${student.name}!`,
-      subtitle: "Your registration is complete & your Free Bag Pack benefit is reserved.",
+      subtitle: "Your registration is complete & your classroom seat is reserved.",
       badge: "Admission Confirmed",
       details: [
         { label: "Roll Number", value: student.rollNo },
@@ -201,38 +237,59 @@ export default function LandingPage() {
               {heroConfig.badgeText}
             </div>
 
-            <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white leading-[1.1]">
+            <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white leading-[1.08]">
               {heroConfig.headlinePrefix}{" "}
               <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">
                 {heroConfig.headlineHighlight1}
-              </span>{" "}
-              in{" "}
-              <span className="bg-gradient-to-r from-teal-600 to-cyan-500 bg-clip-text text-transparent">
-                {heroConfig.headlineHighlight2}
               </span>
             </h1>
 
-            <div className="mt-5 flex items-center gap-3">
-              <span className="h-0.5 w-8 bg-teal-600 rounded-full" />
-              <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-700 dark:text-slate-300">
-                {heroConfig.tagline}
-              </p>
-            </div>
+            {/* Clean Inline Animated Course Switcher */}
+            {activeHeroCourse && (
+              <div className="mt-4 min-h-[36px] flex flex-wrap items-center gap-2.5">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                  Program:
+                </span>
+                <AnimatePresence mode="wait">
+                  <motion.span
+                    key={activeHeroCourse._id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -10 }}
+                    transition={{ duration: 0.3, ease: "easeOut" }}
+                    className="inline-flex flex-wrap items-center gap-2 text-lg sm:text-xl font-extrabold bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent dark:from-teal-400 dark:to-cyan-300"
+                  >
+                    {activeHeroCourse.title}
+                    <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800">
+                      {activeHeroCourse.duration} · {formatINR(activeHeroCourse.offerPrice)}
+                    </span>
+                  </motion.span>
+                </AnimatePresence>
+              </div>
+            )}
 
-            <p className="mt-4 max-w-xl text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              {heroConfig.subheadline}
+            <p className="mt-4 max-w-lg text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+              <span className="font-bold text-slate-900 dark:text-white">
+                {heroConfig.tagline}
+              </span>{" "}
+              Hands-on training in Amazon Seller Central, Canva + AI, Digital Marketing &amp; Business Entrepreneurship.
             </p>
 
-            <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 max-w-xl">
-              {(heroConfig.highlights.length ? heroConfig.highlights : highlightsList).map((item) => (
-                <div key={item} className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+            <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-lg">
+              {[
+                "30 / 60 / 90-Day Official Programs",
+                "Real Amazon Account, APOB & FBA",
+                "Canva Designing with AI & Meta Ads",
+                "8-Day Extended Support & Certification",
+              ].map((item) => (
+                <div key={item} className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
                   <span>{item}</span>
                 </div>
               ))}
             </div>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href="/register">
                 <Button size="lg">
                   Register Now (₹0 Fee) <ArrowRight className="h-4 w-4" />
@@ -250,25 +307,6 @@ export default function LandingPage() {
                 <Phone className="h-4 w-4 text-teal-600" /> {heroConfig.helpline}
               </a>
             </div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="mt-6 inline-flex items-center gap-3 rounded-2xl border border-teal-200/80 bg-teal-50/70 px-4 py-3 dark:border-teal-900 dark:bg-teal-950/40"
-            >
-              <div className="rounded-xl bg-teal-600 p-2 text-white">
-                <Gift className="h-4 w-4" />
-              </div>
-              <div className="text-xs">
-                <p className="font-bold text-slate-900 dark:text-white">
-                  {heroConfig.enrollmentBenefitTitle}
-                </p>
-                <p className="text-slate-600 dark:text-slate-300">
-                  {heroConfig.enrollmentBenefitText}
-                </p>
-              </div>
-            </motion.div>
           </motion.div>
 
           <motion.div
@@ -278,9 +316,25 @@ export default function LandingPage() {
             transition={{ duration: 0.55, delay: 0.1 }}
             className="lg:col-span-5"
           >
-            <div className="relative rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900">
+            <div className="relative rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-3 flex items-center justify-center gap-1.5">
+                {publishedCourses.map((c, idx) => (
+                  <button
+                    key={c._id}
+                    type="button"
+                    onClick={() => setActiveHeroIndex(idx)}
+                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-all cursor-pointer ${
+                      idx === activeHeroIndex % publishedCourses.length
+                        ? "bg-teal-600 text-white shadow-sm"
+                        : "bg-slate-100 text-slate-600 hover:bg-teal-50 dark:bg-slate-800 dark:text-slate-300"
+                    }`}
+                  >
+                    {c.duration}
+                  </button>
+                ))}
+              </div>
               <div className="flex flex-col items-center text-center">
-                <div className="relative h-52 w-full">
+                <div className="relative h-44 w-full">
                   <Hero3DCanvas className="h-full w-full cursor-grab" />
                   <motion.div
                     animate={{ y: [0, -6, 0] }}
@@ -294,7 +348,7 @@ export default function LandingPage() {
                     transition={{ repeat: Infinity, duration: 3.4, ease: "easeInOut" }}
                     className="pointer-events-none absolute right-2 bottom-3 rounded-full border border-emerald-200 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-sm backdrop-blur-sm dark:border-emerald-800 dark:bg-slate-950/90 dark:text-emerald-300"
                   >
-                    Free Bag Pack
+                    {activeHeroCourse?.badgeText || "Official Certification"}
                   </motion.div>
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="rounded-full bg-white/80 p-2 backdrop-blur-sm shadow-md dark:bg-slate-950/80">
@@ -303,27 +357,25 @@ export default function LandingPage() {
                   </div>
                 </div>
 
-                <h2 className="mt-2 text-xl font-extrabold tracking-tight">FETA</h2>
+                <h2 className="mt-2 text-lg font-extrabold tracking-tight line-clamp-1">
+                  {activeHeroCourse?.title || "FETA"}
+                </h2>
                 <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
-                  eCommerce Training Academy
+                  {activeHeroCourse?.category || "eCommerce Training Academy"}
                 </p>
 
                 <div className="mt-5 w-full border-t border-slate-100 pt-4 dark:border-slate-800">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Course Methodology
+                    Program Breakdown ({activeHeroCourse?.duration || "90 Days"})
                   </p>
                   <div className="mt-3 grid grid-cols-3 gap-2.5">
-                    {[
-                      { pct: "30%", label: "Theory" },
-                      { pct: "40%", label: "Practical" },
-                      { pct: "30%", label: "Live Implementation" },
-                    ].map((m) => (
+                    {heroSplitMetrics.map((m) => (
                       <div
                         key={m.label}
                         className="rounded-2xl bg-teal-50/80 p-3 dark:bg-teal-950/50"
                       >
-                        <p className="text-xl font-extrabold text-slate-900 dark:text-white">
-                          {m.pct}
+                        <p className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                          {m.val}
                         </p>
                         <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                           {m.label}
@@ -335,12 +387,14 @@ export default function LandingPage() {
 
                 <div className="mt-4 w-full rounded-2xl bg-slate-900 p-4 text-left text-xs text-white dark:bg-slate-950">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Duration:</span>
-                    <span className="font-bold text-teal-400">45 Days Complete</span>
+                    <span className="text-slate-400">Duration & Fee:</span>
+                    <span className="font-bold text-teal-400">
+                      {activeHeroCourse?.duration || "90 Days"} · {formatINR(activeHeroCourse?.offerPrice || 19500)}
+                    </span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between">
                     <span className="text-slate-400">Admission Helpline:</span>
-                    <span className="font-mono font-bold">89826 75004</span>
+                    <span className="font-mono font-bold">{heroConfig.helpline}</span>
                   </div>
                 </div>
               </div>
@@ -356,12 +410,12 @@ export default function LandingPage() {
           <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <Badge>Multiple Courses & Tracks</Badge>
+              <Badge>3 Official FETA Programs</Badge>
               <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
                 Explore FETA Programs
               </h2>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Browse our flagship 45-day certification or specialized skill bootcamps.
+                Choose from our 30-Day Launchpad, 60-Day Amazon Professional, or 90-Day Digital Commerce &amp; Entrepreneurship Expert track.
               </p>
             </div>
             <Link href="/courses">
@@ -371,7 +425,7 @@ export default function LandingPage() {
             </Link>
           </div>
 
-          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {courses
               .filter((c) => c.published)
               .map((course, i) => {
@@ -441,6 +495,12 @@ export default function LandingPage() {
                         <Link href={`/student/learn/${course._id}`} className="flex-1">
                           <Button size="sm" variant="mint" className="w-full">
                             Open Course
+                          </Button>
+                        </Link>
+                      ) : course.deliveryMode === "offline" ? (
+                        <Link href="/register" className="flex-1">
+                          <Button size="sm" className="w-full">
+                            Register (₹0 Fee)
                           </Button>
                         </Link>
                       ) : (
@@ -545,14 +605,14 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="rounded-full bg-teal-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-300">
-                45-Day Journey
+                30 / 60 / 90-Day Journey
               </span>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight">
-                From Beginner to Live eCommerce Launch
+                From Beginner to Digital Commerce Expert
               </h2>
             </div>
             <Button onClick={() => setEnrollOpen(true)}>
-              Start Your 45-Day Journey <ArrowRight className="h-4 w-4" />
+              Start Your FETA Journey <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
 
@@ -612,9 +672,9 @@ export default function LandingPage() {
       <Dialog open={enrollOpen} onOpenChange={setEnrollOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Enroll in FETA 45-Day Batch</DialogTitle>
+            <DialogTitle>Enroll in FETA Program</DialogTitle>
             <DialogDescription>
-              Complete registration to generate your Roll Number & reserve your Free Bag Pack.
+              Complete registration to generate your Roll Number &amp; reserve your classroom seat.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleRegister} className="space-y-3.5">
@@ -676,7 +736,7 @@ export default function LandingPage() {
                 <Input
                   type="number"
                   min={0}
-                  max={12500}
+                  max={19500}
                   value={form.initialPayment}
                   onChange={(e) =>
                     setForm({ ...form, initialPayment: Number(e.target.value) })

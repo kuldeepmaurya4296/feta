@@ -11,13 +11,15 @@ export const metadata: Metadata = {
   },
   applicationName: "FETA LMS",
   description:
-    "45-Day Career & Entrepreneurship Certification LMS by Fakhri IT Services — Student Management, Fees, Attendance, Courses, Video/PDF Lessons & Quiz-Gated Modules.",
+    "Official FETA 30-Day Launchpad, 60-Day Amazon Professional & 90-Day Digital Commerce & Business Entrepreneurship Expert LMS by Fakhri IT Services.",
   keywords: [
     "FETA",
     "Fakhri eCommerce Training Academy",
     "Fakhri IT Services",
     "eCommerce LMS",
-    "45-Day Certification",
+    "Amazon Business Launchpad",
+    "Amazon Professional",
+    "Digital Commerce Expert",
     "Bhopal",
   ],
   authors: [{ name: "Fakhri IT Services" }],
@@ -31,7 +33,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "FETA LMS | Fakhri eCommerce Training Academy",
     description:
-      "Build Your Career in eCommerce in 45 Days — Learn. Build. Launch. (30% Theory, 40% Practical, 30% Live Implementation).",
+      "Official FETA 30-Day Launchpad, 60-Day Amazon Professional & 90-Day Digital Commerce & Business Entrepreneurship Expert LMS.",
     type: "website",
     siteName: "FETA LMS",
   },

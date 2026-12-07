@@ -41,7 +41,7 @@ export default function StudentDashboardPage() {
   const myCourseIds = getStudentCourseIds(activeStudent._id);
   const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
 
-  const primaryCourseId = myCourses[0]?._id || "course_feta_45";
+  const primaryCourseId = myCourses[0]?._id || "course_03_expert";
   const {
     completedLessons: completedCount,
     totalLessons,
@@ -61,7 +61,7 @@ export default function StudentDashboardPage() {
           <div className="flex flex-wrap items-center justify-between gap-6">
             <div>
               <span className="rounded-full bg-teal-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-300">
-                {batch?.name || "FETA 45-Day Batch"}
+                {batch?.name || "FETA Classroom Batch"}
               </span>
               <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">
                 Welcome back, {activeStudent.name}!
@@ -75,7 +75,7 @@ export default function StudentDashboardPage() {
               <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20" onClick={() => setCertOpen(true)}>
                 <Award className="h-4 w-4 text-teal-300" /> View Certificate
               </Button>
-              <Link href="/student/learn/course_feta_45">
+              <Link href={`/student/learn/${primaryCourseId}`}>
                 <Button size="lg">
                   <PlayCircle className="h-4 w-4" /> Continue Learning
                 </Button>
@@ -85,7 +85,7 @@ export default function StudentDashboardPage() {
 
           <div className="mt-6">
             <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-              <span className="text-teal-200">45-Day Certification Progress</span>
+              <span className="text-teal-200">{myCourses[0]?.title || "Program"} Progress</span>
               <span>{progressPct}% Completed</span>
             </div>
             <Progress value={progressPct} className="bg-slate-800" />

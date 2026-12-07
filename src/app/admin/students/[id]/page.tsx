@@ -48,7 +48,7 @@ function Student360Content() {
   const enrolledCourses = courses.filter((c) => enrolledCourseIds.includes(c._id));
   const { percentage: completionPct } = getCourseProgress(
     student._id,
-    enrolledCourses[0]?._id || "course_feta_45"
+    enrolledCourses[0]?._id || "course_03_expert"
   );
 
   const certEligible = attRate >= 75 && pending === 0 && completionPct >= 80;
@@ -184,7 +184,7 @@ function Student360Content() {
                 );
               })}
               {modules
-                .filter((m) => m.courseId === "course_feta_45")
+                .filter((m) => m.courseId === (enrolledCourses[0]?._id || "course_03_expert"))
                 .map((m) => {
                   const status = isModuleUnlockedForStudent(m._id, student._id);
                   return (

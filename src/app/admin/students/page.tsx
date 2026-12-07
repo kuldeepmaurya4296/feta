@@ -51,9 +51,9 @@ export default function AdminStudentsPage() {
     guardianName: "",
     guardianPhone: "",
     careerGoal: "",
-    courseId: courses[0]?._id || "course_feta_45",
+    courseId: courses[0]?._id || "course_03_expert",
     batchId: batches[0]?._id || "batch_feta_01",
-    totalFee: courses[0]?.offerPrice || 12500,
+    totalFee: courses[0]?.offerPrice || 14500,
     initialPayment: 0,
     paymentMode: "UPI" as PaymentMode,
   });
@@ -95,9 +95,9 @@ export default function AdminStudentsPage() {
       guardianName: "",
       guardianPhone: "",
       careerGoal: "",
-      courseId: courses[0]?._id || "course_feta_45",
+      courseId: courses[0]?._id || "course_03_expert",
       batchId: batches[0]?._id || "batch_feta_01",
-      totalFee: courses[0]?.offerPrice || 12500,
+      totalFee: courses[0]?.offerPrice || 14500,
       initialPayment: 0,
       paymentMode: "UPI",
     });
@@ -314,7 +314,7 @@ export default function AdminStudentsPage() {
                   value={form.courseId}
                   onChange={(e) => {
                     const c = courses.find((item) => item._id === e.target.value);
-                    const fee = c?.offerPrice || 12500;
+                    const fee = c?.offerPrice || 14500;
                     setForm({
                       ...form,
                       courseId: e.target.value,

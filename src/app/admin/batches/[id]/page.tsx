@@ -10,11 +10,14 @@ import {
   Lock,
   Megaphone,
   Plus,
+  Save,
+  Trash2,
   Unlock,
   Users,
   Video,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,22 +37,42 @@ function BatchContentManager() {
     lessons,
     students,
     announcements,
-    toggleBatchCourse,
+    updateBatch,
     updateModuleRule,
     updateStudent,
     addLesson,
     addAnnouncement,
   } = useLMS();
 
-  const [transferStudentId, setTransferStudentId] = useState("");
-
   const batch = batches.find((b) => b._id === params.id) || batches[0];
   const assignedIds = batch.assignedCourseIds || [];
+  const [draftCourseIds, setDraftCourseIds] = useState<string[]>(assignedIds);
+  const hasCourseChanges =
+    draftCourseIds.length !== assignedIds.length ||
+    draftCourseIds.some((id) => !assignedIds.includes(id));
+
   const assignedCourses = courses.filter((c) => assignedIds.includes(c._id));
   const batchStudents = students.filter((s) => s.batchId === batch._id);
   const batchNotices = announcements.filter(
     (a) => a.batchId === batch._id || a.batchId === "all"
   );
+
+  const [transferStudentId, setTransferStudentId] = useState("");
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    destructive: boolean;
+    onConfirm: () => void;
+  }>({
+    open: false,
+    title: "",
+    description: "",
+    confirmLabel: "Confirm",
+    destructive: false,
+    onConfirm: () => {},
+  });
 
   const [lessonModal, setLessonModal] = useState(false);
   const [noticeModal, setNoticeModal] = useState(false);
@@ -162,34 +185,61 @@ function BatchContentManager() {
 
       {/* Assign Courses to Batch */}
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-teal-600" /> Assign Courses to This Batch
-          </CardTitle>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-teal-600" /> Assign Courses to This Batch
+            </CardTitle>
+            <p className="text-xs text-slate-500 mt-1">
+              Select or deselect courses for{" "}
+              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                {batch.name}
+              </span>
+              , then click Save.
+            </p>
+          </div>
+          <Button
+            disabled={!hasCourseChanges}
+            onClick={() => {
+              const addedCount = draftCourseIds.filter(
+                (id) => !assignedIds.includes(id)
+              ).length;
+              const removedCount = assignedIds.filter(
+                (id) => !draftCourseIds.includes(id)
+              ).length;
+              setConfirmState({
+                open: true,
+                title: "Save Batch Course Assignments?",
+                description: `You are about to add ${addedCount} course(s) and remove ${removedCount} course(s) for ${batch.code}.`,
+                confirmLabel: "Save Courses",
+                destructive: removedCount > 0 && addedCount === 0,
+                onConfirm: () => {
+                  updateBatch(batch._id, { assignedCourseIds: draftCourseIds });
+                  toast.success(`Saved course assignments for ${batch.code}!`);
+                },
+              });
+            }}
+          >
+            <Save className="h-4 w-4" /> Save Course Changes
+          </Button>
         </CardHeader>
         <CardContent>
-          <p className="text-xs text-slate-500 mb-4">
-            Toggle which courses are unlocked for students enrolled in{" "}
-            <span className="font-semibold text-slate-800 dark:text-slate-200">
-              {batch.name}
-            </span>
-            .
-          </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {courses.map((c) => {
-              const active = assignedIds.includes(c._id);
+              const active = draftCourseIds.includes(c._id);
+              const wasSaved = assignedIds.includes(c._id);
+              const pendingChange = active !== wasSaved;
               return (
                 <button
                   key={c._id}
                   type="button"
-                  onClick={() => {
-                    toggleBatchCourse(batch._id, c._id);
-                    toast.success(
-                      active
-                        ? `Removed "${c.title}" from ${batch.code}`
-                        : `Assigned "${c.title}" to ${batch.code}`
-                    );
-                  }}
+                  onClick={() =>
+                    setDraftCourseIds((prev) =>
+                      prev.includes(c._id)
+                        ? prev.filter((id) => id !== c._id)
+                        : [...prev, c._id]
+                    )
+                  }
                   className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all cursor-pointer ${
                     active
                       ? "border-teal-600 bg-teal-50/70 shadow-sm dark:bg-teal-950/40"
@@ -206,7 +256,13 @@ function BatchContentManager() {
                     {c.title}
                   </p>
                   <p className="mt-2 text-[11px] font-semibold text-teal-600">
-                    {active ? "Assigned to Batch" : "+ Click to Assign"}
+                    {pendingChange
+                      ? active
+                        ? "Pending Add (Click Save)"
+                        : "Pending Remove (Click Save)"
+                      : active
+                      ? "Assigned to Batch"
+                      : "+ Click to Assign"}
                   </p>
                 </button>
               );
@@ -332,9 +388,19 @@ function BatchContentManager() {
                   disabled={!transferStudentId}
                   onClick={() => {
                     if (!transferStudentId) return;
-                    updateStudent(transferStudentId, { batchId: batch._id });
-                    toast.success("Student assigned to " + batch.code);
-                    setTransferStudentId("");
+                    const st = students.find((s) => s._id === transferStudentId);
+                    setConfirmState({
+                      open: true,
+                      title: `Add ${st?.name || "Student"} to ${batch.code}?`,
+                      description: `This will transfer ${st?.name} into ${batch.name}.`,
+                      confirmLabel: "Add Student",
+                      destructive: false,
+                      onConfirm: () => {
+                        updateStudent(transferStudentId, { batchId: batch._id });
+                        toast.success(`${st?.name} assigned to ${batch.code}`);
+                        setTransferStudentId("");
+                      },
+                    });
                   }}
                 >
                   Add
@@ -344,14 +410,39 @@ function BatchContentManager() {
                 <p className="text-xs text-slate-500">No students enrolled yet.</p>
               ) : (
                 batchStudents.map((s) => (
-                  <Link
+                  <div
                     key={s._id}
-                    href={`/admin/students/${s._id}`}
-                    className="flex items-center justify-between rounded-xl border border-slate-200 p-2.5 text-xs hover:border-teal-500 dark:border-slate-800"
+                    className="flex items-center justify-between rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800"
                   >
-                    <span className="font-bold">{s.name}</span>
-                    <span className="font-mono text-slate-500">{s.rollNo}</span>
-                  </Link>
+                    <Link
+                      href={`/admin/students/${s._id}`}
+                      className="flex-1 flex items-center justify-between pr-2 hover:text-teal-600"
+                    >
+                      <span className="font-bold">{s.name}</span>
+                      <span className="font-mono text-slate-500">{s.rollNo}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmState({
+                          open: true,
+                          title: `Remove ${s.name} from ${batch.code}?`,
+                          description:
+                            "Student will be unassigned from this batch.",
+                          confirmLabel: "Remove",
+                          destructive: true,
+                          onConfirm: () => {
+                            updateStudent(s._id, { batchId: "" });
+                            toast.info(`${s.name} removed from ${batch.code}`);
+                          },
+                        })
+                      }
+                      aria-label={`Remove ${s.name}`}
+                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))
               )}
             </CardContent>
@@ -528,6 +619,15 @@ function BatchContentManager() {
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={confirmState.open}
+        onOpenChange={(v) => setConfirmState((s) => ({ ...s, open: v }))}
+        title={confirmState.title}
+        description={confirmState.description}
+        confirmLabel={confirmState.confirmLabel}
+        destructive={confirmState.destructive}
+        onConfirm={confirmState.onConfirm}
+      />
     </div>
     </AppShell>
   );

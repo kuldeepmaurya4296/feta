@@ -36,7 +36,7 @@ const offlineFeePlans = [
     id: "booking",
     amount: 1000,
     title: "₹1,000 — Seat Booking Deposit",
-    desc: "Lock your seat & reserve your Free Bag Pack immediately.",
+    desc: "Lock your seat & reserve your priority classroom study kit immediately.",
   },
   {
     id: "installment",
@@ -46,7 +46,7 @@ const offlineFeePlans = [
   },
   {
     id: "full",
-    amount: 12500,
+    amount: 19500,
     title: "Full Course Fee",
     desc: "Complete one-time payment for the entire program.",
   },
@@ -71,7 +71,7 @@ export default function DetailedStudentRegistrationPage() {
     modeCourses[0] ||
     publishedCourses[0];
 
-  const totalCourseFee = selectedCourse?.offerPrice || 12500;
+  const totalCourseFee = selectedCourse?.offerPrice || 14500;
   const [selectedPlan, setSelectedPlan] = useState("zero");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [form, setForm] = useState({
@@ -199,25 +199,27 @@ export default function DetailedStudentRegistrationPage() {
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleModeChange("online")}
-                    className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
-                      deliveryMode === "online"
-                        ? "border-teal-600 bg-teal-50/80 shadow-sm dark:bg-teal-950/40"
-                        : "border-slate-200 hover:bg-slate-50 dark:border-slate-800"
-                    }`}
-                  >
-                    <div className="rounded-xl bg-slate-900 p-2.5 text-white shrink-0 dark:bg-teal-500 dark:text-slate-950">
-                      <Laptop className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-sm">Online Self-Paced Course</p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Pay complete course fee upfront & unlock all videos, PDFs, and quizzes instantly.
-                      </p>
-                    </div>
-                  </button>
+                  {publishedCourses.some((c) => c.deliveryMode === "online") && (
+                    <button
+                      type="button"
+                      onClick={() => handleModeChange("online")}
+                      className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                        deliveryMode === "online"
+                          ? "border-teal-600 bg-teal-50/80 shadow-sm dark:bg-teal-950/40"
+                          : "border-slate-200 hover:bg-slate-50 dark:border-slate-800"
+                      }`}
+                    >
+                      <div className="rounded-xl bg-slate-900 p-2.5 text-white shrink-0 dark:bg-teal-500 dark:text-slate-950">
+                        <Laptop className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-sm">Online Self-Paced Course</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          Pay complete course fee upfront & unlock all videos, PDFs, and quizzes instantly.
+                        </p>
+                      </div>
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -506,7 +508,7 @@ export default function DetailedStudentRegistrationPage() {
                   <Gift className="h-5 w-5 shrink-0 text-teal-600" />
                   <span>
                     <strong className="text-teal-800 dark:text-teal-200">
-                      Free Bag Pack
+                      Priority Classroom Seat & Study Kit
                     </strong>{" "}
                     included with your offline batch registration!
                   </span>

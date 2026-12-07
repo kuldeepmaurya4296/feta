@@ -79,7 +79,7 @@ export default function AdminBatchesPage() {
       toast.success(`Batch ${form.code} updated!`);
     } else {
       addBatch({ ...form, capacity: Number(form.capacity) });
-      toast.success("New 45-Day FETA Batch created!");
+      toast.success("New FETA Batch created!");
     }
     setOpen(false);
   };
@@ -90,7 +90,7 @@ export default function AdminBatchesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">
-              45-Day Batch Management
+              FETA Batch Management
             </h1>
             <p className="text-sm text-slate-500">
               Create, edit, and assign courses & content to FETA batches.
@@ -191,7 +191,7 @@ export default function AdminBatchesPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{editingBatch ? "Edit Batch" : "Create 45-Day Batch"}</DialogTitle>
+            <DialogTitle>{editingBatch ? "Edit Batch" : "Create FETA Batch"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">

@@ -200,7 +200,7 @@ export default function AdminWebsiteContentPage() {
               Website Content Manager
             </h1>
             <p className="text-sm text-slate-500">
-              Manage Landing Page Reels & Shorts, Hero copy, FAQs, and the 45-Day Roadmap.
+              Manage Landing Page Reels & Shorts, Hero copy, FAQs, and the FETA Roadmap.
             </p>
           </div>
         </div>
@@ -211,7 +211,7 @@ export default function AdminWebsiteContentPage() {
             { id: "reels", label: `Reels & Shorts (${reels.length})`, icon: Film },
             { id: "hero", label: "Hero & Academy Info", icon: LayoutTemplate },
             { id: "faqs", label: `FAQs (${faqs.length})`, icon: HelpCircle },
-            { id: "roadmap", label: `45-Day Roadmap (${roadmap.length})`, icon: Map },
+            { id: "roadmap", label: `FETA Roadmap (${roadmap.length})`, icon: Map },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -649,7 +649,7 @@ export default function AdminWebsiteContentPage() {
                               setConfirmState({
                                 open: true,
                                 title: `Delete "${step.title}"?`,
-                                description: "This step will be removed from the 45-Day Roadmap.",
+                                description: "This step will be removed from the FETA Roadmap.",
                                 onConfirm: () => {
                                   deleteRoadmapStep(step._id);
                                   toast.success("Roadmap step deleted");

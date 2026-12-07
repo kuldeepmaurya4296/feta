@@ -66,7 +66,7 @@ export default function AdminCoursesCMSPage() {
   const [query, setQuery] = useState("");
   const [modeFilter, setModeFilter] = useState<"all" | CourseDeliveryMode>("all");
   const [selectedCourseId, setSelectedCourseId] = useState(
-    courses[0]?._id || "course_feta_45"
+    courses[0]?._id || "course_03_expert"
   );
 
   // Modals
@@ -101,7 +101,7 @@ export default function AdminCoursesCMSPage() {
     price: 9999,
     offerPrice: 6999,
     highlightsText:
-      "45 Days Practical Training, Live Project Experience, AI Tools & Automation, Certification",
+      "30/60/90-Day Practical Training, Amazon Seller Central, Canva + AI, Certification",
     theoryPct: 30,
     practicalPct: 40,
     livePct: 30,
@@ -177,7 +177,7 @@ export default function AdminCoursesCMSPage() {
       price: 9999,
       offerPrice: 6999,
       highlightsText:
-        "45 Days Practical Training, Live Project Experience, AI Tools & Automation, Certification",
+        "30/60/90-Day Practical Training, Amazon Seller Central, Canva + AI, Certification",
       theoryPct: 30,
       practicalPct: 40,
       livePct: 30,

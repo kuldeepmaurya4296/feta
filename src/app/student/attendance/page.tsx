@@ -20,7 +20,7 @@ export default function StudentAttendancePage() {
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight">My Attendance</h1>
             <p className="text-sm text-slate-500">
-              75%+ attendance is required for FETA 45-Day Certification.
+              75%+ attendance is required for official FETA Certification.
             </p>
           </div>
           <Badge variant={rate >= 75 ? "success" : "warning"} className="text-sm px-4 py-1.5">

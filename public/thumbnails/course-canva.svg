@@ -9,5 +9,5 @@
   <circle cx="540" cy="70" r="110" fill="#ffffff" fill-opacity="0.08"/>
   <circle cx="90" cy="310" r="90" fill="#2dd4bf" fill-opacity="0.12"/>
   <text x="48" y="165" fill="#99f6e4" font-family="system-ui,sans-serif" font-size="18" font-weight="700" letter-spacing="3">CANVA DESIGN</text>
-  <text x="48" y="210" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="800">A+ & Brand Creatives</text>
+  <text x="48" y="210" fill="#ffffff" font-family="system-ui,sans-serif" font-size="34" font-weight="800">A+ &amp; Brand Creatives</text>
 </svg>

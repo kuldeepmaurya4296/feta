@@ -50,7 +50,7 @@ export default function LoginPage() {
           <Hero3DCanvas className="h-64 w-full" />
           <FetaLogo size="md" className="mt-2" />
           <p className="mt-3 text-xs text-slate-500 max-w-xs">
-            Sign in to access your 45-Day eCommerce Certification modules, live
+            Sign in to access your FETA eCommerce Certification modules, live
             classes, attendance, and official fee receipts.
           </p>
         </div>

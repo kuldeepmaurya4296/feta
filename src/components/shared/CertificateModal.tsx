@@ -12,7 +12,7 @@ export function CertificateModal({
   open,
   onOpenChange,
   student,
-  courseTitle = "45-Day Career & Entrepreneurship Certification in eCommerce",
+  courseTitle = "Digital Commerce & Business Entrepreneurship Expert Certification",
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;

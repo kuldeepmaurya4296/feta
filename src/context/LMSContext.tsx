@@ -62,7 +62,7 @@ interface LMSState {
   roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v8";
+const STORAGE_KEY = "feta_lms_state_v11";
 
 const defaultState: LMSState = {
   role: "admin",
@@ -247,7 +247,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
             ...c,
             deliveryMode:
               c.deliveryMode ||
-              (c._id === "course_feta_45" ? "offline" : "online"),
+              (c._id.startsWith("course_01") ||
+              c._id.startsWith("course_02") ||
+              c._id.startsWith("course_03")
+                ? "offline"
+                : "online"),
             progressionMode: c.progressionMode || "sequential",
           }));
           const normalizedStudents = (parsed.students || initialStudents).map((s) => ({
@@ -331,7 +335,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
 
-    const targetCourseId = input.courseId || "course_feta_45";
+    const targetCourseId = input.courseId || "course_03_expert";
     const enrollment: Enrollment = {
       _id: `enr_${Date.now()}`,
       studentId: id,
@@ -427,7 +431,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       _id: `fee_${Date.now()}`,
       receiptNo: `FETA-RCP-${1000 + state.fees.length + 1}`,
       studentId: input.studentId,
-      courseId: input.courseId || "course_feta_45",
+      courseId: input.courseId || "course_03_expert",
       amount: input.amount,
       mode: input.mode,
       referenceId: input.referenceId || `REF-${Date.now().toString().slice(-6)}`,
@@ -747,7 +751,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       ...input,
       assignedCourseIds: input.assignedCourseIds?.length
         ? input.assignedCourseIds
-        : ["course_feta_45"],
+        : ["course_03_expert"],
       _id: `batch_${Date.now()}`,
       createdAt: new Date().toISOString(),
     };
@@ -1088,10 +1092,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const getStudentPaidAmount = (studentId: string) =>
-    state.fees
-      .filter((f) => f.studentId === studentId && (!f.courseId || f.courseId === "course_feta_45"))
+  const getStudentPaidAmount = (studentId: string) => {
+    const offlineCourseIds = new Set(
+      state.courses.filter((c) => c.deliveryMode === "offline").map((c) => c._id)
+    );
+    return state.fees
+      .filter((f) => f.studentId === studentId && (!f.courseId || offlineCourseIds.has(f.courseId)))
       .reduce((sum, f) => sum + f.amount, 0);
+  };
 
   const getStudentAttendanceRate = (studentId: string) => {
     const recs = state.attendance.filter((a) => a.studentId === studentId);
@@ -1140,8 +1148,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const totalCourseFee = stu?.totalFee || 0;
     const paidFee = getStudentPaidAmount(studentId);
     const pendingDue = Math.max(0, totalCourseFee - paidFee);
+    const onlineCourseIds = new Set(
+      state.courses.filter((c) => c.deliveryMode === "online").map((c) => c._id)
+    );
     const coursePurchases = state.fees.filter(
-      (f) => f.studentId === studentId && f.courseId && f.courseId !== "course_feta_45"
+      (f) => f.studentId === studentId && f.courseId && onlineCourseIds.has(f.courseId)
     );
     return { totalCourseFee, paidFee, pendingDue, coursePurchases };
   };

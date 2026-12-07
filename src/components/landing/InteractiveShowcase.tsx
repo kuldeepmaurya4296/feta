@@ -24,57 +24,57 @@ import { cn } from "@/lib/utils";
 const methodologyPillars = [
   {
     id: "theory",
-    pct: "30%",
-    label: "Theory",
-    title: "Structured eCommerce & Business Foundations",
-    desc: "Learn unit economics, Amazon & D2C business models, keyword research, and pricing margins without boring textbook fluff.",
+    pct: "Phase 1",
+    label: "Theory Foundation",
+    title: "Structured eCommerce, GST & Marketplace Foundations",
+    desc: "Build rock-solid fundamentals across business models, GST & Trademark compliance, product research, SEO, and Amazon pricing & ad rules.",
     points: [
-      "Amazon vs D2C Profitability Formulas",
-      "High-Demand Product Research Frameworks",
-      "SEO Keyword & Competitor Audit Checklists",
+      "Online vs Offline Models & Amazon Ecosystem",
+      "GSTIN, HSN Codes & Trademark / Brand Protection",
+      "Product Research, SEO, Policies & Pricing Formulas",
     ],
   },
   {
     id: "practical",
-    pct: "40%",
-    label: "Practical",
-    title: "Hands-On Canva, Website & AI Tool Labs",
-    desc: "Build real brand kits, A+ EBC banners, responsive storefronts, and AI-automated product listings inside guided practical labs.",
+    pct: "Phase 2",
+    label: "Hands-On Practical",
+    title: "Computer Basics, Canva + AI & Amazon Seller Central Labs",
+    desc: "Work directly on MS Excel, Canva AI Brand Kits, and real Amazon Seller Central accounts — listings, Sponsored Ads, APOB, FBA & POA.",
     points: [
-      "Canva Brand Kit & 6-Image Listing Carousels",
-      "Responsive Storefront & UPI Checkout Setup",
-      "50+ AI Prompts for Product Copy & Mockups",
+      "Canva Designing with AI: Product Infographics & A+ Content",
+      "Single, Bulk Flat-File & ASIN Mapping Listings",
+      "Sponsored Products/Brands/Display Ads, APOB & FBA Shipments",
     ],
   },
   {
     id: "live",
-    pct: "30%",
-    label: "Live Implementation",
-    title: "Real Store Launch & Capstone Presentation",
-    desc: "Deploy your live project with mentor feedback from Fakhri IT Services, run live audits, and graduate with your FETA Certification.",
+    pct: "Phase 3",
+    label: "Marketing & Support",
+    title: "Digital Marketing, Guest Lectures & 8-Day Extended Support",
+    desc: "Go beyond marketplaces with Meta Ads, 4 personality & communication guest lectures, freelancing/scaling SOPs, and 8 days of 1-on-1 extended support.",
     points: [
-      "Live Store Audit by Fakhri Mentors",
-      "WhatsApp & Order Workflow Automation",
-      "Portfolio Review & Career Counselling",
+      "Digital Marketing Workshop & Meta Ads Basics",
+      "4 Guest Lectures on Communication & Entrepreneurship",
+      "8-Day Extended Mentor Support & FETA Certification",
     ],
   },
 ];
 
 const faqs = [
   {
-    q: "Can I register for the Offline 45-Day Batch with ₹0 upfront fee?",
+    q: "Can I register for the Offline 30 / 60 / 90-Day Batches with ₹0 upfront fee?",
     a: "Yes! For FETA Offline Classroom programs, you can reserve your seat with ₹0 registration fee on the /register page and pay your course fees later when your batch starts.",
   },
   {
     q: "What is the difference between Offline and Online courses?",
-    a: "Offline classroom programs support ₹0 initial registration + pay-later installments and include a Free Bag Pack. Online self-paced courses require full fee payment upfront and unlock all videos, PDFs, and quizzes immediately.",
+    a: "Offline classroom programs (30-Day ₹14,500, 60-Day ₹17,500, 90-Day ₹19,500) support ₹0 initial registration + pay-later installments. Online self-paced courses require full fee payment upfront and unlock all videos, PDFs, and quizzes immediately.",
   },
   {
     q: "How does the Module Lock/Unlock & Quiz system work?",
     a: "Modules unlock sequentially as you complete lessons and pass each module's checkpoint quiz. Passing triggers a celebration and automatically unlocks the next module!",
   },
   {
-    q: "What is required to earn the FETA 45-Day Certificate?",
+    q: "What is required to earn the official FETA Certificate?",
     a: "Students need 75%+ attendance, completed module quizzes, and cleared course fees. Both Admin and Students can preview and print the official certificate directly from the LMS.",
   },
 ];
@@ -201,14 +201,14 @@ export function InteractiveQuizUnlockDemo() {
           Answer 1 Quick Question to Unlock Module 2
         </h3>
         <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-          What is FETA&apos;s 45-Day training methodology split?
+          What is the structure of FETA&apos;s 90-Day Flagship Expert Program?
         </p>
 
         <div className="space-y-2">
           {[
-            "80% Theory, 20% Practical",
-            "30% Theory, 40% Practical, 30% Live Implementation",
-            "100% Video Lectures",
+            "100% Theory Lectures Only",
+            "24 Theory + 58 Practical + 8 Extended Support Days",
+            "10 Days Self-Study",
           ].map((opt, idx) => (
             <button
               key={opt}
@@ -242,10 +242,10 @@ export function InteractiveQuizUnlockDemo() {
         >
           <div className="flex items-center justify-between">
             <span className="font-bold">
-              {unlocked ? "🔓 Module 2: Canva Design & Brand Creatives" : "🔒 Module 2: Canva Design & Brand Creatives"}
+              {unlocked ? "🔓 Module 2: Canva Designing with AI" : "🔒 Module 2: Canva Designing with AI"}
             </span>
             {unlocked && (
-              <Link href="/student/learn/course_feta_45">
+              <Link href="/student/learn/course_03_expert">
                 <Button size="sm">Open Lesson</Button>
               </Link>
             )}
