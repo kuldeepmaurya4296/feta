@@ -52,6 +52,7 @@ export default function AdminCoursesCMSPage() {
     updateModule,
     deleteModule,
     addQuizQuestion,
+    updateQuizQuestion,
     deleteQuizQuestion,
     updateQuizSettings,
     addLesson,
@@ -77,6 +78,7 @@ export default function AdminCoursesCMSPage() {
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
 
   const [quizManagerModId, setQuizManagerModId] = useState<string | null>(null);
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     open: boolean;
     title: string;
@@ -1314,16 +1316,45 @@ export default function AdminCoursesCMSPage() {
                     <p className="font-bold">
                       Q{idx + 1}. {q.question}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        deleteQuizQuestion(managedQuiz._id, q._id);
-                        toast.info("Question removed");
-                      }}
-                      className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingQuestionId(q._id);
+                          setQuizForm({
+                            question: q.question,
+                            opt0: q.options[0] || "",
+                            opt1: q.options[1] || "",
+                            opt2: q.options[2] || "",
+                            opt3: q.options[3] || "",
+                            correctIndex: q.correctIndex,
+                            explanation: q.explanation,
+                          });
+                        }}
+                        className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                        aria-label="Edit question"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfirmState({
+                            open: true,
+                            title: "Delete Quiz Question?",
+                            description: q.question,
+                            onConfirm: () => {
+                              deleteQuizQuestion(managedQuiz._id, q._id);
+                              toast.info("Question removed");
+                            },
+                          })
+                        }
+                        className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        aria-label="Delete question"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <p className="mt-1 text-emerald-600 font-semibold">
                     Answer: {q.options[q.correctIndex]}
@@ -1339,19 +1370,32 @@ export default function AdminCoursesCMSPage() {
               e.preventDefault();
               if (!quizManagerModId || !quizForm.question || !quizForm.opt0 || !quizForm.opt1)
                 return;
-              addQuizQuestion({
-                courseId: activeCourse._id,
-                moduleId: quizManagerModId,
-                question: quizForm.question,
-                options: [
-                  quizForm.opt0,
-                  quizForm.opt1,
-                  quizForm.opt2,
-                  quizForm.opt3,
-                ].filter(Boolean),
-                correctIndex: Number(quizForm.correctIndex),
-                explanation: quizForm.explanation || "Verified by FETA Mentor.",
-              });
+              const options = [
+                quizForm.opt0,
+                quizForm.opt1,
+                quizForm.opt2,
+                quizForm.opt3,
+              ].filter(Boolean);
+              if (editingQuestionId && managedQuiz) {
+                updateQuizQuestion(managedQuiz._id, editingQuestionId, {
+                  question: quizForm.question,
+                  options,
+                  correctIndex: Number(quizForm.correctIndex),
+                  explanation: quizForm.explanation || "Verified by FETA Mentor.",
+                });
+                setEditingQuestionId(null);
+                toast.success("MCQ Question updated!");
+              } else {
+                addQuizQuestion({
+                  courseId: activeCourse._id,
+                  moduleId: quizManagerModId,
+                  question: quizForm.question,
+                  options,
+                  correctIndex: Number(quizForm.correctIndex),
+                  explanation: quizForm.explanation || "Verified by FETA Mentor.",
+                });
+                toast.success("MCQ Question added!");
+              }
               setQuizForm({
                 question: "",
                 opt0: "",
@@ -1361,13 +1405,34 @@ export default function AdminCoursesCMSPage() {
                 correctIndex: 0,
                 explanation: "",
               });
-              toast.success("MCQ Question added!");
             }}
             className="mt-3 space-y-2.5 border-t border-slate-200 pt-4 dark:border-slate-800"
           >
-            <p className="text-xs font-bold uppercase tracking-wider text-teal-600">
-              + Add New MCQ Question
-            </p>
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-teal-600">
+                {editingQuestionId ? "Edit MCQ Question" : "+ Add New MCQ Question"}
+              </p>
+              {editingQuestionId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setQuizForm({
+                      question: "",
+                      opt0: "",
+                      opt1: "",
+                      opt2: "",
+                      opt3: "",
+                      correctIndex: 0,
+                      explanation: "",
+                    });
+                  }}
+                  className="text-xs font-semibold text-slate-500 hover:underline cursor-pointer"
+                >
+                  Cancel Edit
+                </button>
+              )}
+            </div>
             <Input
               required
               placeholder="Question text *"
@@ -1417,7 +1482,7 @@ export default function AdminCoursesCMSPage() {
               />
             </div>
             <Button type="submit" className="w-full">
-              Add Question to Quiz
+              {editingQuestionId ? "Save Question Changes" : "Add Question to Quiz"}
             </Button>
           </form>
         </DialogContent>

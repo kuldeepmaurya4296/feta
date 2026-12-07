@@ -15,14 +15,15 @@ import { FeePayment, PaymentMode } from "@/data";
 import { formatDate, formatINR } from "@/lib/utils";
 
 export default function StudentFeesPage() {
-  const { activeStudent, fees, getStudentPaidAmount, addFeePayment } = useLMS();
+  const { activeStudent, fees, getStudentFeeSummary, addFeePayment } = useLMS();
   const [selected, setSelected] = useState<FeePayment | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [paidReceipt, setPaidReceipt] = useState<string | null>(null);
 
   const myFees = fees.filter((f) => f.studentId === activeStudent._id);
-  const paid = getStudentPaidAmount(activeStudent._id);
-  const pending = Math.max(0, activeStudent.totalFee - paid);
+  const { totalCourseFee, paidFee: paid, pendingDue: pending } = getStudentFeeSummary(
+    activeStudent._id
+  );
   const [payAmount, setPayAmount] = useState(pending || 5000);
   const [payMode, setPayMode] = useState<PaymentMode>("UPI");
 
@@ -52,6 +53,25 @@ export default function StudentFeesPage() {
                 <CreditCard className="h-4 w-4" /> Pay Course Fee Now
               </Button>
             )}
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-bold uppercase text-slate-400">Program Fee</p>
+            <p className="mt-1 text-2xl font-extrabold">{formatINR(totalCourseFee)}</p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-bold uppercase text-slate-400">Total Paid</p>
+            <p className="mt-1 text-2xl font-extrabold text-emerald-600">
+              {formatINR(paid)}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-xs font-bold uppercase text-slate-400">Pay-Later Balance</p>
+            <p className="mt-1 text-2xl font-extrabold text-rose-500">
+              {formatINR(pending)}
+            </p>
           </div>
         </div>
 

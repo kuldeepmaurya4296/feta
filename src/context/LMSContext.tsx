@@ -9,13 +9,16 @@ import {
   Course,
   CourseModule,
   Enrollment,
+  FAQItem,
   FeePayment,
+  HeroConfig,
   Lesson,
   PaymentMode,
   PracticalSubmission,
   Quiz,
   QuizAttempt,
   Reel,
+  RoadmapStep,
   Student,
   SubmissionStatus,
   UnlockRule,
@@ -25,12 +28,15 @@ import {
   initialBatches,
   initialCourses,
   initialEnrollments,
+  initialFaqs,
   initialFees,
+  initialHeroConfig,
   initialLessons,
   initialModules,
   initialQuizAttempts,
   initialQuizzes,
   initialReels,
+  initialRoadmap,
   initialStudents,
   initialSubmissions,
 } from "@/data";
@@ -51,9 +57,12 @@ interface LMSState {
   enrollments: Enrollment[];
   quizAttempts: QuizAttempt[];
   reels: Reel[];
+  heroConfig: HeroConfig;
+  faqs: FAQItem[];
+  roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v6";
+const STORAGE_KEY = "feta_lms_state_v7";
 
 const defaultState: LMSState = {
   role: "admin",
@@ -71,6 +80,9 @@ const defaultState: LMSState = {
   enrollments: initialEnrollments,
   quizAttempts: initialQuizAttempts,
   reels: initialReels,
+  heroConfig: initialHeroConfig,
+  faqs: initialFaqs,
+  roadmap: initialRoadmap,
 };
 
 interface RegisterStudentInput {
@@ -190,8 +202,30 @@ interface LMSContextValue extends LMSState {
   updateReel: (reelId: string, patch: Partial<Omit<Reel, "_id" | "createdAt">>) => void;
   deleteReel: (reelId: string) => void;
   toggleReelPublish: (reelId: string) => void;
+  updateHeroConfig: (patch: Partial<HeroConfig>) => void;
+  addFaq: (input: Omit<FAQItem, "_id" | "createdAt">) => FAQItem;
+  updateFaq: (faqId: string, patch: Partial<Omit<FAQItem, "_id" | "createdAt">>) => void;
+  deleteFaq: (faqId: string) => void;
+  addRoadmapStep: (input: Omit<RoadmapStep, "_id" | "createdAt">) => RoadmapStep;
+  updateRoadmapStep: (stepId: string, patch: Partial<Omit<RoadmapStep, "_id" | "createdAt">>) => void;
+  deleteRoadmapStep: (stepId: string) => void;
+  deleteAnnouncement: (annId: string) => void;
+  deleteFeePayment: (feeId: string) => void;
   getStudentPaidAmount: (studentId: string) => number;
   getStudentAttendanceRate: (studentId: string) => number;
+  getStudentCourseIds: (studentId: string) => string[];
+  isStudentEnrolledInCourse: (studentId: string, courseId: string) => boolean;
+  getCourseProgress: (studentId: string, courseId: string) => {
+    completedLessons: number;
+    totalLessons: number;
+    percentage: number;
+  };
+  getStudentFeeSummary: (studentId: string) => {
+    totalCourseFee: number;
+    paidFee: number;
+    pendingDue: number;
+    coursePurchases: FeePayment[];
+  };
   resetDemoData: () => void;
 }
 
@@ -979,6 +1013,81 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const updateHeroConfig = (patch: Partial<HeroConfig>) => {
+    setState((prev) => ({
+      ...prev,
+      heroConfig: { ...prev.heroConfig, ...patch },
+    }));
+  };
+
+  const addFaq = (input: Omit<FAQItem, "_id" | "createdAt">) => {
+    const item: FAQItem = {
+      ...input,
+      _id: `faq_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, faqs: [...prev.faqs, item] }));
+    return item;
+  };
+
+  const updateFaq = (
+    faqId: string,
+    patch: Partial<Omit<FAQItem, "_id" | "createdAt">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      faqs: prev.faqs.map((f) => (f._id === faqId ? { ...f, ...patch } : f)),
+    }));
+  };
+
+  const deleteFaq = (faqId: string) => {
+    setState((prev) => ({
+      ...prev,
+      faqs: prev.faqs.filter((f) => f._id !== faqId),
+    }));
+  };
+
+  const addRoadmapStep = (input: Omit<RoadmapStep, "_id" | "createdAt">) => {
+    const item: RoadmapStep = {
+      ...input,
+      _id: `road_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, roadmap: [...prev.roadmap, item] }));
+    return item;
+  };
+
+  const updateRoadmapStep = (
+    stepId: string,
+    patch: Partial<Omit<RoadmapStep, "_id" | "createdAt">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      roadmap: prev.roadmap.map((r) => (r._id === stepId ? { ...r, ...patch } : r)),
+    }));
+  };
+
+  const deleteRoadmapStep = (stepId: string) => {
+    setState((prev) => ({
+      ...prev,
+      roadmap: prev.roadmap.filter((r) => r._id !== stepId),
+    }));
+  };
+
+  const deleteAnnouncement = (annId: string) => {
+    setState((prev) => ({
+      ...prev,
+      announcements: prev.announcements.filter((a) => a._id !== annId),
+    }));
+  };
+
+  const deleteFeePayment = (feeId: string) => {
+    setState((prev) => ({
+      ...prev,
+      fees: prev.fees.filter((f) => f._id !== feeId),
+    }));
+  };
+
   const getStudentPaidAmount = (studentId: string) =>
     state.fees
       .filter((f) => f.studentId === studentId && (!f.courseId || f.courseId === "course_feta_45"))
@@ -991,6 +1100,50 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       (a) => a.status === "present" || a.status === "late"
     ).length;
     return Math.round((presentCount / recs.length) * 100);
+  };
+
+  const getStudentCourseIds = (studentId: string) => {
+    const stu = state.students.find((s) => s._id === studentId);
+    const batch = stu ? state.batches.find((b) => b._id === stu.batchId) : undefined;
+    return Array.from(
+      new Set([
+        ...(batch?.assignedCourseIds || []),
+        ...state.enrollments
+          .filter((e) => e.studentId === studentId)
+          .map((e) => e.courseId),
+      ])
+    );
+  };
+
+  const isStudentEnrolledInCourse = (studentId: string, courseId: string) =>
+    getStudentCourseIds(studentId).includes(courseId);
+
+  const getCourseProgress = (studentId: string, courseId: string) => {
+    const stu = state.students.find((s) => s._id === studentId);
+    const courseLessons = state.lessons.filter((l) => l.courseId === courseId);
+    const totalLessons = courseLessons.length;
+    if (!stu || totalLessons === 0) {
+      return { completedLessons: 0, totalLessons, percentage: 0 };
+    }
+    const completedLessons = courseLessons.filter((l) =>
+      stu.completedLessonIds.includes(l._id)
+    ).length;
+    return {
+      completedLessons,
+      totalLessons,
+      percentage: Math.round((completedLessons / totalLessons) * 100),
+    };
+  };
+
+  const getStudentFeeSummary = (studentId: string) => {
+    const stu = state.students.find((s) => s._id === studentId);
+    const totalCourseFee = stu?.totalFee || 0;
+    const paidFee = getStudentPaidAmount(studentId);
+    const pendingDue = Math.max(0, totalCourseFee - paidFee);
+    const coursePurchases = state.fees.filter(
+      (f) => f.studentId === studentId && f.courseId && f.courseId !== "course_feta_45"
+    );
+    return { totalCourseFee, paidFee, pendingDue, coursePurchases };
   };
 
   const resetDemoData = () => {
@@ -1044,8 +1197,21 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         updateReel,
         deleteReel,
         toggleReelPublish,
+        updateHeroConfig,
+        addFaq,
+        updateFaq,
+        deleteFaq,
+        addRoadmapStep,
+        updateRoadmapStep,
+        deleteRoadmapStep,
+        deleteAnnouncement,
+        deleteFeePayment,
         getStudentPaidAmount,
         getStudentAttendanceRate,
+        getStudentCourseIds,
+        isStudentEnrolledInCourse,
+        getCourseProgress,
+        getStudentFeeSummary,
         resetDemoData,
       }}
     >

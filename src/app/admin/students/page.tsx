@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, Eye, Plus, Search, UserPlus } from "lucide-react";
+import { Download, Eye, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +18,9 @@ export default function AdminStudentsPage() {
   const {
     students,
     batches,
+    courses,
     registerStudent,
+    deleteStudent,
     getStudentPaidAmount,
     getStudentAttendanceRate,
   } = useLMS();
@@ -25,6 +28,9 @@ export default function AdminStudentsPage() {
   const [query, setQuery] = useState("");
   const [batchFilter, setBatchFilter] = useState("all");
   const [regOpen, setRegOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{ _id: string; name: string } | null>(
+    null
+  );
   const [celebration, setCelebration] = useState<{
     open: boolean;
     name: string;
@@ -36,10 +42,18 @@ export default function AdminStudentsPage() {
     name: "",
     email: "",
     phone: "",
+    dob: "",
+    gender: "Prefer not to say",
     city: "Bhopal",
+    address: "",
     education: "",
+    currentRole: "Student",
+    guardianName: "",
+    guardianPhone: "",
+    careerGoal: "",
+    courseId: courses[0]?._id || "course_feta_45",
     batchId: batches[0]?._id || "batch_feta_01",
-    totalFee: 12500,
+    totalFee: courses[0]?.offerPrice || 12500,
     initialPayment: 0,
     paymentMode: "UPI" as PaymentMode,
   });
@@ -72,10 +86,18 @@ export default function AdminStudentsPage() {
       name: "",
       email: "",
       phone: "",
+      dob: "",
+      gender: "Prefer not to say",
       city: "Bhopal",
+      address: "",
       education: "",
+      currentRole: "Student",
+      guardianName: "",
+      guardianPhone: "",
+      careerGoal: "",
+      courseId: courses[0]?._id || "course_feta_45",
       batchId: batches[0]?._id || "batch_feta_01",
-      totalFee: 12500,
+      totalFee: courses[0]?.offerPrice || 12500,
       initialPayment: 0,
       paymentMode: "UPI",
     });
@@ -210,11 +232,24 @@ export default function AdminStudentsPage() {
                       </Badge>
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <Link href={`/admin/students/${s._id}`}>
-                        <Button size="sm" variant="outline">
-                          <Eye className="h-3.5 w-3.5" /> 360° Profile
-                        </Button>
-                      </Link>
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link href={`/admin/students/${s._id}`}>
+                          <Button size="sm" variant="outline">
+                            <Eye className="h-3.5 w-3.5" /> 360° Profile
+                          </Button>
+                        </Link>
+                        {students.length > 1 && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-rose-500 hover:text-rose-600"
+                            onClick={() => setDeleteTarget({ _id: s._id, name: s.name })}
+                            aria-label={`Remove ${s.name}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -274,12 +309,26 @@ export default function AdminStudentsPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold">Education / Background</label>
-                <Input
-                  value={form.education}
-                  onChange={(e) => setForm({ ...form, education: e.target.value })}
-                  placeholder="e.g. BBA / Graduate"
-                />
+                <label className="text-xs font-semibold">Course (Offline / Online)</label>
+                <Select
+                  value={form.courseId}
+                  onChange={(e) => {
+                    const c = courses.find((item) => item._id === e.target.value);
+                    const fee = c?.offerPrice || 12500;
+                    setForm({
+                      ...form,
+                      courseId: e.target.value,
+                      totalFee: fee,
+                      initialPayment: c?.deliveryMode === "online" ? fee : 0,
+                    });
+                  }}
+                >
+                  {courses.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      [{c.deliveryMode.toUpperCase()}] {c.title}
+                    </option>
+                  ))}
+                </Select>
               </div>
               <div>
                 <label className="text-xs font-semibold">Batch</label>
@@ -293,6 +342,83 @@ export default function AdminStudentsPage() {
                     </option>
                   ))}
                 </Select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="text-xs font-semibold">Date of Birth</label>
+                <Input
+                  type="date"
+                  value={form.dob}
+                  onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Gender</label>
+                <Select
+                  value={form.gender}
+                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                >
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Current Status</label>
+                <Select
+                  value={form.currentRole}
+                  onChange={(e) => setForm({ ...form, currentRole: e.target.value })}
+                >
+                  <option value="Student">Student</option>
+                  <option value="Job Seeker">Job Seeker</option>
+                  <option value="Working Professional">Working</option>
+                  <option value="Business Owner">Business Owner</option>
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="text-xs font-semibold">Education</label>
+                <Input
+                  value={form.education}
+                  onChange={(e) => setForm({ ...form, education: e.target.value })}
+                  placeholder="e.g. BBA / Graduate"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Guardian Name</label>
+                <Input
+                  value={form.guardianName}
+                  onChange={(e) => setForm({ ...form, guardianName: e.target.value })}
+                  placeholder="Parent / Guardian"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Guardian Phone</label>
+                <Input
+                  value={form.guardianPhone}
+                  onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })}
+                  placeholder="+91 98..."
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="text-xs font-semibold">Address</label>
+                <Input
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  placeholder="Street / Locality"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Career Goal</label>
+                <Input
+                  value={form.careerGoal}
+                  onChange={(e) => setForm({ ...form, careerGoal: e.target.value })}
+                  placeholder="e.g. Start eCommerce Store"
+                />
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -346,6 +472,19 @@ export default function AdminStudentsPage() {
           { label: "Roll No", value: celebration.rollNo },
           { label: "Receipt No", value: celebration.receiptNo },
         ]}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+        title={`Remove ${deleteTarget?.name}?`}
+        description="This will remove the student from the directory."
+        confirmLabel="Remove Student"
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteStudent(deleteTarget._id);
+          }
+        }}
       />
     </AppShell>
   );

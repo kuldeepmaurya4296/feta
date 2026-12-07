@@ -44,8 +44,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col bg-background text-foreground font-sans"
+      >
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <LMSProvider>
             {children}
             <Toaster position="top-right" richColors closeButton />

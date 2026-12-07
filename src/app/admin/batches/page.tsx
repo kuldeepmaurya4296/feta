@@ -36,7 +36,7 @@ export default function AdminBatchesPage() {
     startDate: "2027-01-10",
     endDate: "2027-02-24",
     timing: "11:00 AM – 01:30 PM IST",
-    instructor: "Abdul Quadir & Hamza Saify",
+    instructor: "Abdul Quadir",
     capacity: 30,
     status: "upcoming" as "active" | "upcoming" | "completed",
   });
@@ -49,7 +49,7 @@ export default function AdminBatchesPage() {
       startDate: "2027-01-10",
       endDate: "2027-02-24",
       timing: "11:00 AM – 01:30 PM IST",
-      instructor: "Abdul Quadir & Hamza Saify",
+      instructor: "Abdul Quadir",
       capacity: 30,
       status: "upcoming",
     });

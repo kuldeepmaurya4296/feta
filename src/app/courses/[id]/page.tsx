@@ -16,7 +16,13 @@ import { formatINR } from "@/lib/utils";
 function CourseDetailContent() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { courses, modules, lessons, enrollments, activeStudent } = useLMS();
+  const {
+    courses,
+    modules,
+    lessons,
+    isStudentEnrolledInCourse,
+    activeStudent,
+  } = useLMS();
 
   const course = courses.find((c) => c._id === params.id) || courses[0];
   const courseModules = modules
@@ -24,9 +30,7 @@ function CourseDetailContent() {
     .sort((a, b) => a.order - b.order);
   const courseLessons = lessons.filter((l) => l.courseId === course._id);
   const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
-  const isEnrolled = enrollments.some(
-    (e) => e.studentId === activeStudent._id && e.courseId === course._id
-  );
+  const isEnrolled = isStudentEnrolledInCourse(activeStudent._id, course._id);
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);

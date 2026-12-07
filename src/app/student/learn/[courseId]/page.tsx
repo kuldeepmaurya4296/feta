@@ -370,8 +370,18 @@ function LessonViewerContent() {
       )
     : undefined;
 
-  const handleCompleteAndContinue = () => {
+  const handleCompleteAndContinue = (bypassGate = false) => {
     if (!currentLesson || !activeStep) return;
+    if (!bypassGate) {
+      if (activeStep.type === "practical" && !existingSub) {
+        toast.warning("Please submit your Practical Project URL below first!");
+        return;
+      }
+      if (activeStep.type === "prequiz" && !isStepDone) {
+        toast.warning("Please answer the Pre-Quiz below to complete this step!");
+        return;
+      }
+    }
     markStepComplete(
       activeStudent._id,
       currentLesson._id,
@@ -398,7 +408,7 @@ function LessonViewerContent() {
     });
     setProjectUrl("");
     setNotes("");
-    handleCompleteAndContinue();
+    handleCompleteAndContinue(true);
   };
 
   return (
@@ -490,10 +500,16 @@ function LessonViewerContent() {
                   <Button
                     className="shrink-0"
                     variant={isStepDone ? "mint" : "default"}
-                    onClick={handleCompleteAndContinue}
+                    onClick={() => handleCompleteAndContinue()}
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    {isStepDone ? "Step Completed" : "Complete & Continue"}
+                    {isStepDone
+                      ? "Step Completed"
+                      : activeStep.type === "practical" && !existingSub
+                      ? "Submit Project Below"
+                      : activeStep.type === "prequiz"
+                      ? "Answer Pre-Quiz Below"
+                      : "Complete & Continue"}
                   </Button>
                 </div>
 
@@ -527,7 +543,7 @@ function LessonViewerContent() {
                       disabled={preQuizChoice === null}
                       onClick={() => {
                         if (preQuizChoice === currentLesson.preQuiz?.correctIndex) {
-                          handleCompleteAndContinue();
+                          handleCompleteAndContinue(true);
                         } else {
                           toast.error("Not quite! Try another option to unlock the video.");
                         }

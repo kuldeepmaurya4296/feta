@@ -60,10 +60,10 @@ export function CertificateModal({
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 text-xs dark:border-slate-800">
             <div className="text-left">
               <p className="font-bold text-slate-900 dark:text-white">
-                Abdul Quadir & Hamza Saify
+                Abdul Quadir
               </p>
               <p className="text-[11px] text-slate-500">
-                Founders, Fakhri IT Services & FETA
+                Founder, Fakhri IT Services & FETA
               </p>
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">

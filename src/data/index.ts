@@ -11,3 +11,8 @@ export { initialSubmissions } from "./submissions";
 export { initialAnnouncements } from "./announcements";
 export { initialEnrollments, initialQuizAttempts } from "./enrollments";
 export { initialReels } from "./reels";
+export {
+  initialHeroConfig,
+  initialFaqs,
+  initialRoadmap,
+} from "./website";

@@ -14,26 +14,17 @@ import { toast } from "sonner";
 export default function StudentCoursesRoadmapPage() {
   const {
     activeStudent,
-    batches,
     courses,
     modules,
     lessons,
     quizzes,
-    enrollments,
+    getStudentCourseIds,
     isModuleUnlockedForStudent,
   } = useLMS();
 
   const [shakeId, setShakeId] = useState<string | null>(null);
 
-  const studentBatch = batches.find((b) => b._id === activeStudent.batchId);
-  const myCourseIds = Array.from(
-    new Set([
-      ...(studentBatch?.assignedCourseIds || []),
-      ...enrollments
-        .filter((e) => e.studentId === activeStudent._id)
-        .map((e) => e.courseId),
-    ])
-  );
+  const myCourseIds = getStudentCourseIds(activeStudent._id);
   const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
 
   return (

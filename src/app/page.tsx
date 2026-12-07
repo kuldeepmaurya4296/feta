@@ -82,7 +82,18 @@ const roadmapSteps = [
 
 export default function LandingPage() {
   const router = useRouter();
-  const { courses, batches, registerStudent, enrollments, activeStudent } = useLMS();
+  const {
+    courses,
+    batches,
+    heroConfig,
+    roadmap,
+    registerStudent,
+    isStudentEnrolledInCourse,
+    activeStudent,
+  } = useLMS();
+  const liveRoadmap = [...roadmap]
+    .filter((r) => r.published)
+    .sort((a, b) => a.order - b.order);
   const heroRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll();
   const { scrollYProgress: heroScroll } = useScroll({
@@ -187,35 +198,33 @@ export default function LandingPage() {
           >
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/90 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
               <Sparkles className="h-3.5 w-3.5" />
-              Fakhri e-Commerce Training Academy
+              {heroConfig.badgeText}
             </div>
 
             <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white leading-[1.1]">
-              Build Your Career in{" "}
+              {heroConfig.headlinePrefix}{" "}
               <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">
-                eCommerce
+                {heroConfig.headlineHighlight1}
               </span>{" "}
               in{" "}
               <span className="bg-gradient-to-r from-teal-600 to-cyan-500 bg-clip-text text-transparent">
-                45 Days
+                {heroConfig.headlineHighlight2}
               </span>
             </h1>
 
             <div className="mt-5 flex items-center gap-3">
               <span className="h-0.5 w-8 bg-teal-600 rounded-full" />
               <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-slate-700 dark:text-slate-300">
-                Learn. Build. Launch.
+                {heroConfig.tagline}
               </p>
             </div>
 
             <p className="mt-4 max-w-xl text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              Transform your future with our 45-Day Career & Entrepreneurship
-              Certification Course. Master practical, job-ready skills in
-              eCommerce, AI automation, Canva design, and live store building.
+              {heroConfig.subheadline}
             </p>
 
             <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2 max-w-xl">
-              {highlightsList.map((item) => (
+              {(heroConfig.highlights.length ? heroConfig.highlights : highlightsList).map((item) => (
                 <div key={item} className="flex items-center gap-2.5 text-sm font-medium text-slate-700 dark:text-slate-200">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
                   <span>{item}</span>
@@ -235,10 +244,10 @@ export default function LandingPage() {
                 </Button>
               </Link>
               <a
-                href="tel:+918982675004"
+                href={`tel:+91${heroConfig.helpline.replace(/\s+/g, "")}`}
                 className="inline-flex h-12 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
               >
-                <Phone className="h-4 w-4 text-teal-600" /> 89826 75004
+                <Phone className="h-4 w-4 text-teal-600" /> {heroConfig.helpline}
               </a>
             </div>
 
@@ -253,10 +262,10 @@ export default function LandingPage() {
               </div>
               <div className="text-xs">
                 <p className="font-bold text-slate-900 dark:text-white">
-                  Special Enrollment Benefit
+                  {heroConfig.enrollmentBenefitTitle}
                 </p>
                 <p className="text-slate-600 dark:text-slate-300">
-                  Get a <span className="font-bold text-teal-700 dark:text-teal-300">Free Bag Pack</span> with registrations open today!
+                  {heroConfig.enrollmentBenefitText}
                 </p>
               </div>
             </motion.div>
@@ -366,8 +375,9 @@ export default function LandingPage() {
             {courses
               .filter((c) => c.published)
               .map((course, i) => {
-                const isEnrolled = enrollments.some(
-                  (e) => e.studentId === activeStudent._id && e.courseId === course._id
+                const isEnrolled = isStudentEnrolledInCourse(
+                  activeStudent._id,
+                  course._id
                 );
                 return (
                   <motion.div
@@ -539,9 +549,15 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {roadmapSteps.map((step, i) => (
+            {(liveRoadmap.length ? liveRoadmap : roadmapSteps.map((s, i) => ({
+              _id: `fallback_${i}`,
+              dayRange: s.day,
+              title: s.title,
+              description: s.desc,
+              tag: s.tag,
+            }))).map((step, i) => (
               <motion.div
-                key={step.day}
+                key={step._id}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
@@ -549,14 +565,14 @@ export default function LandingPage() {
                 className="rounded-2xl border border-slate-800 bg-slate-800/50 p-5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-teal-400">{step.day}</span>
+                  <span className="text-xs font-bold text-teal-400">{step.dayRange}</span>
                   <span className="rounded-full bg-slate-700 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
                     {step.tag}
                   </span>
                 </div>
                 <h3 className="mt-3 text-base font-bold">{step.title}</h3>
                 <p className="mt-1.5 text-xs text-slate-300 leading-relaxed">
-                  {step.desc}
+                  {step.description}
                 </p>
               </motion.div>
             ))}

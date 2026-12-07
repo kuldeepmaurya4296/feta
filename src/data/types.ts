@@ -213,11 +213,47 @@ export interface Enrollment {
 export interface Reel {
   _id: string;
   title: string;
+  description: string;
   tag: string;
   duration: string;
   views: string;
   gradient: string;
   videoUrl: string;
+  order: number;
+  published: boolean;
+  createdAt: string;
+}
+
+export interface HeroConfig {
+  badgeText: string;
+  headlinePrefix: string;
+  headlineHighlight1: string;
+  headlineHighlight2: string;
+  tagline: string;
+  subheadline: string;
+  helpline: string;
+  enrollmentBenefitTitle: string;
+  enrollmentBenefitText: string;
+  highlights: string[];
+}
+
+export interface FAQItem {
+  _id: string;
+  question: string;
+  answer: string;
+  category: string;
+  order: number;
+  published: boolean;
+  createdAt: string;
+}
+
+export interface RoadmapStep {
+  _id: string;
+  dayRange: string;
+  title: string;
+  description: string;
+  tag: string;
+  order: number;
   published: boolean;
   createdAt: string;
 }

@@ -14,7 +14,7 @@ import { formatINR } from "@/lib/utils";
 
 export default function StudentExploreCoursesPage() {
   const router = useRouter();
-  const { courses, enrollments, activeStudent } = useLMS();
+  const { courses, isStudentEnrolledInCourse, activeStudent } = useLMS();
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
   const [receiptNo, setReceiptNo] = useState<string | null>(null);
 
@@ -34,9 +34,9 @@ export default function StudentExploreCoursesPage() {
           {courses
             .filter((c) => c.published)
             .map((course) => {
-              const isEnrolled = enrollments.some(
-                (e) =>
-                  e.studentId === activeStudent._id && e.courseId === course._id
+              const isEnrolled = isStudentEnrolledInCourse(
+                activeStudent._id,
+                course._id
               );
               return (
                 <div

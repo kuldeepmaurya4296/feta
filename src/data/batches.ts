@@ -8,7 +8,7 @@ export const initialBatches: Batch[] = [
     startDate: "2026-11-18",
     endDate: "2027-01-02",
     timing: "11:00 AM – 01:30 PM IST",
-    instructor: "Abdul Quadir & Hamza Saify",
+    instructor: "Abdul Quadir",
     capacity: 30,
     status: "active",
     assignedCourseIds: ["course_feta_45", "course_ai_auto"],

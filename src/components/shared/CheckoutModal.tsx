@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Check, CreditCard, ShieldCheck, Tag } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -66,7 +67,14 @@ export function CheckoutModal({
         <DialogHeader>
           <DialogTitle>Enroll & Unlock Course</DialogTitle>
           <DialogDescription>
-            Instant access for {activeStudent.name} ({activeStudent.rollNo})
+            Enrolling as <strong>{activeStudent.name}</strong> ({activeStudent.rollNo}) ·{" "}
+            <Link
+              href="/register"
+              onClick={() => onOpenChange(false)}
+              className="font-semibold text-teal-600 hover:underline"
+            >
+              New Student? Register instead →
+            </Link>
           </DialogDescription>
         </DialogHeader>
 

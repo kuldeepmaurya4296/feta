@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useLMS } from "@/context/LMSContext";
 import { cn } from "@/lib/utils";
 
 const methodologyPillars = [
@@ -347,15 +348,19 @@ export function InteractiveQuizUnlockDemo() {
 }
 
 export function InteractiveFaqSection() {
+  const { faqs } = useLMS();
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const liveFaqs = [...faqs]
+    .filter((f) => f.published)
+    .sort((a, b) => a.order - b.order);
 
   return (
     <div className="mx-auto max-w-3xl space-y-3">
-      {faqs.map((item, idx) => {
+      {liveFaqs.map((item, idx) => {
         const isOpen = openIdx === idx;
         return (
           <div
-            key={item.q}
+            key={item._id}
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
           >
             <button
@@ -363,7 +368,7 @@ export function InteractiveFaqSection() {
               onClick={() => setOpenIdx(isOpen ? null : idx)}
               className="flex w-full items-center justify-between gap-4 p-5 text-left text-sm font-bold cursor-pointer"
             >
-              <span>{item.q}</span>
+              <span>{item.question}</span>
               <ChevronDown
                 className={cn(
                   "h-4 w-4 shrink-0 text-teal-600 transition-transform duration-200",
@@ -381,7 +386,7 @@ export function InteractiveFaqSection() {
                   className="overflow-hidden"
                 >
                   <p className="border-t border-slate-100 px-5 py-4 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:text-slate-300">
-                    {item.a}
+                    {item.answer}
                   </p>
                 </motion.div>
               )}

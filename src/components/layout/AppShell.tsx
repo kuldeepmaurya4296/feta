@@ -9,7 +9,7 @@ import {
   CalendarCheck,
   Compass,
   CreditCard,
-  Film,
+  Globe,
   GraduationCap,
   Layers,
   LayoutDashboard,
@@ -36,7 +36,7 @@ const adminNav = [
   { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
   { href: "/admin/fees", label: "Fees & Receipts", icon: CreditCard },
   { href: "/admin/courses", label: "Courses & CMS", icon: BookOpen },
-  { href: "/admin/reels", label: "Reels & Shorts", icon: Film },
+  { href: "/admin/website", label: "Website Content", icon: Globe },
 ];
 
 const studentNav = [
@@ -56,7 +56,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const {
     students,
     courses,
@@ -213,7 +213,7 @@ export function AppShell({
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
               aria-label="Toggle theme"
             >
               <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />

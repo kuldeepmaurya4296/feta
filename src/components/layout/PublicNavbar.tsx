@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 export function PublicNavbar() {
   const pathname = usePathname();
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const isCourses = pathname.startsWith("/courses");
 
   return (
@@ -54,12 +54,17 @@ export function PublicNavbar() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
             aria-label="Toggle theme"
           >
             <Sun className="h-4 w-4 rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
             <Moon className="absolute h-4 w-4 rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
           </Button>
+          <Link href="/login">
+            <Button variant="ghost" size="sm" className="hidden md:inline-flex">
+              Sign In
+            </Button>
+          </Link>
           <Link href="/register">
             <Button size="sm" className="hidden sm:inline-flex">
               Register Free

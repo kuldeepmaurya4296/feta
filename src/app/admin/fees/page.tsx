@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, Download, Plus, Receipt, Search } from "lucide-react";
+import { CreditCard, Download, Plus, Receipt, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal } from "@/components/shared/FeeReceiptModal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -14,11 +15,12 @@ import { downloadCsv, formatDate, formatINR } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminFeesPage() {
-  const { students, fees, addFeePayment, getStudentPaidAmount } = useLMS();
+  const { students, fees, addFeePayment, deleteFeePayment, getStudentPaidAmount } = useLMS();
   const [tab, setTab] = useState<"receipts" | "dues">("receipts");
   const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [receiptPayment, setReceiptPayment] = useState<FeePayment | null>(null);
+  const [deleteFeeTarget, setDeleteFeeTarget] = useState<FeePayment | null>(null);
 
   const [form, setForm] = useState({
     studentId: students[0]?._id || "stu_01",
@@ -190,13 +192,24 @@ export default function AdminFeesPage() {
                         {formatINR(f.amount)}
                       </td>
                       <td className="px-4 py-3.5 text-right">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setReceiptPayment(f)}
-                        >
-                          <Receipt className="h-3.5 w-3.5" /> View Receipt
-                        </Button>
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setReceiptPayment(f)}
+                          >
+                            <Receipt className="h-3.5 w-3.5" /> View Receipt
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-rose-500 hover:text-rose-600"
+                            onClick={() => setDeleteFeeTarget(f)}
+                            aria-label={`Delete ${f.receiptNo}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -319,6 +332,20 @@ export default function AdminFeesPage() {
         onOpenChange={(v) => !v && setReceiptPayment(null)}
         payment={receiptPayment}
         student={students.find((s) => s._id === receiptPayment?.studentId)}
+      />
+
+      <ConfirmDialog
+        open={!!deleteFeeTarget}
+        onOpenChange={(v) => !v && setDeleteFeeTarget(null)}
+        title={`Delete Receipt ${deleteFeeTarget?.receiptNo}?`}
+        description="This will remove the payment record from the ledger."
+        confirmLabel="Delete Receipt"
+        onConfirm={() => {
+          if (deleteFeeTarget) {
+            deleteFeePayment(deleteFeeTarget._id);
+            toast.success("Receipt deleted");
+          }
+        }}
       />
     </AppShell>
   );

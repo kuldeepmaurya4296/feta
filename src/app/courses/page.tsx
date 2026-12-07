@@ -16,7 +16,13 @@ import { formatINR } from "@/lib/utils";
 
 export default function CoursesCatalogPage() {
   const router = useRouter();
-  const { courses, modules, lessons, enrollments, activeStudent } = useLMS();
+  const {
+    courses,
+    modules,
+    lessons,
+    isStudentEnrolledInCourse,
+    activeStudent,
+  } = useLMS();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
@@ -83,8 +89,9 @@ export default function CoursesCatalogPage() {
           {filtered.map((course) => {
             const modCount = modules.filter((m) => m.courseId === course._id).length;
             const lesCount = lessons.filter((l) => l.courseId === course._id).length;
-            const isEnrolled = enrollments.some(
-              (e) => e.studentId === activeStudent._id && e.courseId === course._id
+            const isEnrolled = isStudentEnrolledInCourse(
+              activeStudent._id,
+              course._id
             );
 
             return (

@@ -23,13 +23,15 @@ function Student360Content() {
   const {
     students,
     batches,
+    courses,
     modules,
-    lessons,
     fees,
     attendance,
     quizAttempts,
-    getStudentPaidAmount,
+    getStudentFeeSummary,
     getStudentAttendanceRate,
+    getStudentCourseIds,
+    getCourseProgress,
     isModuleUnlockedForStudent,
     toggleStudentModuleOverride,
     updateStudent,
@@ -38,22 +40,16 @@ function Student360Content() {
 
   const student = students.find((s) => s._id === params.id) || students[0];
   const batch = batches.find((b) => b._id === student.batchId);
-  const paid = getStudentPaidAmount(student._id);
-  const pending = Math.max(0, student.totalFee - paid);
+  const { paidFee: paid, pendingDue: pending } = getStudentFeeSummary(student._id);
   const attRate = getStudentAttendanceRate(student._id);
   const studentFees = fees.filter((f) => f.studentId === student._id);
   const studentQuizzes = quizAttempts.filter((q) => q.studentId === student._id);
-
-  const flagshipLessons = lessons.filter((l) => l.courseId === "course_feta_45");
-  const completionPct = flagshipLessons.length
-    ? Math.round(
-        (student.completedLessonIds.filter((id) =>
-          flagshipLessons.some((l) => l._id === id)
-        ).length /
-          flagshipLessons.length) *
-          100
-      )
-    : 0;
+  const enrolledCourseIds = getStudentCourseIds(student._id);
+  const enrolledCourses = courses.filter((c) => enrolledCourseIds.includes(c._id));
+  const { percentage: completionPct } = getCourseProgress(
+    student._id,
+    enrolledCourses[0]?._id || "course_feta_45"
+  );
 
   const certEligible = attRate >= 75 && pending === 0 && completionPct >= 80;
   const [, setRefresh] = useState(0);
@@ -173,13 +169,20 @@ function Student360Content() {
               <CardTitle>Module Access & Admin Overrides</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="mb-3">
-                <div className="flex justify-between text-xs font-semibold mb-1">
-                  <span>45-Day Course Progress</span>
-                  <span>{completionPct}%</span>
-                </div>
-                <Progress value={completionPct} />
-              </div>
+              {enrolledCourses.map((c) => {
+                const prog = getCourseProgress(student._id, c._id);
+                return (
+                  <div key={c._id} className="mb-2">
+                    <div className="flex justify-between text-xs font-semibold mb-1">
+                      <span className="truncate pr-2">{c.title}</span>
+                      <span>
+                        {prog.completedLessons}/{prog.totalLessons} ({prog.percentage}%)
+                      </span>
+                    </div>
+                    <Progress value={prog.percentage} />
+                  </div>
+                );
+              })}
               {modules
                 .filter((m) => m.courseId === "course_feta_45")
                 .map((m) => {

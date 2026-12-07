@@ -27,35 +27,26 @@ export default function StudentDashboardPage() {
     activeStudent,
     batches,
     courses,
-    lessons,
-    enrollments,
     announcements,
+    getStudentCourseIds,
+    getCourseProgress,
     getStudentAttendanceRate,
-    getStudentPaidAmount,
+    getStudentFeeSummary,
   } = useLMS();
 
   const batch = batches.find((b) => b._id === activeStudent.batchId);
   const attRate = getStudentAttendanceRate(activeStudent._id);
-  const paid = getStudentPaidAmount(activeStudent._id);
-  const pending = Math.max(0, activeStudent.totalFee - paid);
+  const { paidFee: paid, pendingDue: pending } = getStudentFeeSummary(activeStudent._id);
 
-  const myCourseIds = Array.from(
-    new Set([
-      ...(batch?.assignedCourseIds || []),
-      ...enrollments
-        .filter((e) => e.studentId === activeStudent._id)
-        .map((e) => e.courseId),
-    ])
-  );
+  const myCourseIds = getStudentCourseIds(activeStudent._id);
   const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
 
-  const flagshipLessons = lessons.filter((l) => l.courseId === "course_feta_45");
-  const completedCount = activeStudent.completedLessonIds.filter((id) =>
-    flagshipLessons.some((l) => l._id === id)
-  ).length;
-  const progressPct = flagshipLessons.length
-    ? Math.round((completedCount / flagshipLessons.length) * 100)
-    : 0;
+  const primaryCourseId = myCourses[0]?._id || "course_feta_45";
+  const {
+    completedLessons: completedCount,
+    totalLessons,
+    percentage: progressPct,
+  } = getCourseProgress(activeStudent._id, primaryCourseId);
 
   const batchNotices = announcements.filter(
     (a) => a.batchId === "all" || a.batchId === activeStudent.batchId
@@ -130,7 +121,7 @@ export default function StudentDashboardPage() {
           <StatCard
             index={3}
             title="Lessons Done"
-            value={`${completedCount}/${flagshipLessons.length}`}
+            value={`${completedCount}/${totalLessons}`}
             subtitle="Keep unlocking modules"
             icon={Award}
             accent="navy"
