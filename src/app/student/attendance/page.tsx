@@ -44,7 +44,14 @@ export default function StudentAttendancePage() {
                   key={r._id}
                   className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm dark:border-slate-800"
                 >
-                  <span className="font-semibold">{formatDate(r.date)}</span>
+                  <div>
+                    <span className="font-semibold">{formatDate(r.date)}</span>
+                    {(r.dayNumber || r.topicTitle) && (
+                      <p className="text-xs text-slate-500">
+                        {r.dayNumber ? `Day ${r.dayNumber}` : ""}{r.dayNumber && r.topicTitle ? " · " : ""}{r.topicTitle}
+                      </p>
+                    )}
+                  </div>
                   <Badge
                     variant={
                       r.status === "present"

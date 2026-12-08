@@ -5,6 +5,8 @@ import { CreditCard, Receipt } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal } from "@/components/shared/FeeReceiptModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
@@ -26,6 +28,7 @@ export default function StudentFeesPage() {
   );
   const [payAmount, setPayAmount] = useState(pending || 5000);
   const [payMode, setPayMode] = useState<PaymentMode>("UPI");
+  const [confirmPayOpen, setConfirmPayOpen] = useState(false);
 
   return (
     <AppShell portal="student">
@@ -74,6 +77,39 @@ export default function StudentFeesPage() {
             </p>
           </div>
         </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Installment Schedule</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            {[
+              {
+                label: "1st Installment (50% at Batch Start)",
+                target: Math.round(totalCourseFee * 0.5),
+                cleared: paid >= Math.round(totalCourseFee * 0.5),
+              },
+              {
+                label: "Final Installment (Remaining 50% Mid-Course)",
+                target: totalCourseFee,
+                cleared: pending === 0,
+              },
+            ].map((inst) => (
+              <div
+                key={inst.label}
+                className="flex items-center justify-between rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800"
+              >
+                <div>
+                  <p className="font-bold text-slate-900 dark:text-white">{inst.label}</p>
+                  <p className="text-slate-500">Cumulative: {formatINR(inst.target)}</p>
+                </div>
+                <Badge variant={inst.cleared ? "success" : "warning"}>
+                  {inst.cleared ? "Cleared" : "Upcoming / Due"}
+                </Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
 
         <Card>
           <CardHeader>
@@ -136,15 +172,12 @@ export default function StudentFeesPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const payment = addFeePayment({
-                studentId: activeStudent._id,
-                amount: Number(payAmount),
-                mode: payMode,
-                referenceId: `${payMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
-                note: Number(payAmount) >= pending ? "Full Course Fee Cleared" : "Course Installment",
-              });
-              setPayOpen(false);
-              setPaidReceipt(payment.receiptNo);
+              const amt = Number(payAmount);
+              if (Number.isNaN(amt) || amt < 100 || amt > pending) {
+                toast.error(`Enter an amount between ₹100 and ${formatINR(pending)}.`);
+                return;
+              }
+              setConfirmPayOpen(true);
             }}
             className="space-y-3"
           >
@@ -186,6 +219,27 @@ export default function StudentFeesPage() {
         badgeText="Payment Confirmed"
         variant="check"
         details={[{ label: "Receipt No", value: paidReceipt || "" }]}
+      />
+
+      <ConfirmDialog
+        open={confirmPayOpen}
+        onOpenChange={setConfirmPayOpen}
+        title="Confirm Fee Payment?"
+        description={`Pay ${formatINR(Number(payAmount) || 0)} via ${payMode}. A new official FETA receipt will be generated immediately.`}
+        confirmLabel="Pay Now"
+        onConfirm={() => {
+          const payment = addFeePayment({
+            studentId: activeStudent._id,
+            amount: Number(payAmount),
+            mode: payMode,
+            referenceId: `${payMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
+            note: Number(payAmount) >= pending ? "Full Course Fee Cleared" : "Course Installment",
+          });
+          setConfirmPayOpen(false);
+          setPayOpen(false);
+          toast.success(`Payment recorded! Receipt: ${payment.receiptNo}`);
+          setPaidReceipt(payment.receiptNo);
+        }}
       />
     </AppShell>
   );

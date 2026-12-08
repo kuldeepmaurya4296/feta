@@ -37,7 +37,9 @@ function Student360Content() {
     toggleStudentModuleOverride,
     updateStudent,
     deleteStudent,
+    issueCertificate,
   } = useLMS();
+  const [confirmIssueCert, setConfirmIssueCert] = useState(false);
 
   const student = students.find((s) => s._id === params.id) || students[0];
   const batch = batches.find((b) => b._id === student.batchId);
@@ -87,6 +89,14 @@ function Student360Content() {
             <Button size="sm" variant="outline" onClick={() => setCertOpen(true)}>
               Preview Certificate
             </Button>
+            {!student.certificateNo && (
+              <Button
+                size="sm"
+                onClick={() => setConfirmIssueCert(true)}
+              >
+                Issue Certificate
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"
@@ -433,6 +443,19 @@ function Student360Content() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={confirmIssueCert}
+        onOpenChange={setConfirmIssueCert}
+        title="Issue Official FETA Certificate?"
+        description={`Generate an official certificate number and issue date for ${student.name} (${student.rollNo}).`}
+        confirmLabel="Issue Certificate"
+        onConfirm={() => {
+          const certNo = issueCertificate(student._id);
+          setConfirmIssueCert(false);
+          toast.success(`Issued Certificate ${certNo}!`);
+        }}
+      />
     </AppShell>
   );
 }

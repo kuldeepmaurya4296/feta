@@ -54,6 +54,12 @@ export default function AdminDashboardPage() {
     batchId: "all",
     type: "live_class" as "live_class" | "notice" | "assignment",
   });
+  const [reviewTarget, setReviewTarget] = useState<{
+    id: string;
+    studentName: string;
+    status: "approved" | "needs_revision";
+  } | null>(null);
+  const [reviewFeedback, setReviewFeedback] = useState("");
 
   const totalCollected = fees.reduce((s, f) => s + f.amount, 0);
   const totalExpected = students.reduce((s, st) => sumExpected(s, st), 0);
@@ -302,16 +308,37 @@ export default function AdminDashboardPage() {
                         View Project Link
                       </a>
                       {sub.status === "pending" && (
-                        <Button
-                          size="sm"
-                          variant="mint"
-                          onClick={() => {
-                            reviewSubmission(sub._id, "approved", "Well done!");
-                            toast.success("Submission approved!");
-                          }}
-                        >
-                          Approve
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                            onClick={() => {
+                              setReviewFeedback("");
+                              setReviewTarget({
+                                id: sub._id,
+                                studentName: st?.name || "Student",
+                                status: "needs_revision",
+                              });
+                            }}
+                          >
+                            Needs Revision
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="mint"
+                            onClick={() => {
+                              setReviewFeedback("Well done! Project meets FETA standards.");
+                              setReviewTarget({
+                                id: sub._id,
+                                studentName: st?.name || "Student",
+                                status: "approved",
+                              });
+                            }}
+                          >
+                            Approve
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -383,6 +410,63 @@ export default function AdminDashboardPage() {
             <Button type="submit" className="w-full">
               Publish Notice
             </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!reviewTarget} onOpenChange={(v) => !v && setReviewTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {reviewTarget?.status === "approved"
+                ? `Approve ${reviewTarget.studentName}'s Project`
+                : `Request Revision from ${reviewTarget?.studentName}`}
+            </DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!reviewTarget) return;
+              if (reviewTarget.status === "needs_revision" && !reviewFeedback.trim()) {
+                toast.error("Please enter feedback explaining what needs revision.");
+                return;
+              }
+              reviewSubmission(
+                reviewTarget.id,
+                reviewTarget.status,
+                reviewFeedback.trim() || "Well done!"
+              );
+              toast.success(
+                reviewTarget.status === "approved"
+                  ? "Submission approved!"
+                  : "Revision feedback sent to student!"
+              );
+              setReviewTarget(null);
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label className="text-xs font-semibold">
+                Faculty Feedback {reviewTarget?.status === "needs_revision" ? "*" : "(Optional)"}
+              </label>
+              <Textarea
+                rows={3}
+                placeholder="Write constructive feedback..."
+                value={reviewFeedback}
+                onChange={(e) => setReviewFeedback(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setReviewTarget(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant={reviewTarget?.status === "needs_revision" ? "destructive" : "default"}
+              >
+                {reviewTarget?.status === "approved" ? "Confirm Approval" : "Send Revision Request"}
+              </Button>
+            </div>
           </form>
         </DialogContent>
       </Dialog>

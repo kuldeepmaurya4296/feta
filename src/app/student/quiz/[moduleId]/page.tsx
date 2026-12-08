@@ -7,6 +7,8 @@ import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Clock, RotateCcw, Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -16,10 +18,14 @@ import { cn } from "@/lib/utils";
 function ModuleQuizArenaContent() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const { quizzes, modules, activeStudent, submitQuizAttempt } = useLMS();
+  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt } = useLMS();
+  const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
 
   const quiz = quizzes.find((q) => q.moduleId === params.moduleId);
   const mod = modules.find((m) => m._id === params.moduleId);
+  const priorAttempts = quiz
+    ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id).length
+    : 0;
 
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -50,7 +56,10 @@ function ModuleQuizArenaContent() {
       unlockedTitle: unlockedNextModule?.title,
     });
     if (attempt.passed) {
+      toast.success(`Quiz passed with ${attempt.percentage}%!`);
       setCelebrateOpen(true);
+    } else {
+      toast.warning(`Scored ${attempt.percentage}%. Need ${quiz.passingScore}% to pass.`);
     }
   }, [quiz, submitQuizAttempt, activeStudent._id, answers]);
 
@@ -192,7 +201,7 @@ function ModuleQuizArenaContent() {
                 ) : (
                   <Button
                     disabled={answers[step] === undefined}
-                    onClick={handleFinish}
+                    onClick={() => setConfirmQuizOpen(true)}
                   >
                     <Sparkles className="h-4 w-4" /> Submit Quiz
                   </Button>
@@ -286,6 +295,17 @@ function ModuleQuizArenaContent() {
         }
         ctaLabel="Continue Learning"
         onCtaClick={() => router.push(`/student/learn/${quiz.courseId}`)}
+      />
+      <ConfirmDialog
+        open={confirmQuizOpen}
+        onOpenChange={setConfirmQuizOpen}
+        title="Submit Module Quiz?"
+        description={`You have answered ${answers.filter((a) => a !== undefined).length} of ${quiz.questions.length} questions (Attempt #${priorAttempts + 1}${quiz.maxAttempts ? ` of ${quiz.maxAttempts}` : ""}).`}
+        confirmLabel="Submit Answers"
+        onConfirm={() => {
+          setConfirmQuizOpen(false);
+          handleFinish();
+        }}
       />
     </AppShell>
   );

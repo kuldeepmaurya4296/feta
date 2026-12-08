@@ -74,3 +74,24 @@ body {
   max-inline-size: 100%;
   container-type: inline-size;
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .print-target,
+  .print-target * {
+    visibility: visible !important;
+  }
+  .print-target {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    width: 100% !important;
+    max-width: 760px !important;
+    height: fit-content !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

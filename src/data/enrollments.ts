@@ -6,7 +6,7 @@ export const initialEnrollments: Enrollment[] = [
     studentId: "stu_01",
     courseId: "course_03_expert",
     enrolledAt: "2026-11-18T09:30:00Z",
-    amountPaid: 19500,
+    amountPaid: 10000,
     paymentMode: "UPI",
     receiptNo: "FETA-RCP-1001",
   },

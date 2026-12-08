@@ -1,6 +1,7 @@
+import { courseSyllabi } from "./curriculum";
 import { Lesson } from "./types";
 
-export const initialLessons: Lesson[] = [
+const featuredLessons: Lesson[] = [
   // ============================================================================
   // COURSE 01: Amazon Business Launchpad (30 Days)
   // ============================================================================
@@ -15,7 +16,7 @@ export const initialLessons: Lesson[] = [
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
     thumbnailUrl: "/thumbnails/course-launchpad.svg",
-    pdfUrl: "/feta-syllabus.pdf",
+    pdfUrl: "/syllabus/feta-course-01-amazon-business-launchpad.pdf",
     pdfTitle: "FETA_Course01_Launchpad_Foundation.pdf",
     content: `# FETA Course 01 — Theory Foundation (Days 1 – 4)
 
@@ -36,7 +37,7 @@ Welcome to **Amazon Business Launchpad (30 Days)** — *Learn Practically. Build
       correctIndex: 0,
     },
     resources: [
-      { label: "Course 01 Official Syllabus PDF", url: "/feta-syllabus.pdf", type: "pdf" },
+      { label: "Course 01 Official Syllabus PDF", url: "/syllabus/feta-course-01-amazon-business-launchpad.pdf", type: "pdf" },
     ],
     isFreePreview: true,
     createdAt: "2026-11-01T08:00:00Z",
@@ -120,7 +121,7 @@ In this hands-on lab, you navigate **Amazon Seller Central** live:
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
     thumbnailUrl: "/thumbnails/course-professional.svg",
-    pdfUrl: "/feta-syllabus.pdf",
+    pdfUrl: "/syllabus/feta-course-02-amazon-professional.pdf",
     pdfTitle: "FETA_Course02_Professional_Computer_Basics.pdf",
     content: `# Module 1: Computer Basics (Days 1 – 11)
 
@@ -129,7 +130,7 @@ Designed for aspiring professionals and entrepreneurs:
 - **7 Practical Days:** Structured folder management, Google Drive cloud backups, formatting catalog sheets in MS Excel (VLOOKUP, SUM, IF), and writing professional vendor/client emails.`,
     practicalPrompt: "Upload or link your practice MS Excel product catalog & profit sheet.",
     resources: [
-      { label: "Course 02 Syllabus PDF", url: "/feta-syllabus.pdf", type: "pdf" },
+      { label: "Course 02 Syllabus PDF", url: "/syllabus/feta-course-02-amazon-professional.pdf", type: "pdf" },
     ],
     isFreePreview: true,
     createdAt: "2026-11-05T08:00:00Z",
@@ -209,7 +210,7 @@ Designed for aspiring professionals and entrepreneurs:
     durationMinutes: 45,
     videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
     thumbnailUrl: "/thumbnails/course-expert.svg",
-    pdfUrl: "/feta-syllabus.pdf",
+    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
     pdfTitle: "FETA_Course03_Expert_Curriculum.pdf",
     content: `# Module 1: Computer Basics (Days 1 – 11 · 4 Theory + 7 Practical)
 
@@ -228,7 +229,7 @@ Welcome to **FETA's Flagship 90-Day Expert Program** (*24 Theory + 58 Practical 
       correctIndex: 0,
     },
     resources: [
-      { label: "Course 03 Expert Syllabus PDF", url: "/feta-syllabus.pdf", type: "pdf" },
+      { label: "Course 03 Expert Syllabus PDF", url: "/syllabus/feta-course-03-digital-commerce-expert.pdf", type: "pdf" },
     ],
     isFreePreview: true,
     createdAt: "2026-11-10T08:00:00Z",
@@ -357,5 +358,120 @@ Four dedicated **Special Guest Lectures**:
     resources: [],
     createdAt: "2026-11-16T08:00:00Z",
   },
-
 ];
+
+const featuredByCourseDay = new Map<string, Lesson>(
+  featuredLessons.map((l) => [`${l.courseId}:${l.dayNumber}`, l])
+);
+
+const courseThumbnailMap: Record<string, string> = {
+  course_01_launchpad: "/thumbnails/course-launchpad.svg",
+  course_02_professional: "/thumbnails/course-professional.svg",
+  course_03_expert: "/thumbnails/course-expert.svg",
+};
+
+export const initialLessons: Lesson[] = courseSyllabi.flatMap((syllabus) => {
+  const orderByModule = new Map<string, number>();
+  return syllabus.days.map((entry) => {
+    const nextOrder = (orderByModule.get(entry.moduleId) || 0) + 1;
+    orderByModule.set(entry.moduleId, nextOrder);
+
+    const existing = featuredByCourseDay.get(`${syllabus.courseId}:${entry.day}`);
+    if (existing) {
+      return {
+        ...existing,
+        videoUrl: "",
+        order: nextOrder,
+        pdfUrl: existing.pdfUrl || syllabus.syllabusPdfUrl,
+      };
+    }
+
+    const dayLabel =
+      entry.dayEnd && entry.dayEnd !== entry.day
+        ? `Days ${entry.day}–${entry.dayEnd}`
+        : `Day ${entry.day}`;
+    const practicalSub =
+      syllabus.courseId === "course_01_launchpad" && entry.day >= 8
+        ? ` (Practical Day ${entry.day - 7})`
+        : "";
+    const tag: Lesson["methodologyTag"] =
+      entry.kind === "support" ? "live" : entry.kind;
+
+    return {
+      _id: `les_${syllabus.courseId}_d${entry.day}`,
+      courseId: syllabus.courseId,
+      moduleId: entry.moduleId,
+      order: nextOrder,
+      dayNumber: entry.day,
+      title: `${entry.title}${practicalSub}`,
+      methodologyTag: tag,
+      durationMinutes: entry.kind === "theory" ? 40 : 55,
+      videoUrl: "",
+      thumbnailUrl: courseThumbnailMap[syllabus.courseId] || "/thumbnails/course-expert.svg",
+      pdfUrl: syllabus.syllabusPdfUrl,
+      pdfTitle: `FETA_Course_${syllabus.courseNo}_Syllabus.pdf`,
+      content: `# ${entry.title}\n\n**Schedule:** ${dayLabel}${practicalSub}${
+        entry.label ? ` · **${entry.label}**` : ""
+      }\n\n### Session Focus\n${entry.summary}\n\n### Action Checklist\n- Review the attached official FETA Course ${
+        syllabus.courseNo
+      } syllabus PDF.\n- Complete the guided classroom/lab exercise and note your questions for mentor review.`,
+      practicalPrompt:
+        entry.kind !== "theory"
+          ? `Submit your ${entry.title} practice sheet, screenshot, or Canva/Seller Central link.`
+          : undefined,
+      resources: [
+        {
+          label: `Official Course ${syllabus.courseNo} Syllabus PDF`,
+          url: syllabus.syllabusPdfUrl,
+          type: "pdf" as const,
+        },
+      ],
+      isFreePreview: entry.day <= 2,
+      createdAt: "2026-11-10T08:00:00Z",
+    };
+  });
+}).concat([
+  {
+    _id: "les_c3o_1",
+    courseId: "course_03_expert_online",
+    moduleId: "mod_c3o_1",
+    order: 1,
+    dayNumber: 1,
+    title: "Recorded Lab 1: Computer Basics, Excel Pricing & Canva Brand Kit",
+    methodologyTag: "practical" as const,
+    durationMinutes: 45,
+    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
+    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
+    pdfTitle: "FETA_Course_03_Online_Workbook.pdf",
+    content: `# Online Recorded Edition — Module 1\n\nWatch the recorded walkthrough on MS Excel SKU margin formulas and Canva + AI Brand Kit setup.`,
+    practicalPrompt: "Submit your Canva Brand Kit & Excel pricing sheet link.",
+    resources: [
+      {
+        label: "Official Course 03 Syllabus PDF",
+        url: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
+        type: "pdf" as const,
+      },
+    ],
+    isFreePreview: true,
+    createdAt: "2026-11-15T08:00:00Z",
+  },
+  {
+    _id: "les_c3o_2",
+    courseId: "course_03_expert_online",
+    moduleId: "mod_c3o_2",
+    order: 1,
+    dayNumber: 17,
+    title: "Recorded Lab 2: Amazon Seller Central, FBA, Sponsored Ads & Meta Ads",
+    methodologyTag: "live" as const,
+    durationMinutes: 60,
+    videoUrl: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
+    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
+    pdfTitle: "FETA_Course_03_Online_Marketplace_Guide.pdf",
+    content: `# Online Recorded Edition — Module 2\n\nComplete recorded walkthrough of Amazon Seller Central, APOB & FBA shipments, Sponsored Ads, and Meta Ads basics.`,
+    practicalPrompt: "Submit your Amazon listing flat-file or Meta Ads campaign draft URL.",
+    resources: [],
+    createdAt: "2026-11-15T08:00:00Z",
+  },
+]);

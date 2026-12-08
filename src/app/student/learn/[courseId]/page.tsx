@@ -24,6 +24,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
 import { PdfViewer } from "@/components/shared/PdfViewer";
 import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { validateUrl } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
@@ -271,7 +273,9 @@ function LessonViewerContent() {
     isModuleUnlockedForStudent,
     markStepComplete,
     submitPractical,
+    resubmitPractical,
   } = useLMS();
+  const [confirmPracticalOpen, setConfirmPracticalOpen] = useState(false);
 
   const course = courses.find((c) => c._id === params.courseId) || courses[0];
   const isSequential = (course.progressionMode || "sequential") === "sequential";
@@ -398,14 +402,31 @@ function LessonViewerContent() {
 
   const handlePracticalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentLesson || !projectUrl) return;
-    submitPractical({
-      studentId: activeStudent._id,
-      lessonId: currentLesson._id,
-      moduleId: currentLesson.moduleId,
-      projectUrl,
-      notes,
-    });
+    if (!currentLesson) return;
+    const urlErr = validateUrl(projectUrl, true);
+    if (urlErr) {
+      toast.error(urlErr);
+      return;
+    }
+    setConfirmPracticalOpen(true);
+  };
+
+  const executePracticalSubmit = () => {
+    if (!currentLesson) return;
+    if (existingSub && existingSub.status === "needs_revision") {
+      resubmitPractical(existingSub._id, projectUrl.trim(), notes.trim());
+      toast.success("Updated project resubmitted for faculty review!");
+    } else {
+      submitPractical({
+        studentId: activeStudent._id,
+        lessonId: currentLesson._id,
+        moduleId: currentLesson.moduleId,
+        projectUrl: projectUrl.trim(),
+        notes: notes.trim(),
+      });
+      toast.success("Practical submitted for faculty review!");
+    }
+    setConfirmPracticalOpen(false);
     setProjectUrl("");
     setNotes("");
     handleCompleteAndContinue(true);
@@ -416,7 +437,14 @@ function LessonViewerContent() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <Badge>{course.category}</Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge>{course.category}</Badge>
+              <Badge variant={course.deliveryMode === "offline" ? "secondary" : "default"}>
+                {course.deliveryMode === "offline"
+                  ? "Offline Classroom · Notes, PDF & Practicals"
+                  : "Online Self-Paced · Recorded Video & Practicals"}
+              </Badge>
+            </div>
             <h1 className="mt-1 text-xl font-extrabold sm:text-2xl">
               {course.title}
             </h1>
@@ -625,20 +653,39 @@ function LessonViewerContent() {
                     </div>
 
                     {existingSub && (
-                      <div className="rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800">
+                      <div
+                        className={cn(
+                          "rounded-xl border p-3.5 text-xs space-y-1.5",
+                          existingSub.status === "approved"
+                            ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/30"
+                            : existingSub.status === "needs_revision"
+                            ? "border-rose-200 bg-rose-50/60 dark:border-rose-900 dark:bg-rose-950/30"
+                            : "border-slate-200 dark:border-slate-800"
+                        )}
+                      >
                         <div className="flex items-center justify-between">
-                          <span className="font-bold">Latest Submission</span>
+                          <span className="font-bold">
+                            Latest Submission {existingSub.attempt ? `(Attempt #${existingSub.attempt})` : ""}
+                          </span>
                           <Badge
                             variant={
-                              existingSub.status === "approved" ? "success" : "warning"
+                              existingSub.status === "approved"
+                                ? "success"
+                                : existingSub.status === "needs_revision"
+                                ? "destructive"
+                                : "warning"
                             }
                           >
-                            {existingSub.status}
+                            {existingSub.status === "needs_revision" ? "Needs Revision" : existingSub.status}
                           </Badge>
                         </div>
-                        <p className="mt-1 text-teal-600 truncate">
-                          {existingSub.projectUrl}
-                        </p>
+                        <p className="text-teal-600 truncate">{existingSub.projectUrl}</p>
+                        {existingSub.adminFeedback && (
+                          <p className="rounded-lg bg-white/80 p-2 text-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
+                            <span className="font-bold">Faculty Feedback: </span>
+                            {existingSub.adminFeedback}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -719,6 +766,14 @@ function LessonViewerContent() {
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmPracticalOpen}
+        onOpenChange={setConfirmPracticalOpen}
+        title={existingSub?.status === "needs_revision" ? "Resubmit Practical Work?" : "Submit Practical Work?"}
+        description={`Submit ${projectUrl} for Day ${currentLesson?.dayNumber || ""} review.`}
+        confirmLabel={existingSub?.status === "needs_revision" ? "Resubmit Now" : "Submit Project"}
+        onConfirm={executePracticalSubmit}
+      />
     </AppShell>
   );
 }

@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Lock, PlayCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileDown, Lock, PlayCircle } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
@@ -12,6 +12,7 @@ import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
+import { formatDayRange, getModuleCurriculum, getSyllabus } from "@/data/lookup";
 
 function CourseDetailContent() {
   const params = useParams<{ id: string }>();
@@ -20,6 +21,7 @@ function CourseDetailContent() {
     courses,
     modules,
     lessons,
+    syllabi,
     isStudentEnrolledInCourse,
     activeStudent,
     role,
@@ -37,6 +39,7 @@ function CourseDetailContent() {
   const courseLessons = lessons.filter((l) => l.courseId === course._id);
   const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
   const isEnrolled = role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
+  const syllabus = syllabi.find((s) => s.courseId === course._id) || getSyllabus(course._id);
 
 
   return (
@@ -120,10 +123,77 @@ function CourseDetailContent() {
                         </li>
                       ))}
                     </ul>
+                    {getModuleCurriculum(mod._id).length > 0 && (
+                      <details className="mt-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-800">
+                        <summary className="cursor-pointer font-semibold text-teal-700 dark:text-teal-300">
+                          Day-by-day plan ({getModuleCurriculum(mod._id).length} topics)
+                        </summary>
+                        <ul className="mt-3 space-y-2">
+                          {getModuleCurriculum(mod._id).map((d) => (
+                            <li key={d.day} className="flex gap-3">
+                              <span className="w-20 shrink-0 font-bold text-slate-500">{formatDayRange(d)}</span>
+                              <span>
+                                <span className="font-semibold text-slate-800 dark:text-slate-100">{d.title}</span>
+                                <span className="ml-2 text-[10px] font-bold uppercase text-teal-600">
+                                  {d.label || d.kind}
+                                </span>
+                                <span className="block text-slate-500">{d.summary}</span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                 );
               })}
             </div>
+
+            {syllabus && (
+              <div className="space-y-6 pt-2">
+                {syllabus.outcomes.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <h2 className="text-lg font-bold">What You&apos;ll Be Able To Do</h2>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {syllabus.outcomes.map((o) => (
+                        <div key={o} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600 mt-0.5" />
+                          <span>{o}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {syllabus.portfolio.length > 0 && (
+                  <div className="rounded-2xl border border-teal-200/80 bg-teal-50/50 p-5 dark:border-teal-900 dark:bg-teal-950/30">
+                    <h2 className="text-lg font-bold text-teal-900 dark:text-teal-200">
+                      Take-Home Portfolio
+                    </h2>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {syllabus.portfolio.map((item) => (
+                        <div
+                          key={item.title}
+                          className="rounded-xl border border-teal-200 bg-white p-3 dark:border-teal-800 dark:bg-slate-900"
+                        >
+                          <p className="text-xs font-bold text-slate-900 dark:text-white">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500">{item.detail}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {syllabus.eligibilityNote && (
+                  <p className="rounded-xl border border-slate-200 bg-slate-100/70 p-4 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                    <strong className="text-slate-800 dark:text-slate-200">Program Note: </strong>
+                    {syllabus.eligibilityNote}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Sticky Checkout Card */}
@@ -136,7 +206,18 @@ function CourseDetailContent() {
                 <span className="text-sm line-through text-slate-400">
                   {formatINR(course.price)}
                 </span>
+                {course.price > course.offerPrice && (
+                  <span className="text-xs font-bold text-emerald-600">
+                    {Math.round((1 - course.offerPrice / course.price) * 100)}% OFF
+                  </span>
+                )}
               </div>
+              {syllabus && (
+                <p className="mt-1 text-xs text-slate-500">
+                  {syllabus.totalDays} training days · {syllabus.theoryDays} Theory + {syllabus.practicalDays} Practical
+                  {syllabus.supportDays > 0 && ` + ${syllabus.supportDays} Extended Support`}
+                </p>
+              )}
               {course.deliveryMode === "online" ? (
                 <p className="mt-1 text-xs font-semibold text-emerald-600">
                   Use coupon code FETA20 for extra 20% off!
@@ -157,6 +238,16 @@ function CourseDetailContent() {
               </div>
 
               <div className="mt-6 space-y-2.5">
+                {syllabus && (
+                  <a
+                    href={syllabus.syllabusPdfUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <FileDown className="h-4 w-4 text-teal-600" /> Download Official Syllabus (PDF)
+                  </a>
+                )}
                 {isEnrolled ? (
                   <Link href={`/student/learn/${course._id}`}>
                     <Button size="lg" className="w-full">

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { toast } from "sonner";
 import {
   Building2,
   CheckCircle2,
@@ -51,11 +53,12 @@ const offlineFeePlans = [
   },
 ];
 
-export default function DetailedStudentRegistrationPage() {
+function DetailedStudentRegistrationContent() {
   const router = useRouter();
-  const { batches, courses, registerStudent, setActiveStudentId } = useLMS();
+  const { batches, courses, students, registerStudent, setActiveStudentId } = useLMS();
   const searchParams = useSearchParams();
   const programParam = searchParams.get("program");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const publishedCourses = courses.filter((c) => c.published);
   const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>("offline");
@@ -144,18 +147,49 @@ export default function DetailedStudentRegistrationPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.phone || !selectedCourse) return;
+    if (!form.name.trim() || !form.phone.trim() || !selectedCourse) {
+      toast.error("Please fill in your name, phone number, and course.");
+      return;
+    }
     const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
     if (!/^[6-9]\d{9}$/.test(digits)) {
       setPhoneError("Enter a 10-digit mobile number");
+      toast.error("Please enter a valid 10-digit mobile number.");
       document.getElementById("reg-phone")?.focus();
       return;
     }
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+    const duplicate = students.find(
+      (s) =>
+        s.phone.replace(/\D/g, "").slice(-10) === digits ||
+        (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
+    );
+    if (duplicate) {
+      setPhoneError(`Already registered (${duplicate.rollNo})`);
+      toast.error(`Already registered with Roll No ${duplicate.rollNo}. Please Sign In instead.`);
+      return;
+    }
+    if (deliveryMode === "offline" && selectedBatch) {
+      const enrolledCount = students.filter((s) => s.batchId === selectedBatch._id).length;
+      if (enrolledCount >= selectedBatch.capacity) {
+        toast.error(`${selectedBatch.name} is currently full. Please select another batch.`);
+        return;
+      }
+    }
     setPhoneError("");
+    setConfirmOpen(true);
+  };
+
+  const executeRegistration = () => {
+    if (!selectedCourse) return;
     const { student } = registerStudent({
       ...form,
+      name: form.name.trim(),
       email:
-        form.email ||
+        form.email.trim() ||
         `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
       education: form.education || "Graduate",
       courseId: selectedCourse._id,
@@ -163,7 +197,9 @@ export default function DetailedStudentRegistrationPage() {
       initialPayment,
       paymentMode,
     });
+    setConfirmOpen(false);
     setActiveStudentId(student._id);
+    toast.success(`Registration confirmed! Roll No: ${student.rollNo}`);
     setCelebration({
       open: true,
       name: student.name,
@@ -269,11 +305,15 @@ export default function DetailedStudentRegistrationPage() {
                         value={form.batchId}
                         onChange={(e) => setForm({ ...form, batchId: e.target.value })}
                       >
-                        {batchesForCourse(selectedCourse?._id || "").map((b) => (
-                          <option key={b._id} value={b._id}>
-                            {b.name} ({formatDate(b.startDate)})
-                          </option>
-                        ))}
+                        {batchesForCourse(selectedCourse?._id || "").map((b) => {
+                          const count = students.filter((s) => s.batchId === b._id).length;
+                          const seatsLeft = Math.max(0, b.capacity - count);
+                          return (
+                            <option key={b._id} value={b._id} disabled={seatsLeft === 0}>
+                              {b.name} ({formatDate(b.startDate)} · {seatsLeft > 0 ? `${seatsLeft} seats left` : "Full"})
+                            </option>
+                          );
+                        })}
                       </Select>
                     </div>
                   )}
@@ -597,6 +637,23 @@ export default function DetailedStudentRegistrationPage() {
         ctaLabel="Open My Student Portal"
         onCtaClick={() => router.push("/student")}
       />
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Confirm FETA Admission?"
+        description={`Enroll ${form.name || "student"} in ${selectedCourse?.title || "program"} (${selectedBatch?.name || "batch"}) — Paid Now: ${formatINR(initialPayment)}, Pay Later: ${formatINR(remainingDue)}.`}
+        confirmLabel="Confirm & Generate Roll No"
+        onConfirm={executeRegistration}
+      />
     </div>
+  );
+}
+
+export default function DetailedStudentRegistrationPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading registration form...</div>}>
+      <DetailedStudentRegistrationContent />
+    </Suspense>
   );
 }

@@ -24,7 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { MethodologyTag, UnlockRule } from "@/data";
+import { MethodologyTag, UnlockRule, getBatchDayNumber, getSyllabus } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -38,11 +38,13 @@ function BatchContentManager() {
     students,
     announcements,
     updateBatch,
+    updateBatchHolidays,
     updateModuleRule,
     updateStudent,
     addLesson,
     addAnnouncement,
   } = useLMS();
+  const [holidayInput, setHolidayInput] = useState("");
 
   const batch = batches.find((b) => b._id === params.id) || batches[0];
   const assignedIds = batch.assignedCourseIds || [];
@@ -150,13 +152,23 @@ function BatchContentManager() {
             </Button>
           </Link>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-bold text-teal-600">
                 {batch.code}
               </span>
               <Badge variant="success" className="uppercase">
                 {batch.status}
               </Badge>
+              <Badge variant="secondary">
+                {batchStudents.length}/{batch.capacity} Seats
+              </Badge>
+              {(() => {
+                const syl = assignedCourses[0] ? getSyllabus(assignedCourses[0]._id) : undefined;
+                const d = syl ? getBatchDayNumber(batch, syl.totalDays) : null;
+                return d && syl ? (
+                  <Badge variant="default">Day {d} of {syl.totalDays}</Badge>
+                ) : null;
+              })()}
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight">{batch.name}</h1>
           </div>
@@ -182,6 +194,75 @@ function BatchContentManager() {
           </Button>
         </div>
       </div>
+
+      {/* Batch Holiday Calendar */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base">Batch Holiday Calendar</CardTitle>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Sundays and listed holidays are skipped when calculating the batch&apos;s current Day X of N.
+            </p>
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!holidayInput) {
+                toast.error("Select a date to add as a holiday.");
+                return;
+              }
+              updateBatchHolidays(batch._id, [...(batch.holidays || []), holidayInput]);
+              toast.success(`Added holiday: ${holidayInput}`);
+              setHolidayInput("");
+            }}
+            className="flex items-center gap-2"
+          >
+            <Input
+              type="date"
+              value={holidayInput}
+              onChange={(e) => setHolidayInput(e.target.value)}
+              className="w-40"
+            />
+            <Button type="submit" size="sm">
+              <Plus className="h-3.5 w-3.5" /> Add Holiday
+            </Button>
+          </form>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {(batch.holidays || []).length === 0 ? (
+            <p className="text-xs text-slate-500">No extra holidays added.</p>
+          ) : (
+            (batch.holidays || []).map((h) => (
+              <Badge key={h} variant="secondary" className="gap-1.5 py-1 px-3">
+                <span>{h}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmState({
+                      open: true,
+                      title: `Remove Holiday ${h}?`,
+                      description: `This will remove ${h} from ${batch.code}'s holiday calendar.`,
+                      confirmLabel: "Remove Holiday",
+                      destructive: true,
+                      onConfirm: () => {
+                        updateBatchHolidays(
+                          batch._id,
+                          (batch.holidays || []).filter((d) => d !== h)
+                        );
+                        toast.success(`Removed holiday ${h}`);
+                      },
+                    });
+                  }}
+                  className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                  aria-label={`Remove ${h}`}
+                >
+                  ×
+                </button>
+              </Badge>
+            ))
+          )}
+        </CardContent>
+      </Card>
 
       {/* Assign Courses to Batch */}
       <Card>

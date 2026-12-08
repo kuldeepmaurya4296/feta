@@ -21,6 +21,7 @@ export interface Batch {
   capacity: number;
   status: "active" | "upcoming" | "completed";
   assignedCourseIds: string[];
+  holidays?: string[];
   createdAt: string;
 }
 
@@ -113,6 +114,8 @@ export interface Quiz {
   description: string;
   passingScore: number;
   timeLimitMinutes: number;
+  maxAttempts?: number;
+  cooldownMinutes?: number;
   questions: QuizQuestion[];
   createdAt: string;
 }
@@ -152,6 +155,10 @@ export interface Student {
   completedStepIds: string[];
   unlockedModuleOverrides: string[]; // Admin force-unlocked modules
   lockedModuleOverrides: string[]; // Admin force-locked modules
+  portfolioCompleted?: string[];
+  certificateNo?: string;
+  issuedAt?: string;
+  ceremonyDate?: string;
   avatarColor: string;
   createdAt: string;
 }
@@ -175,6 +182,8 @@ export interface AttendanceRecord {
   batchId: string;
   date: string; // YYYY-MM-DD
   status: AttendanceStatus;
+  dayNumber?: number;
+  topicTitle?: string;
   markedBy: string;
   createdAt: string;
 }
@@ -187,7 +196,9 @@ export interface PracticalSubmission {
   projectUrl: string;
   notes: string;
   status: SubmissionStatus;
+  attempt?: number;
   adminFeedback?: string;
+  reviewedAt?: string;
   submittedAt: string;
 }
 
@@ -197,7 +208,7 @@ export interface Announcement {
   title: string;
   message: string;
   liveLink?: string;
-  type: "live_class" | "notice" | "assignment";
+  type: "live_class" | "notice" | "assignment" | "assessment";
   createdAt: string;
 }
 
@@ -260,4 +271,135 @@ export interface RoadmapStep {
   order: number;
   published: boolean;
   createdAt: string;
+}
+
+export interface Assessment {
+  _id: string;
+  courseId: string;
+  moduleId: string;
+  dayNumber: number;
+  title: string;
+  rubricItems: string[];
+  passingScore: number;
+  createdAt: string;
+}
+
+export interface AssessmentResult {
+  _id: string;
+  assessmentId: string;
+  studentId: string;
+  score: number;
+  passed: boolean;
+  remarks: string;
+  checkedItems: string[];
+  gradedAt: string;
+}
+
+export interface GuestLecture {
+  _id: string;
+  courseId: string;
+  batchId: string;
+  dayNumber: number;
+  title: string;
+  speakerName: string;
+  speakerRole: string;
+  scheduledDate: string;
+  attendedStudentIds: string[];
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  _id: string;
+  studentId: string;
+  courseId: string;
+  type: "extended_support" | "doubt";
+  topic: string;
+  message: string;
+  preferredDate?: string;
+  status: "open" | "scheduled" | "resolved";
+  adminReply?: string;
+  createdAt: string;
+}
+// Official FETA curriculum (static reference data from the course PDFs)
+export interface Assessment {
+  _id: string;
+  courseId: string;
+  moduleId: string;
+  dayNumber: number;
+  title: string;
+  rubricItems: string[];
+  passingScore: number;
+  createdAt: string;
+}
+
+export interface AssessmentResult {
+  _id: string;
+  assessmentId: string;
+  studentId: string;
+  score: number;
+  passed: boolean;
+  remarks: string;
+  checkedItems: string[];
+  gradedAt: string;
+}
+
+export interface GuestLecture {
+  _id: string;
+  courseId: string;
+  batchId: string;
+  dayNumber: number;
+  title: string;
+  speakerName: string;
+  speakerRole: string;
+  scheduledDate: string;
+  attendedStudentIds: string[];
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  _id: string;
+  studentId: string;
+  courseId: string;
+  type: "extended_support" | "doubt";
+  topic: string;
+  message: string;
+  preferredDate?: string;
+  status: "open" | "scheduled" | "resolved";
+  adminReply?: string;
+  createdAt: string;
+}
+/** How a day counts in the PDF's "X Theory + Y Practical + Z Support" split. */
+export type CurriculumDayKind = "theory" | "practical" | "support";
+
+export interface CurriculumDay {
+  /** First program day (1-based). */
+  day: number;
+  /** Last program day when the topic spans several days (e.g. Days 10–15). */
+  dayEnd?: number;
+  moduleId: string;
+  kind: CurriculumDayKind;
+  /** Extra tag shown in the UI: Assessment, Project, Guest Lecture, Ceremony… */
+  label?: string;
+  title: string;
+  summary: string;
+}
+
+export interface CourseSyllabus {
+  courseId: string;
+  courseNo: string;
+  tagline: string;
+  syllabusPdfUrl: string;
+  format: string;
+  durationLabel: string;
+  totalDays: number;
+  theoryDays: number;
+  practicalDays: number;
+  supportDays: number;
+  mrp: number;
+  offerPrice: number;
+  discountPercent: number;
+  outcomes: string[];
+  portfolio: { title: string; detail: string }[];
+  eligibilityNote: string;
+  days: CurriculumDay[];
 }

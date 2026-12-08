@@ -6,6 +6,8 @@ import { Download, Eye, Plus, Search, Trash2, UserPlus } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { PaginationBar } from "@/components/shared/PaginationBar";
+import { useDebounce } from "@/hooks/useDebounce";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +15,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useLMS } from "@/context/LMSContext";
 import { downloadCsv, formatINR } from "@/lib/utils";
 import { PaymentMode } from "@/data";
+import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
+import { toast } from "sonner";
 
 export default function AdminStudentsPage() {
   const {
@@ -28,6 +32,7 @@ export default function AdminStudentsPage() {
   const [query, setQuery] = useState("");
   const [batchFilter, setBatchFilter] = useState("all");
   const [regOpen, setRegOpen] = useState(false);
+  const [confirmRegOpen, setConfirmRegOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ _id: string; name: string } | null>(
     null
   );
@@ -58,24 +63,60 @@ export default function AdminStudentsPage() {
     paymentMode: "UPI" as PaymentMode,
   });
 
+  const [page, setPage] = useState(1);
+  const debouncedQuery = useDebounce(query, 200);
+
   const filtered = students.filter((s) => {
     const matchBatch = batchFilter === "all" || s.batchId === batchFilter;
+    const q = debouncedQuery.toLowerCase();
     const matchQ =
-      s.name.toLowerCase().includes(query.toLowerCase()) ||
-      s.rollNo.toLowerCase().includes(query.toLowerCase()) ||
-      s.phone.includes(query);
+      s.name.toLowerCase().includes(q) ||
+      s.rollNo.toLowerCase().includes(q) ||
+      s.phone.includes(debouncedQuery);
     return matchBatch && matchQ;
   });
+  const pageSize = 10;
+  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.phone) return;
+    const nameErr = validateRequired(form.name, "Student name");
+    const phoneErr = validateIndianPhone(form.phone);
+    const emailErr = validateEmail(form.email, false);
+    if (nameErr || phoneErr || emailErr) {
+      toast.error(nameErr || phoneErr || emailErr || "Please fix form errors.");
+      return;
+    }
+    const digits = form.phone.replace(/\D/g, "").slice(-10);
+    const duplicate = students.find(
+      (s) =>
+        s.phone.replace(/\D/g, "").slice(-10) === digits ||
+        (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
+    );
+    if (duplicate) {
+      toast.error(`Student already exists (${duplicate.rollNo} · ${duplicate.name}).`);
+      return;
+    }
+    const batchObj = batches.find((b) => b._id === form.batchId);
+    const enrolledInBatch = students.filter((s) => s.batchId === form.batchId).length;
+    if (batchObj && enrolledInBatch >= batchObj.capacity) {
+      toast.error(`${batchObj.name} is full (${batchObj.capacity}/${batchObj.capacity}).`);
+      return;
+    }
+    setConfirmRegOpen(true);
+  };
+
+  const executeAdminRegister = () => {
     const { student, receiptNo } = registerStudent({
       ...form,
+      name: form.name.trim(),
+      email: form.email.trim(),
       totalFee: Number(form.totalFee),
       initialPayment: Number(form.initialPayment),
     });
+    setConfirmRegOpen(false);
     setRegOpen(false);
+    toast.success(`Admitted ${student.name} (${student.rollNo})`);
     setCelebration({
       open: true,
       name: student.name,
@@ -181,7 +222,7 @@ export default function AdminStudentsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.map((s) => {
+              {paginated.map((s) => {
                 const paid = getStudentPaidAmount(s._id);
                 const pending = Math.max(0, s.totalFee - paid);
                 const att = getStudentAttendanceRate(s._id);
@@ -257,6 +298,12 @@ export default function AdminStudentsPage() {
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={page}
+          totalItems={filtered.length}
+          pageSize={pageSize}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Registration Modal */}
@@ -480,11 +527,22 @@ export default function AdminStudentsPage() {
         title={`Remove ${deleteTarget?.name}?`}
         description="This will remove the student from the directory."
         confirmLabel="Remove Student"
+        destructive
         onConfirm={() => {
           if (deleteTarget) {
             deleteStudent(deleteTarget._id);
+            toast.success(`${deleteTarget.name} removed from directory.`);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmRegOpen}
+        onOpenChange={setConfirmRegOpen}
+        title="Confirm New Student Admission?"
+        description={`Admit ${form.name} with total fee ${formatINR(Number(form.totalFee) || 0)} and initial payment ${formatINR(Number(form.initialPayment) || 0)}.`}
+        confirmLabel="Admit Student"
+        onConfirm={executeAdminRegister}
       />
     </AppShell>
   );

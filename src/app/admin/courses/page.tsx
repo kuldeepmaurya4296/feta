@@ -4,6 +4,8 @@ import { useState } from "react";
 import {
   BookOpen,
   Building2,
+  ChevronDown,
+  ChevronRight,
   Eye,
   EyeOff,
   FileText,
@@ -68,6 +70,7 @@ export default function AdminCoursesCMSPage() {
   const [selectedCourseId, setSelectedCourseId] = useState(
     courses[0]?._id || "course_03_expert"
   );
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
 
   // Modals
   const [courseModal, setCourseModal] = useState(false);
@@ -664,17 +667,39 @@ export default function AdminCoursesCMSPage() {
                 </div>
 
                 {/* Quick Toolbar */}
-                <div className="mt-4 flex flex-wrap gap-2 pt-2">
-                  <Button size="sm" onClick={openCreateModule}>
-                    <Layers className="h-3.5 w-3.5" /> + Add Module
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openCreateLesson()}
-                  >
-                    <Video className="h-3.5 w-3.5 text-teal-600" /> + Add Lesson
-                  </Button>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" onClick={openCreateModule}>
+                      <Layers className="h-3.5 w-3.5" /> + Add Module
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openCreateLesson()}
+                    >
+                      <Video className="h-3.5 w-3.5 text-teal-600" /> + Add Lesson
+                    </Button>
+                  </div>
+                  {courseModules.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        const allExpanded = courseModules.every(
+                          (m, idx) => expandedModules[m._id] ?? idx === 0
+                        );
+                        const next: Record<string, boolean> = { ...expandedModules };
+                        courseModules.forEach((m) => {
+                          next[m._id] = !allExpanded;
+                        });
+                        setExpandedModules(next);
+                      }}
+                    >
+                      {courseModules.every((m, idx) => expandedModules[m._id] ?? idx === 0)
+                        ? "Collapse All"
+                        : "Expand All"}
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
 
@@ -684,12 +709,13 @@ export default function AdminCoursesCMSPage() {
                     No modules yet. Click <strong>+ Add Module</strong> above to start.
                   </div>
                 ) : (
-                  courseModules.map((mod) => {
+                  courseModules.map((mod, modIdx) => {
                     const modLessons = lessons
                       .filter((l) => l.moduleId === mod._id)
                       .sort((a, b) => a.order - b.order);
                     const qCount =
                       quizzes.find((q) => q.moduleId === mod._id)?.questions.length || 0;
+                    const isExpanded = expandedModules[mod._id] ?? modIdx === 0;
 
                     return (
                       <div
@@ -697,19 +723,37 @@ export default function AdminCoursesCMSPage() {
                         className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/40"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
-                                {mod.dayRange}
-                              </span>
-                              <span className="text-[11px] text-slate-400">
-                                {modLessons.length} Lessons · {qCount} Quiz Qs
-                              </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedModules((prev) => ({
+                                ...prev,
+                                [mod._id]: !isExpanded,
+                              }))
+                            }
+                            className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer group"
+                          >
+                            <span className="mt-1 rounded-md p-0.5 text-slate-400 group-hover:bg-slate-200/70 group-hover:text-slate-800 dark:group-hover:bg-slate-800">
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                                  {mod.dayRange}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {modLessons.length} Lessons · {qCount} Quiz Qs
+                                </span>
+                              </div>
+                              <h3 className="mt-1 font-bold text-sm text-slate-900 dark:text-white truncate">
+                                {mod.title}
+                              </h3>
                             </div>
-                            <h3 className="mt-1 font-bold text-sm text-slate-900 dark:text-white">
-                              {mod.title}
-                            </h3>
-                          </div>
+                          </button>
 
                           <div className="flex flex-wrap items-center gap-1.5">
                             {mod.unlockRule === "open" ? (
@@ -774,7 +818,8 @@ export default function AdminCoursesCMSPage() {
                           </div>
                         </div>
 
-                        <div className="mt-3 space-y-2">
+                        {isExpanded && (
+                        <div className="mt-3 space-y-1.5 border-t border-slate-200/70 pt-3 dark:border-slate-800">
                           {modLessons.length === 0 ? (
                             <p className="text-xs text-slate-400 italic px-1">
                               No lessons in this module yet.
@@ -783,33 +828,35 @@ export default function AdminCoursesCMSPage() {
                             modLessons.map((les) => (
                               <div
                                 key={les._id}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+                                className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white px-3.5 py-2 text-xs dark:border-slate-800 dark:bg-slate-900"
                               >
-                                <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
                                   <BookOpen className="h-3.5 w-3.5 text-teal-600 shrink-0" />
                                   <span className="font-semibold truncate">
                                     Day {les.dayNumber}: {les.title}
                                   </span>
-                                  <span className="hidden sm:inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  <span className="hidden md:inline-flex shrink-0 items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                     {getLessonSteps(les).length} steps
                                   </span>
                                   {les.isFreePreview && (
-                                    <Badge variant="success" className="text-[9px]">
-                                      FREE PREVIEW
+                                    <Badge variant="success" className="shrink-0 text-[9px] px-1.5 py-0">
+                                      FREE
                                     </Badge>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                   {les.videoUrl && (
-                                    <Video className="h-3.5 w-3.5 text-slate-400" />
+                                    <Video className="hidden sm:block h-3.5 w-3.5 text-slate-400" />
                                   )}
                                   {les.pdfUrl && (
-                                    <FileText className="h-3.5 w-3.5 text-slate-400" />
+                                    <FileText className="hidden sm:block h-3.5 w-3.5 text-slate-400" />
                                   )}
                                   <Badge variant="default" className="uppercase text-[10px]">
                                     {les.methodologyTag}
                                   </Badge>
-                                  <span className="text-slate-400">{les.durationMinutes}m</span>
+                                  <span className="w-8 text-right font-mono text-[11px] text-slate-400">
+                                    {les.durationMinutes}m
+                                  </span>
                                   <button
                                     type="button"
                                     onClick={() => openEditLesson(les)}
@@ -842,6 +889,7 @@ export default function AdminCoursesCMSPage() {
                             ))
                           )}
                         </div>
+                        )}
                       </div>
                     );
                   })

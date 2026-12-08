@@ -12,6 +12,7 @@ const Hero3DCanvas = dynamic(
 );
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
 import { toast } from "sonner";
 
@@ -22,6 +23,8 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [password, setPassword] = useState("feta2027");
   const [mode, setMode] = useState<"student" | "admin">("student");
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [lookupQuery, setLookupQuery] = useState("");
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,7 +131,18 @@ export default function LoginPage() {
               )}
             </div>
             <div>
-              <label className="text-xs font-semibold">Password</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold">Password</label>
+                {mode === "student" && (
+                  <button
+                    type="button"
+                    onClick={() => setLookupOpen(true)}
+                    className="text-[11px] font-semibold text-teal-600 hover:underline cursor-pointer"
+                  >
+                    Forgot Roll No?
+                  </button>
+                )}
+              </div>
               <div className="relative">
                 <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
@@ -146,6 +160,52 @@ export default function LoginPage() {
           </form>
         </div>
       </main>
+
+      <Dialog open={lookupOpen} onOpenChange={setLookupOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Find Your Roll Number</DialogTitle>
+            <DialogDescription>
+              Enter your registered email address or 10-digit phone number.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = lookupQuery.trim().toLowerCase();
+              if (!q) {
+                toast.error("Please enter your email or phone number.");
+                return;
+              }
+              const digits = q.replace(/\D/g, "").slice(-10);
+              const found = students.find(
+                (s) =>
+                  s.email.toLowerCase() === q ||
+                  (digits.length === 10 && s.phone.replace(/\D/g, "").slice(-10) === digits)
+              );
+              if (!found) {
+                toast.error("No student found matching that email or phone.");
+                return;
+              }
+              setMode("student");
+              setIdentifier(found.rollNo);
+              setLookupOpen(false);
+              toast.success(`Found ${found.name} — Roll No: ${found.rollNo}`);
+            }}
+            className="space-y-3"
+          >
+            <Input
+              required
+              placeholder="e.g. aarav.sharma@example.com or 9826011234"
+              value={lookupQuery}
+              onChange={(e) => setLookupQuery(e.target.value)}
+            />
+            <Button type="submit" className="w-full">
+              Lookup &amp; Fill Roll No
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

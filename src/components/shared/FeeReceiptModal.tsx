@@ -27,7 +27,7 @@ export function FeeReceiptModal({
           <DialogTitle>Official Fee Receipt</DialogTitle>
         </DialogHeader>
 
-        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-950">
+        <div className="print-target rounded-2xl border border-slate-200 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-950">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4 dark:border-slate-800">
             <FetaLogo size="sm" />
             <div className="text-right">

@@ -20,4 +20,22 @@ export const initialAnnouncements: Announcement[] = [
     type: "notice",
     createdAt: "2026-12-06T10:00:00Z",
   },
+  {
+    _id: "ann_03",
+    batchId: "batch_feta_02",
+    title: "Listing Assessment Scheduled",
+    message:
+      "Prepare 1 single listing, 1 variation flat-file, and 1 mapped ASIN for the faculty Listing Assessment.",
+    type: "assessment",
+    createdAt: "2026-12-07T12:00:00Z",
+  },
+  {
+    _id: "ann_04",
+    batchId: "batch_feta_03",
+    title: "Phase 2 Practical Assignment: Seller Central Navigation",
+    message:
+      "Submit your Seller Central shipping template & tax setup screenshot in the Lesson Practical tab.",
+    type: "assignment",
+    createdAt: "2026-12-07T15:00:00Z",
+  },
 ];

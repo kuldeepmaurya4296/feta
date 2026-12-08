@@ -21,6 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
 import { formatINR } from "@/lib/utils";
+import { getBatchDayNumber, getCurriculumDay, getSyllabus } from "@/data/lookup";
 
 export default function StudentDashboardPage() {
   const {
@@ -28,6 +29,8 @@ export default function StudentDashboardPage() {
     batches,
     courses,
     announcements,
+    assessments,
+    guestLectures,
     getStudentCourseIds,
     getCourseProgress,
     getStudentAttendanceRate,
@@ -54,6 +57,10 @@ export default function StudentDashboardPage() {
   );
   const [certOpen, setCertOpen] = useState(false);
   const certificate = getCertificateStatus(activeStudent._id);
+  // Today's topic from the official day-by-day syllabus, based on the batch start date.
+  const syllabus = getSyllabus(primaryCourseId);
+  const classDay = batch && syllabus ? getBatchDayNumber(batch, syllabus.totalDays) : null;
+  const todayTopic = classDay ? getCurriculumDay(primaryCourseId, classDay) : undefined;
 
   return (
     <AppShell portal="student">
@@ -71,9 +78,21 @@ export default function StudentDashboardPage() {
               <p className="mt-1 text-xs font-mono text-slate-300">
                 Roll No: {activeStudent.rollNo} · {batch?.timing}
               </p>
+              {syllabus && batch && (
+                <p className="mt-2 text-sm text-teal-100">
+                  {classDay === null
+                    ? `Batch starts on ${batch.startDate} · Day 1: ${getCurriculumDay(primaryCourseId, 1)?.title ?? ""}`
+                    : `Today in class · Day ${classDay} of ${syllabus.totalDays}${todayTopic ? `: ${todayTopic.title}` : ""}`}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-2">
+              <Link href="/student/support">
+                <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20">
+                  Support &amp; Doubts
+                </Button>
+              </Link>
               <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20" onClick={() => setCertOpen(true)}>
                 <Award className="h-4 w-4 text-teal-300" />
                 {certificate.eligible ? "View Certificate" : `Certificate (${certificate.metCount}/4)`}
@@ -132,6 +151,69 @@ export default function StudentDashboardPage() {
             accent="navy"
           />
         </div>
+
+        {syllabus && (
+          <div className="grid gap-6 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <CardTitle>This Week&apos;s Schedule</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {syllabus.days
+                  .filter((d) => {
+                    const start = classDay ?? 1;
+                    return (d.dayEnd ?? d.day) >= start && d.day <= start + 6;
+                  })
+                  .slice(0, 5)
+                  .map((d) => (
+                    <div
+                      key={d.day}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-800"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          Day {d.day}{d.dayEnd && d.dayEnd !== d.day ? `–${d.dayEnd}` : ""}: {d.title}
+                        </p>
+                        <p className="text-slate-500 truncate">{d.summary}</p>
+                      </div>
+                      <Badge variant="secondary" className="shrink-0 uppercase text-[10px]">
+                        {d.label || d.kind}
+                      </Badge>
+                    </div>
+                  ))}
+              </CardContent>
+            </Card>
+
+            <Card className="lg:col-span-5">
+              <CardHeader>
+                <CardTitle>Upcoming Assessments &amp; Guest Sessions</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {assessments
+                  .filter((a) => a.courseId === primaryCourseId)
+                  .map((a) => (
+                    <div key={a._id} className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/20">
+                      <p className="font-bold text-slate-900 dark:text-white">{a.title}</p>
+                      <p className="text-slate-500">Day {a.dayNumber} · Passing: {a.passingScore}%</p>
+                    </div>
+                  ))}
+                {guestLectures
+                  .filter((g) => g.courseId === primaryCourseId)
+                  .slice(0, 2)
+                  .map((g) => (
+                    <div key={g._id} className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3 text-xs dark:border-teal-900/50 dark:bg-teal-950/20">
+                      <p className="font-bold text-slate-900 dark:text-white">Guest Lecture: {g.title}</p>
+                      <p className="text-slate-500">Day {g.dayNumber} · {g.speakerName} ({g.scheduledDate})</p>
+                    </div>
+                  ))}
+                {assessments.filter((a) => a.courseId === primaryCourseId).length === 0 &&
+                  guestLectures.filter((g) => g.courseId === primaryCourseId).length === 0 && (
+                    <p className="text-xs text-slate-500">No upcoming special sessions.</p>
+                  )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
 
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Enrolled Courses Quick List */}

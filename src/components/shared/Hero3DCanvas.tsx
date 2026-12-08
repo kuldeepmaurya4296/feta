@@ -10,6 +10,18 @@ export function Hero3DCanvas({ className }: { className?: string }) {
     const container = mountRef.current;
     if (!container) return;
 
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isSmallMobile =
+      typeof window !== "undefined" && window.innerWidth < 640;
+
+    if (prefersReduced || isSmallMobile) {
+      container.innerHTML =
+        '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;"><div style="width:132px;height:132px;border-radius:9999px;background:radial-gradient(circle at 35% 35%, rgba(45,212,191,0.35), rgba(13,148,136,0.12) 60%, transparent 75%);border:1px dashed rgba(20,184,166,0.45);"></div></div>';
+      return;
+    }
+
     const width = container.clientWidth || 360;
     const height = container.clientHeight || 360;
 

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export default function GlobalError({
+export default function GlobalErrorPage({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -12,22 +13,24 @@ export default function GlobalError({
 }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-4 text-center dark:bg-slate-950">
-      <div className="mb-4 rounded-full bg-rose-100 p-4 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
-        <AlertTriangle className="h-8 w-8" />
-      </div>
-      <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-        Something went wrong
-      </h1>
-      <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
-        An unexpected UI error occurred. You can retry or return to the FETA LMS home page.
-      </p>
-      <div className="mt-6 flex gap-3">
-        <Button onClick={() => reset()}>
-          <RotateCcw className="h-4 w-4" /> Try Again
-        </Button>
-        <Link href="/">
-          <Button variant="outline">Go Home</Button>
-        </Link>
+      <div className="max-w-md rounded-3xl border border-rose-200 bg-white p-8 shadow-sm dark:border-rose-900/60 dark:bg-slate-900">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/60">
+          <AlertTriangle className="h-6 w-6" />
+        </div>
+        <h1 className="mt-4 text-xl font-extrabold text-slate-900 dark:text-white">
+          Something went wrong
+        </h1>
+        <p className="mt-2 text-xs text-slate-500">
+          {error.message || "An unexpected UI error occurred while loading this view."}
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+          <Button size="sm" onClick={reset}>
+            <RotateCcw className="h-3.5 w-3.5" /> Try Again
+          </Button>
+          <Link href="/">
+            <Button size="sm" variant="outline">Go Home</Button>
+          </Link>
+        </div>
       </div>
     </div>
   );

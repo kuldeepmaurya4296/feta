@@ -119,7 +119,7 @@ export const initialModules: CourseModule[] = [
     order: 3,
     title: "Module 3: Amazon Marketplace — In Depth",
     description:
-      "12 Theory + 44 Practical days: GST & Brand Registry, APOB process, FBA shipment creation, single/bulk/mapping listings, Sponsored Products/Brands/Display ads, promotions, Account Health & POA, and Live Marketplace Implementation Project.",
+      "12 Theory + 44 Practical days: GST & Trademark, APOB process, FBA shipment creation, single/bulk/mapping listings, Sponsored Products/Brands/Display ads, promotions, Account Health & POA, and Live Marketplace Implementation Project.",
     dayRange: "Days 17 – 72",
     unlockRule: "quiz_gated",
     prerequisiteModuleId: "mod_c3_2",
@@ -158,7 +158,7 @@ export const initialModules: CourseModule[] = [
     order: 6,
     title: "Module 6: Business Launch, Extended Support & Certification",
     description:
-      "Freelancing & career opportunities, business scaling & automation, 8 days of dedicated Extended Support (guided live project mentoring), and the Certification Ceremony.",
+      "Freelancing & career opportunities, business scaling & automation, 8 days of Extended Support (one-on-one doubt solving, business guidance & e-commerce help), and the Certification Ceremony.",
     dayRange: "Days 80 – 90",
     unlockRule: "quiz_gated",
     prerequisiteModuleId: "mod_c3_5",
@@ -166,4 +166,32 @@ export const initialModules: CourseModule[] = [
     createdAt: "2026-11-10T08:00:00Z",
   },
 
+  // ============================================================================
+  // COURSE 03 ONLINE: Digital Commerce Expert (Online Recorded Edition)
+  // ============================================================================
+  {
+    _id: "mod_c3o_1",
+    courseId: "course_03_expert_online",
+    order: 1,
+    title: "Module 1: Computer Basics & Canva Designing with AI",
+    description:
+      "Recorded video walkthroughs covering MS Excel catalog sheets, Canva Brand Kits, AI creatives, and Amazon A+ Content banners.",
+    dayRange: "Days 1 – 16",
+    unlockRule: "open",
+    passingScore: 60,
+    createdAt: "2026-11-15T08:00:00Z",
+  },
+  {
+    _id: "mod_c3o_2",
+    courseId: "course_03_expert_online",
+    order: 2,
+    title: "Module 2: Amazon Marketplace, FBA & Digital Marketing",
+    description:
+      "Recorded step-by-step labs on Seller Central, single/bulk listings, APOB & FBA shipments, Sponsored Ads, Account Health POA, and Meta Ads.",
+    dayRange: "Days 17 – 90",
+    unlockRule: "quiz_gated",
+    prerequisiteModuleId: "mod_c3o_1",
+    passingScore: 70,
+    createdAt: "2026-11-15T08:00:00Z",
+  },
 ];

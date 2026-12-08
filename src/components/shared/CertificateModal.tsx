@@ -60,7 +60,7 @@ export function CertificateModal({
           </ul>
         )}
 
-        <div className="relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
+        <div className="print-target relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
           {!eligible && (
             <span
               aria-hidden
@@ -101,6 +101,12 @@ export function CertificateModal({
               <p className="text-[11px] text-slate-500">
                 Founder, Fakhri IT Services & FETA
               </p>
+            </div>
+            <div className="text-center font-mono text-[10px] text-slate-500">
+              <p className="font-bold text-slate-700 dark:text-slate-300">
+                {student.certificateNo || `FETA-CERT-${new Date().getFullYear()}-${student.rollNo.slice(-3)}`}
+              </p>
+              <p>Issued: {student.issuedAt || student.ceremonyDate || "Upon Completion"}</p>
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">
               <Award className="h-3.5 w-3.5" /> Verified FETA Graduate

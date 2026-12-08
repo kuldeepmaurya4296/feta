@@ -7,17 +7,23 @@ import { useTheme } from "next-themes";
 import {
   BookOpen,
   CalendarCheck,
+  ClipboardCheck,
   Compass,
   CreditCard,
+  Download,
   Globe,
   GraduationCap,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
+  Mic2,
   Moon,
   RotateCcw,
   Search,
   Shield,
   Sun,
+  Upload,
+  User,
   Users,
 } from "lucide-react";
 import { Command } from "cmdk";
@@ -37,6 +43,8 @@ const adminNav = [
   { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
   { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
   { href: "/admin/courses", label: "Courses", short: "Courses", icon: BookOpen },
+  { href: "/admin/assessments", label: "Assessments", short: "Assess.", icon: ClipboardCheck },
+  { href: "/admin/guest-lectures", label: "Guest Lectures", short: "Guests", icon: Mic2 },
   { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
 ];
 
@@ -46,6 +54,8 @@ const studentNav = [
   { href: "/student/explore", label: "Explore Courses", short: "Explore", icon: Compass },
   { href: "/student/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
   { href: "/student/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
+  { href: "/student/support", label: "Support & Doubts", short: "Support", icon: LifeBuoy },
+  { href: "/student/profile", label: "My Profile", short: "Profile", icon: User },
 ];
 
 export function AppShell({
@@ -64,11 +74,14 @@ export function AppShell({
     activeStudent,
     setActiveStudentId,
     setRole,
+    exportStateJson,
+    importStateJson,
     resetDemoData,
     hydrated,
   } = useLMS();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
 
   useEffect(() => {
     setRole(portal);
@@ -143,6 +156,51 @@ export function AppShell({
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+
+          {portal === "admin" && (
+            <div className="mb-3 flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 h-8 text-[11px]"
+                onClick={() => {
+                  const json = exportStateJson();
+                  const blob = new Blob([json], { type: "application/json" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `feta-lms-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast.success("LMS backup JSON exported!");
+                }}
+              >
+                <Download className="h-3 w-3" /> Backup
+              </Button>
+              <label className="flex-1">
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setPendingImportJson(reader.result);
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = "";
+                  }}
+                />
+                <span className="inline-flex h-8 w-full items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <Upload className="h-3 w-3" /> Restore
+                </span>
+              </label>
             </div>
           )}
 
@@ -330,6 +388,24 @@ export function AppShell({
         onConfirm={() => {
           resetDemoData();
           toast.success("Demo data restored");
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!pendingImportJson}
+        onOpenChange={(v) => !v && setPendingImportJson(null)}
+        title="Restore LMS Backup?"
+        description="This will replace your current browser LMS state with the selected JSON backup file."
+        confirmLabel="Restore Backup"
+        onConfirm={() => {
+          if (!pendingImportJson) return;
+          const res = importStateJson(pendingImportJson);
+          setPendingImportJson(null);
+          if (res.ok) {
+            toast.success("LMS backup restored successfully!");
+          } else {
+            toast.error(res.error || "Failed to restore backup.");
+          }
         }}
       />
     </div>

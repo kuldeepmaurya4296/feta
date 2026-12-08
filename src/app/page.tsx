@@ -19,9 +19,11 @@ import {
   Unlock,
 } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
-import { Course } from "@/data";
+import { Course, courseSyllabi } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { toast } from "sonner";
 import { LenisWrapper } from "@/components/landing/LenisWrapper";
 import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
 import {
@@ -74,6 +76,7 @@ export default function LandingPage() {
     courses,
     modules,
     batches,
+    students,
     heroConfig,
     roadmap,
     registerStudent,
@@ -82,6 +85,8 @@ export default function LandingPage() {
     setActiveStudentId,
     role,
   } = useLMS();
+  const [roadmapCourseId, setRoadmapCourseId] = useState("course_03_expert");
+  const [confirmEnrollOpen, setConfirmEnrollOpen] = useState(false);
   const publishedCourses = courses.filter((c) => c.published);
   const [activeHeroIndex, setActiveHeroIndex] = useState(0);
   // Auto-rotation stops for good once the visitor picks a program, pauses while
@@ -104,24 +109,22 @@ export default function LandingPage() {
   const activeCourseModulesCount = activeHeroCourse
     ? modules.filter((m) => m.courseId === activeHeroCourse._id).length
     : 0;
-  const heroSplitMetrics =
-    activeHeroCourse?._id === "course_01_launchpad"
-      ? [
-          { val: "7 Days", label: "Theory Foundation" },
-          { val: "23 Days", label: "Amazon Practical" },
-          { val: `${activeCourseModulesCount || 2} Phases`, label: "Structured Track" },
-        ]
-      : activeHeroCourse?._id === "course_02_professional"
-      ? [
-          { val: "18 Days", label: "Theory Sessions" },
-          { val: "42 Days", label: "Practical Labs" },
-          { val: `${activeCourseModulesCount || 4} Modules`, label: "Pro Curriculum" },
-        ]
-      : [
-          { val: "24 Days", label: "Theory Sessions" },
-          { val: "58 Days", label: "Practical Labs" },
-          { val: "8 Days", label: "Extended Support" },
-        ];
+  const activeHeroSyllabus = activeHeroCourse
+    ? courseSyllabi.find((s) => s.courseId === activeHeroCourse._id)
+    : undefined;
+  const heroSplitMetrics = activeHeroSyllabus
+    ? [
+        { val: `${activeHeroSyllabus.theoryDays} Days`, label: "Theory Sessions" },
+        { val: `${activeHeroSyllabus.practicalDays} Days`, label: "Practical Labs" },
+        activeHeroSyllabus.supportDays > 0
+          ? { val: `${activeHeroSyllabus.supportDays} Days`, label: "Extended Support" }
+          : { val: `${activeCourseModulesCount || 2} Modules`, label: "Structured Track" },
+      ]
+    : [
+        { val: `${activeHeroCourse?.methodologySplit.theory ?? 30}%`, label: "Theory" },
+        { val: `${activeHeroCourse?.methodologySplit.practical ?? 50}%`, label: "Practical" },
+        { val: `${activeHeroCourse?.methodologySplit.live ?? 20}%`, label: "Live / Support" },
+      ];
   const liveRoadmap = [...roadmap]
     .filter((r) => r.published)
     .sort((a, b) => a.order - b.order);
@@ -183,17 +186,42 @@ export default function LandingPage() {
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.phone || !formCourse) return;
+    if (!form.name.trim() || !form.phone.trim() || !formCourse) {
+      toast.error("Please fill all required fields.");
+      return;
+    }
     const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
     if (!/^[6-9]\d{9}$/.test(digits)) {
       setPhoneError("Enter a 10-digit mobile number");
+      toast.error("Please enter a valid 10-digit mobile number.");
+      return;
+    }
+    const duplicate = students.find(
+      (s) =>
+        s.phone.replace(/\D/g, "").slice(-10) === digits ||
+        (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
+    );
+    if (duplicate) {
+      setPhoneError(`Already registered (${duplicate.rollNo})`);
+      toast.error(`Student already registered with Roll No ${duplicate.rollNo}.`);
+      return;
+    }
+    const batchObj = batches.find((b) => b._id === form.batchId);
+    const enrolledInBatch = students.filter((s) => s.batchId === form.batchId).length;
+    if (batchObj && enrolledInBatch >= batchObj.capacity) {
+      toast.error(`${batchObj.name} is full (${batchObj.capacity}/${batchObj.capacity} seats).`);
       return;
     }
     setPhoneError("");
+    setConfirmEnrollOpen(true);
+  };
+
+  const executeQuickEnroll = () => {
+    if (!formCourse) return;
     const { student, receiptNo } = registerStudent({
-      name: form.name,
-      email: form.email || `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
-      phone: form.phone,
+      name: form.name.trim(),
+      email: form.email.trim() || `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
+      phone: form.phone.trim(),
       city: form.city || "Bhopal",
       education: form.education || "Graduate",
       batchId: form.batchId,
@@ -203,7 +231,9 @@ export default function LandingPage() {
       paymentMode: "UPI",
     });
     setActiveStudentId(student._id);
+    setConfirmEnrollOpen(false);
     setEnrollOpen(false);
+    toast.success(`Admission confirmed! Roll No: ${student.rollNo}`);
     setCelebration({
       open: true,
       title: `Welcome to FETA, ${student.name}!`,
@@ -628,19 +658,55 @@ export default function LandingPage() {
                 From Beginner to Digital Commerce Expert
               </h2>
             </div>
-            <Button onClick={() => setEnrollOpen(true)}>
-              Start Your FETA Journey <ArrowRight className="h-4 w-4" />
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {publishedCourses.map((c) => (
+                <button
+                  key={c._id}
+                  type="button"
+                  onClick={() => setRoadmapCourseId(c._id)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                    roadmapCourseId === c._id
+                      ? "bg-teal-500 text-slate-950 shadow-sm"
+                      : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                  }`}
+                >
+                  {c.duration}
+                </button>
+              ))}
+              <Button onClick={() => setEnrollOpen(true)}>
+                Start Your FETA Journey <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
 
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {(liveRoadmap.length ? liveRoadmap : roadmapSteps.map((s, i) => ({
-              _id: `fallback_${i}`,
-              dayRange: s.day,
-              title: s.title,
-              description: s.desc,
-              tag: s.tag,
-            }))).map((step, i) => (
+            {(() => {
+              const selectedSyllabus = courseSyllabi.find((s) => s.courseId === roadmapCourseId);
+              const courseMods = modules
+                .filter((m) => m.courseId === roadmapCourseId)
+                .sort((a, b) => a.order - b.order);
+              const items =
+                roadmapCourseId === "course_03_expert" && liveRoadmap.length
+                  ? liveRoadmap
+                  : courseMods.length
+                  ? courseMods.map((m) => ({
+                      _id: m._id,
+                      dayRange: m.dayRange,
+                      title: m.title.replace(/^(Module \d+|Phase \d+):\s*/i, ""),
+                      description: m.description,
+                      tag: selectedSyllabus
+                        ? `${selectedSyllabus.totalDays}-Day Track`
+                        : "Official Track",
+                    }))
+                  : roadmapSteps.map((s, i) => ({
+                      _id: `fallback_${i}`,
+                      dayRange: s.day,
+                      title: s.title,
+                      description: s.desc,
+                      tag: s.tag,
+                    }));
+              return items;
+            })().map((step, i) => (
               <motion.div
                 key={step._id}
                 initial={{ opacity: 0, y: 16 }}
@@ -822,6 +888,15 @@ export default function LandingPage() {
         details={celebration.details}
         ctaLabel="Go to Student Portal"
         onCtaClick={() => router.push("/student")}
+      />
+
+      <ConfirmDialog
+        open={confirmEnrollOpen}
+        onOpenChange={setConfirmEnrollOpen}
+        title="Confirm FETA Registration?"
+        description={`Register ${form.name || "student"} in ${formCourse?.title || "FETA"} with ₹${Number(form.initialPayment || 0).toLocaleString("en-IN")} booking payment.`}
+        confirmLabel="Confirm Admission"
+        onConfirm={executeQuickEnroll}
       />
     </div>
     </LenisWrapper>

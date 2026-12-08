@@ -1,16 +1,20 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   Announcement,
+  Assessment,
+  AssessmentResult,
   AttendanceRecord,
   AttendanceStatus,
   Batch,
   Course,
   CourseModule,
+  CourseSyllabus,
   Enrollment,
   FAQItem,
   FeePayment,
+  GuestLecture,
   HeroConfig,
   Lesson,
   PaymentMode,
@@ -21,15 +25,23 @@ import {
   RoadmapStep,
   Student,
   SubmissionStatus,
+  SupportTicket,
   UnlockRule,
   UserRole,
+  courseSyllabi,
+  getSyllabus,
+  groupBy,
+  indexById,
   initialAnnouncements,
+  initialAssessmentResults,
+  initialAssessments,
   initialAttendance,
   initialBatches,
   initialCourses,
   initialEnrollments,
   initialFaqs,
   initialFees,
+  initialGuestLectures,
   initialHeroConfig,
   initialLessons,
   initialModules,
@@ -39,6 +51,7 @@ import {
   initialRoadmap,
   initialStudents,
   initialSubmissions,
+  initialSupportTickets,
 } from "@/data";
 
 interface LMSState {
@@ -56,13 +69,29 @@ interface LMSState {
   announcements: Announcement[];
   enrollments: Enrollment[];
   quizAttempts: QuizAttempt[];
+  assessments: Assessment[];
+  assessmentResults: AssessmentResult[];
+  guestLectures: GuestLecture[];
+  supportTickets: SupportTicket[];
+  syllabi: CourseSyllabus[];
   reels: Reel[];
   heroConfig: HeroConfig;
   faqs: FAQItem[];
   roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v13";
+const STORAGE_KEY = "feta_lms_state_v15";
+const SEED_HASH_KEY = `${STORAGE_KEY}_seed_hash`;
+
+function computeSeedHash(payload: unknown): string {
+  const str = JSON.stringify(payload);
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
 
 const defaultState: LMSState = {
   role: "admin",
@@ -79,6 +108,11 @@ const defaultState: LMSState = {
   announcements: initialAnnouncements,
   enrollments: initialEnrollments,
   quizAttempts: initialQuizAttempts,
+  assessments: initialAssessments,
+  assessmentResults: initialAssessmentResults,
+  guestLectures: initialGuestLectures,
+  supportTickets: initialSupportTickets,
+  syllabi: courseSyllabi,
   reels: initialReels,
   heroConfig: initialHeroConfig,
   faqs: initialFaqs,
@@ -115,9 +149,14 @@ interface LMSContextValue extends LMSState {
     studentId: string,
     batchId: string,
     date: string,
-    status: AttendanceStatus
+    status: AttendanceStatus,
+    meta?: { dayNumber?: number; topicTitle?: string }
   ) => void;
-  markAllPresent: (batchId: string, date: string) => void;
+  markAllPresent: (
+    batchId: string,
+    date: string,
+    meta?: { dayNumber?: number; topicTitle?: string }
+  ) => void;
   addFeePayment: (input: {
     studentId: string;
     amount: number;
@@ -190,6 +229,34 @@ interface LMSContextValue extends LMSState {
     status: SubmissionStatus,
     feedback: string
   ) => void;
+  resubmitPractical: (
+    submissionId: string,
+    projectUrl: string,
+    notes: string
+  ) => void;
+  updateBatchHolidays: (batchId: string, holidays: string[]) => void;
+  updateStudentProfile: (
+    studentId: string,
+    patch: Partial<Pick<Student, "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address">>
+  ) => void;
+  togglePortfolioItem: (studentId: string, itemTitle: string) => void;
+  issueCertificate: (studentId: string, ceremonyDate?: string) => string;
+  gradeAssessment: (input: {
+    assessmentId: string;
+    studentId: string;
+    score: number;
+    passed: boolean;
+    remarks: string;
+    checkedItems: string[];
+  }) => AssessmentResult;
+  addGuestLecture: (input: Omit<GuestLecture, "_id" | "createdAt" | "attendedStudentIds">) => GuestLecture;
+  toggleGuestLectureAttendance: (lectureId: string, studentId: string) => void;
+  deleteGuestLecture: (lectureId: string) => void;
+  createSupportTicket: (input: Omit<SupportTicket, "_id" | "createdAt" | "status">) => SupportTicket;
+  updateSupportTicket: (
+    ticketId: string,
+    patch: Partial<Pick<SupportTicket, "status" | "adminReply" | "preferredDate">>
+  ) => void;
   purchaseCourse: (input: {
     studentId: string;
     courseId: string;
@@ -228,6 +295,12 @@ interface LMSContextValue extends LMSState {
     pendingDue: number;
     coursePurchases: FeePayment[];
   };
+  updateCourseSyllabus: (
+    courseId: string,
+    patch: Partial<Pick<CourseSyllabus, "tagline" | "outcomes" | "eligibilityNote">>
+  ) => void;
+  exportStateJson: () => string;
+  importStateJson: (raw: string) => { ok: boolean; error?: string };
   resetDemoData: () => void;
 }
 
@@ -260,9 +333,18 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const currentSeedHash = computeSeedHash(defaultState);
     queueMicrotask(() => {
       if (!active) return;
       try {
+        const storedHash = localStorage.getItem(SEED_HASH_KEY);
+        if (storedHash !== currentSeedHash) {
+          // src/data/* changed: refresh browser state from centralized data folder automatically.
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.setItem(SEED_HASH_KEY, currentSeedHash);
+          setState(defaultState);
+          return;
+        }
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<LMSState>;
@@ -302,6 +384,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     try {
+      localStorage.setItem(SEED_HASH_KEY, computeSeedHash(defaultState));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore storage errors
@@ -403,7 +486,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     studentId: string,
     batchId: string,
     date: string,
-    status: AttendanceStatus
+    status: AttendanceStatus,
+    meta?: { dayNumber?: number; topicTitle?: string }
   ) => {
     setState((prev) => {
       const idx = prev.attendance.findIndex(
@@ -411,7 +495,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       );
       if (idx >= 0) {
         const updated = [...prev.attendance];
-        updated[idx] = { ...updated[idx], status };
+        updated[idx] = {
+          ...updated[idx],
+          status,
+          dayNumber: meta?.dayNumber ?? updated[idx].dayNumber,
+          topicTitle: meta?.topicTitle ?? updated[idx].topicTitle,
+        };
         return { ...prev, attendance: updated };
       }
       const record: AttendanceRecord = {
@@ -420,6 +509,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         batchId,
         date,
         status,
+        dayNumber: meta?.dayNumber,
+        topicTitle: meta?.topicTitle,
         markedBy: "Admin",
         createdAt: new Date().toISOString(),
       };
@@ -427,7 +518,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const markAllPresent = (batchId: string, date: string) => {
+  const markAllPresent = (
+    batchId: string,
+    date: string,
+    meta?: { dayNumber?: number; topicTitle?: string }
+  ) => {
     setState((prev) => {
       const batchStudents = prev.students.filter((s) => s.batchId === batchId);
       const filtered = prev.attendance.filter(
@@ -439,6 +534,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         batchId,
         date,
         status: "present",
+        dayNumber: meta?.dayNumber,
+        topicTitle: meta?.topicTitle,
         markedBy: "Admin",
         createdAt: new Date().toISOString(),
       }));
@@ -723,7 +820,174 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       submissions: prev.submissions.map((s) =>
-        s._id === submissionId ? { ...s, status, adminFeedback: feedback } : s
+        s._id === submissionId
+          ? {
+              ...s,
+              status,
+              adminFeedback: feedback,
+              reviewedAt: new Date().toISOString(),
+            }
+          : s
+      ),
+    }));
+  };
+
+  const resubmitPractical = (
+    submissionId: string,
+    projectUrl: string,
+    notes: string
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      submissions: prev.submissions.map((s) =>
+        s._id === submissionId
+          ? {
+              ...s,
+              projectUrl,
+              notes,
+              status: "pending",
+              attempt: (s.attempt || 1) + 1,
+              submittedAt: new Date().toISOString(),
+            }
+          : s
+      ),
+    }));
+  };
+
+  const updateBatchHolidays = (batchId: string, holidays: string[]) => {
+    setState((prev) => ({
+      ...prev,
+      batches: prev.batches.map((b) =>
+        b._id === batchId ? { ...b, holidays: Array.from(new Set(holidays)).sort() } : b
+      ),
+    }));
+  };
+
+  const updateStudentProfile = (
+    studentId: string,
+    patch: Partial<Pick<Student, "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => (s._id === studentId ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const togglePortfolioItem = (studentId: string, itemTitle: string) => {
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => {
+        if (s._id !== studentId) return s;
+        const curr = s.portfolioCompleted || [];
+        const exists = curr.includes(itemTitle);
+        return {
+          ...s,
+          portfolioCompleted: exists
+            ? curr.filter((x) => x !== itemTitle)
+            : [...curr, itemTitle],
+        };
+      }),
+    }));
+  };
+
+  const issueCertificate = (studentId: string, ceremonyDate?: string) => {
+    const certNo = `FETA-CERT-${new Date().getFullYear()}-${studentId.replace(/\D/g, "").padStart(3, "0")}`;
+    const issuedAt = new Date().toISOString().slice(0, 10);
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) =>
+        s._id === studentId
+          ? {
+              ...s,
+              certificateNo: s.certificateNo || certNo,
+              issuedAt: s.issuedAt || issuedAt,
+              ceremonyDate: ceremonyDate || s.ceremonyDate || issuedAt,
+            }
+          : s
+      ),
+    }));
+    return certNo;
+  };
+
+  const gradeAssessment = (input: {
+    assessmentId: string;
+    studentId: string;
+    score: number;
+    passed: boolean;
+    remarks: string;
+    checkedItems: string[];
+  }) => {
+    const result: AssessmentResult = {
+      _id: `ares_${Date.now()}`,
+      ...input,
+      gradedAt: new Date().toISOString(),
+    };
+    setState((prev) => {
+      const rest = prev.assessmentResults.filter(
+        (r) => !(r.assessmentId === input.assessmentId && r.studentId === input.studentId)
+      );
+      return { ...prev, assessmentResults: [result, ...rest] };
+    });
+    return result;
+  };
+
+  const addGuestLecture = (
+    input: Omit<GuestLecture, "_id" | "createdAt" | "attendedStudentIds">
+  ) => {
+    const gl: GuestLecture = {
+      ...input,
+      _id: `gl_${Date.now()}`,
+      attendedStudentIds: [],
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, guestLectures: [...prev.guestLectures, gl] }));
+    return gl;
+  };
+
+  const toggleGuestLectureAttendance = (lectureId: string, studentId: string) => {
+    setState((prev) => ({
+      ...prev,
+      guestLectures: prev.guestLectures.map((gl) => {
+        if (gl._id !== lectureId) return gl;
+        const exists = gl.attendedStudentIds.includes(studentId);
+        return {
+          ...gl,
+          attendedStudentIds: exists
+            ? gl.attendedStudentIds.filter((id) => id !== studentId)
+            : [...gl.attendedStudentIds, studentId],
+        };
+      }),
+    }));
+  };
+
+  const deleteGuestLecture = (lectureId: string) => {
+    setState((prev) => ({
+      ...prev,
+      guestLectures: prev.guestLectures.filter((gl) => gl._id !== lectureId),
+    }));
+  };
+
+  const createSupportTicket = (
+    input: Omit<SupportTicket, "_id" | "createdAt" | "status">
+  ) => {
+    const ticket: SupportTicket = {
+      ...input,
+      _id: `sup_${Date.now()}`,
+      status: "open",
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, supportTickets: [ticket, ...prev.supportTickets] }));
+    return ticket;
+  };
+
+  const updateSupportTicket = (
+    ticketId: string,
+    patch: Partial<Pick<SupportTicket, "status" | "adminReply" | "preferredDate">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      supportTickets: prev.supportTickets.map((t) =>
+        t._id === ticketId ? { ...t, ...patch } : t
       ),
     }));
   };
@@ -1119,17 +1383,31 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const studentById = useMemo(() => indexById(state.students), [state.students]);
+  const batchById = useMemo(() => indexById(state.batches), [state.batches]);
+  const courseById = useMemo(() => indexById(state.courses), [state.courses]);
+  const lessonsByCourse = useMemo(() => groupBy(state.lessons, (l) => l.courseId), [state.lessons]);
+  const feesByStudent = useMemo(() => groupBy(state.fees, (f) => f.studentId), [state.fees]);
+  const attendanceByStudent = useMemo(
+    () => groupBy(state.attendance, (a) => a.studentId),
+    [state.attendance]
+  );
+  const enrollmentsByStudent = useMemo(
+    () => groupBy(state.enrollments, (e) => e.studentId),
+    [state.enrollments]
+  );
+
   const getStudentPaidAmount = (studentId: string) => {
     const offlineCourseIds = new Set(
       state.courses.filter((c) => c.deliveryMode === "offline").map((c) => c._id)
     );
-    return state.fees
-      .filter((f) => f.studentId === studentId && (!f.courseId || offlineCourseIds.has(f.courseId)))
+    return (feesByStudent.get(studentId) || [])
+      .filter((f) => !f.courseId || offlineCourseIds.has(f.courseId))
       .reduce((sum, f) => sum + f.amount, 0);
   };
 
   const getStudentAttendanceRate = (studentId: string) => {
-    const recs = state.attendance.filter((a) => a.studentId === studentId);
+    const recs = attendanceByStudent.get(studentId) || [];
     if (recs.length === 0) return null;
     const presentCount = recs.filter(
       (a) => a.status === "present" || a.status === "late"
@@ -1137,16 +1415,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     return Math.round((presentCount / recs.length) * 100);
   };
 
-  // A student is in the programs they enrolled in (plus online courses they bought).
-  // The batch's program is only a fallback for students with no enrollment record,
-  // so a 90-day student no longer also gets the 60-day course.
   const getStudentCourseIds = (studentId: string) => {
-    const enrolled = state.enrollments
-      .filter((e) => e.studentId === studentId)
-      .map((e) => e.courseId);
+    const enrolled = (enrollmentsByStudent.get(studentId) || []).map((e) => e.courseId);
     if (enrolled.length) return Array.from(new Set(enrolled));
-    const stu = state.students.find((s) => s._id === studentId);
-    const batch = stu ? state.batches.find((b) => b._id === stu.batchId) : undefined;
+    const stu = studentById.get(studentId);
+    const batch = stu ? batchById.get(stu.batchId) : undefined;
     return batch?.assignedCourseIds?.slice(0, 1) || [];
   };
 
@@ -1154,32 +1427,42 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     getStudentCourseIds(studentId).includes(courseId);
 
   const getCourseProgress = (studentId: string, courseId: string) => {
-    const stu = state.students.find((s) => s._id === studentId);
-    const courseLessons = state.lessons.filter((l) => l.courseId === courseId);
+    const stu = studentById.get(studentId);
+    const courseLessons = lessonsByCourse.get(courseId) || [];
+    const syllabus = getSyllabus(courseId);
     const totalLessons = courseLessons.length;
     if (!stu || totalLessons === 0) {
       return { completedLessons: 0, totalLessons, percentage: 0 };
     }
-    const completedLessons = courseLessons.filter((l) =>
-      stu.completedLessonIds.includes(l._id)
-    ).length;
+    const completedSet = new Set(stu.completedLessonIds);
+    const completedLessons = courseLessons.filter((l) => completedSet.has(l._id)).length;
+    const totalWeight = syllabus ? syllabus.totalDays : totalLessons;
+    const completedWeight = syllabus
+      ? courseLessons.reduce(
+          (acc, l) => (completedSet.has(l._id) ? acc + 1 : acc),
+          0
+        )
+      : completedLessons;
+    const pct = syllabus
+      ? Math.min(100, Math.round((completedLessons / Math.max(totalLessons, 1)) * 100))
+      : Math.round((completedWeight / totalWeight) * 100);
     return {
       completedLessons,
       totalLessons,
-      percentage: Math.round((completedLessons / totalLessons) * 100),
+      percentage: pct,
     };
   };
 
   const getStudentFeeSummary = (studentId: string) => {
-    const stu = state.students.find((s) => s._id === studentId);
+    const stu = studentById.get(studentId);
     const totalCourseFee = stu?.totalFee || 0;
     const paidFee = getStudentPaidAmount(studentId);
     const pendingDue = Math.max(0, totalCourseFee - paidFee);
     const onlineCourseIds = new Set(
       state.courses.filter((c) => c.deliveryMode === "online").map((c) => c._id)
     );
-    const coursePurchases = state.fees.filter(
-      (f) => f.studentId === studentId && f.courseId && onlineCourseIds.has(f.courseId)
+    const coursePurchases = (feesByStudent.get(studentId) || []).filter(
+      (f) => f.courseId && onlineCourseIds.has(f.courseId)
     );
     return { totalCourseFee, paidFee, pendingDue, coursePurchases };
   };
@@ -1188,12 +1471,15 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const getCertificateStatus = (studentId: string) => {
     const rate = getStudentAttendanceRate(studentId);
     const { pendingDue, totalCourseFee } = getStudentFeeSummary(studentId);
-    const offlineCourse = getStudentCourseIds(studentId)
-      .map((id) => state.courses.find((c) => c._id === id))
-      .find((c) => c && c.deliveryMode === "offline");
+    const enrolledCourseObjs = getStudentCourseIds(studentId)
+      .map((id) => courseById.get(id))
+      .filter((c): c is Course => Boolean(c));
+    const offlineCourse = enrolledCourseObjs.find((c) => c.deliveryMode === "offline");
+    const targetCourse = offlineCourse || enrolledCourseObjs[0];
+    const isOfflineStudent = Boolean(offlineCourse);
     const quizModules = state.modules.filter(
       (m) =>
-        m.courseId === offlineCourse?._id &&
+        m.courseId === targetCourse?._id &&
         state.quizzes.some((q) => q.moduleId === m._id && q.questions.length > 0)
     );
     const passed = quizModules.filter((m) =>
@@ -1203,12 +1489,16 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const openSubs = subs.filter((x) => x.status !== "approved").length;
 
     const checks: CertificateCheck[] = [
-      {
-        key: "attendance",
-        label: "75%+ attendance",
-        met: rate !== null && rate >= 75,
-        detail: rate === null ? "No classes marked yet" : `${rate}% so far`,
-      },
+      ...(isOfflineStudent
+        ? [
+            {
+              key: "attendance" as const,
+              label: "75%+ attendance",
+              met: rate !== null && rate >= 75,
+              detail: rate === null ? "No classes marked yet" : `${rate}% so far`,
+            },
+          ]
+        : []),
       {
         key: "quizzes",
         label: "All module quizzes passed",
@@ -1235,6 +1525,41 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     ];
     const metCount = checks.filter((c) => c.met).length;
     return { checks, eligible: metCount === checks.length, metCount };
+  };
+
+  const updateCourseSyllabus = (
+    courseId: string,
+    patch: Partial<Pick<CourseSyllabus, "tagline" | "outcomes" | "eligibilityNote">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      syllabi: prev.syllabi.map((s) =>
+        s.courseId === courseId ? { ...s, ...patch } : s
+      ),
+    }));
+  };
+
+  const exportStateJson = () => JSON.stringify(state, null, 2);
+
+  const importStateJson = (raw: string): { ok: boolean; error?: string } => {
+    try {
+      const parsed = JSON.parse(raw) as Partial<LMSState>;
+      if (
+        !Array.isArray(parsed.courses) ||
+        !Array.isArray(parsed.students) ||
+        !Array.isArray(parsed.batches)
+      ) {
+        return { ok: false, error: "Invalid FETA LMS backup file structure." };
+      }
+      setState((prev) => ({
+        ...prev,
+        ...parsed,
+        syllabi: parsed.syllabi || prev.syllabi,
+      }));
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Could not parse JSON backup file." };
+    }
   };
 
   const resetDemoData = () => {
@@ -1282,6 +1607,17 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         submitQuizAttempt,
         submitPractical,
         reviewSubmission,
+        resubmitPractical,
+        updateBatchHolidays,
+        updateStudentProfile,
+        togglePortfolioItem,
+        issueCertificate,
+        gradeAssessment,
+        addGuestLecture,
+        toggleGuestLectureAttendance,
+        deleteGuestLecture,
+        createSupportTicket,
+        updateSupportTicket,
         purchaseCourse,
         addAnnouncement,
         addReel,
@@ -1304,6 +1640,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         isStudentEnrolledInCourse,
         getCourseProgress,
         getStudentFeeSummary,
+        updateCourseSyllabus,
+        exportStateJson,
+        importStateJson,
         resetDemoData,
       }}
     >

@@ -1,0 +1,358 @@
+"use client";
+
+import { useState } from "react";
+import { CheckCircle2, LifeBuoy, Mic2, Plus, Trash2 } from "lucide-react";
+import { AppShell } from "@/components/layout/AppShell";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { FieldError } from "@/components/shared/FieldError";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { useLMS } from "@/context/LMSContext";
+import { validateNumberRange, validateRequired } from "@/lib/validation";
+import { toast } from "sonner";
+
+export default function AdminGuestLecturesPage() {
+  const {
+    batches,
+    students,
+    guestLectures,
+    supportTickets,
+    addGuestLecture,
+    toggleGuestLectureAttendance,
+    deleteGuestLecture,
+    updateSupportTicket,
+  } = useLMS();
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState({
+    courseId: "course_03_expert",
+    batchId: batches[0]?._id || "batch_feta_01",
+    dayNumber: 76,
+    title: "",
+    speakerName: "",
+    speakerRole: "",
+    scheduledDate: new Date().toISOString().slice(0, 10),
+  });
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+
+  const [replyTicketId, setReplyTicketId] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [replyStatus, setReplyStatus] = useState<"scheduled" | "resolved">("resolved");
+
+  const handleAddLecture = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextErrors = {
+      title: validateRequired(form.title, "Lecture title"),
+      speakerName: validateRequired(form.speakerName, "Speaker name"),
+      speakerRole: validateRequired(form.speakerRole, "Speaker role"),
+      dayNumber: validateNumberRange(Number(form.dayNumber), 1, 90, "Day number"),
+    };
+    setErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      toast.error("Please fix the highlighted fields.");
+      return;
+    }
+    addGuestLecture({
+      ...form,
+      dayNumber: Number(form.dayNumber),
+      title: form.title.trim(),
+      speakerName: form.speakerName.trim(),
+      speakerRole: form.speakerRole.trim(),
+    });
+    setCreateOpen(false);
+    setForm({
+      courseId: "course_03_expert",
+      batchId: batches[0]?._id || "batch_feta_01",
+      dayNumber: 76,
+      title: "",
+      speakerName: "",
+      speakerRole: "",
+      scheduledDate: new Date().toISOString().slice(0, 10),
+    });
+    toast.success("Guest lecture scheduled!");
+  };
+
+  return (
+    <AppShell portal="admin">
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              Guest Lectures &amp; Extended Support Queue
+            </h1>
+            <p className="text-sm text-slate-500">
+              Manage Course 03 Personality &amp; Guest Sessions (Days 76–79) and 8-Day Extended Support tickets.
+            </p>
+          </div>
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" /> Add Guest Lecture
+          </Button>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-12">
+          <Card className="lg:col-span-7">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Mic2 className="h-4 w-4 text-teal-600" /> Guest Lectures ({guestLectures.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {guestLectures.map((gl) => {
+                const batchStudents = students.filter((s) => s.batchId === gl.batchId);
+                return (
+                  <div
+                    key={gl._id}
+                    className="rounded-xl border border-slate-200 p-4 text-xs space-y-3 dark:border-slate-800"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <Badge variant="default" className="mb-1">Day {gl.dayNumber}</Badge>
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">{gl.title}</p>
+                        <p className="text-slate-500">
+                          {gl.speakerName} ({gl.speakerRole}) · {gl.scheduledDate}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-500"
+                        onClick={() => setDeleteTarget({ id: gl._id, title: gl.title })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {batchStudents.map((s) => {
+                        const present = gl.attendedStudentIds.includes(s._id);
+                        return (
+                          <button
+                            key={s._id}
+                            type="button"
+                            onClick={() => {
+                              toggleGuestLectureAttendance(gl._id, s._id);
+                              toast.info(`${s.name}: ${present ? "marked absent" : "marked attended"}`);
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
+                              present
+                                ? "border-emerald-500 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                                : "border-slate-200 text-slate-500 dark:border-slate-800"
+                            }`}
+                          >
+                            {present && <CheckCircle2 className="h-3 w-3" />}
+                            {s.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+
+          <Card className="lg:col-span-5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <LifeBuoy className="h-4 w-4 text-teal-600" /> Support &amp; Doubt Queue ({supportTickets.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {supportTickets.map((t) => {
+                const st = students.find((s) => s._id === t.studentId);
+                return (
+                  <div
+                    key={t._id}
+                    className="rounded-xl border border-slate-200 p-3.5 text-xs space-y-2 dark:border-slate-800"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {st?.name || "Student"} · {t.topic}
+                      </span>
+                      <Badge
+                        variant={
+                          t.status === "resolved"
+                            ? "success"
+                            : t.status === "scheduled"
+                            ? "default"
+                            : "warning"
+                        }
+                      >
+                        {t.status}
+                      </Badge>
+                    </div>
+                    <p className="text-slate-600 dark:text-slate-300">{t.message}</p>
+                    {t.preferredDate && (
+                      <p className="text-[11px] text-slate-500">Slot Requested: {t.preferredDate}</p>
+                    )}
+                    {t.adminReply && (
+                      <p className="rounded-lg bg-teal-50/70 p-2 text-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+                        Reply: {t.adminReply}
+                      </p>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setReplyTicketId(t._id);
+                        setReplyText(t.adminReply || "");
+                        setReplyStatus(t.type === "extended_support" ? "scheduled" : "resolved");
+                      }}
+                    >
+                      Reply / Update Status
+                    </Button>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule Guest Lecture</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleAddLecture} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold">Lecture Title *</label>
+              <Input
+                value={form.title}
+                onChange={(e) => {
+                  setErrors((p) => ({ ...p, title: null }));
+                  setForm({ ...form, title: e.target.value });
+                }}
+                aria-invalid={errors.title ? true : undefined}
+              />
+              <FieldError message={errors.title} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Speaker Name *</label>
+                <Input
+                  value={form.speakerName}
+                  onChange={(e) => {
+                    setErrors((p) => ({ ...p, speakerName: null }));
+                    setForm({ ...form, speakerName: e.target.value });
+                  }}
+                  aria-invalid={errors.speakerName ? true : undefined}
+                />
+                <FieldError message={errors.speakerName} />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Speaker Role *</label>
+                <Input
+                  value={form.speakerRole}
+                  onChange={(e) => {
+                    setErrors((p) => ({ ...p, speakerRole: null }));
+                    setForm({ ...form, speakerRole: e.target.value });
+                  }}
+                  aria-invalid={errors.speakerRole ? true : undefined}
+                />
+                <FieldError message={errors.speakerRole} />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Day # *</label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={form.dayNumber}
+                  onChange={(e) => setForm({ ...form, dayNumber: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Date</label>
+                <Input
+                  type="date"
+                  value={form.scheduledDate}
+                  onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Batch</label>
+                <Select
+                  value={form.batchId}
+                  onChange={(e) => setForm({ ...form, batchId: e.target.value })}
+                >
+                  {batches.map((b) => (
+                    <option key={b._id} value={b._id}>{b.code}</option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <Button type="submit" className="w-full">Schedule Lecture</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!replyTicketId} onOpenChange={(v) => !v && setReplyTicketId(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Respond to Support Ticket</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!replyTicketId) return;
+              if (!replyText.trim()) {
+                toast.error("Please enter a mentor reply.");
+                return;
+              }
+              updateSupportTicket(replyTicketId, {
+                status: replyStatus,
+                adminReply: replyText.trim(),
+              });
+              setReplyTicketId(null);
+              toast.success("Support ticket updated!");
+            }}
+            className="space-y-3"
+          >
+            <div>
+              <label className="text-xs font-semibold">Status</label>
+              <Select
+                value={replyStatus}
+                onChange={(e) => setReplyStatus(e.target.value as "scheduled" | "resolved")}
+              >
+                <option value="scheduled">Scheduled (Slot Confirmed)</option>
+                <option value="resolved">Resolved</option>
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Mentor Reply *</label>
+              <Textarea
+                rows={3}
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                placeholder="Write guidance or confirm slot timing..."
+              />
+            </div>
+            <Button type="submit" className="w-full">Save Response</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+        title={`Delete "${deleteTarget?.title}"?`}
+        description="This guest lecture and its attendance log will be removed."
+        confirmLabel="Delete Lecture"
+        destructive
+        onConfirm={() => {
+          if (deleteTarget) {
+            deleteGuestLecture(deleteTarget.id);
+            toast.success("Guest lecture deleted.");
+          }
+        }}
+      />
+    </AppShell>
+  );
+}
