@@ -475,8 +475,8 @@ export default function LandingPage() {
           </div>
 
           <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {courses
-              .filter((c) => c.published)
+            {publishedCourses
+              .slice(0, 3)
               .map((course, i) => {
                 const isEnrolled =
                   role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);

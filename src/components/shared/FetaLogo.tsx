@@ -26,22 +26,17 @@ export function FetaLogo({
         />
       </div>
       <div className="leading-none">
-        <div className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              "font-extrabold tracking-tight text-slate-900 dark:text-white",
-              size === "sm" ? "text-base" : size === "lg" ? "text-2xl" : "text-lg"
-            )}
-          >
-            FETA
-          </span>
-          <span className="rounded-md bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-            LMS
-          </span>
-        </div>
+        <span
+          className={cn(
+            "block font-extrabold tracking-tight text-slate-900 dark:text-white",
+            size === "sm" ? "text-base" : size === "lg" ? "text-2xl" : "text-lg"
+          )}
+        >
+          FETA
+        </span>
         {showSubtitle && (
-          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-            eCommerce Training Academy
+          <p className="mt-0.5 hidden sm:block text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            Fakhri e-Commerce Training Academy
           </p>
         )}
       </div>
