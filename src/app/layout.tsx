@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "next-themes";
 import { LMSProvider } from "@/context/LMSContext";
+import { PageTransition } from "@/components/shared/PageTransition";
 import { Toaster } from "sonner";
 import { Geist, Geist_Mono } from "next/font/google";
 
@@ -61,7 +62,7 @@ export default function RootLayout({
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <LMSProvider>
-            {children}
+            <PageTransition>{children}</PageTransition>
             <Toaster position="top-right" richColors closeButton />
           </LMSProvider>
         </ThemeProvider>

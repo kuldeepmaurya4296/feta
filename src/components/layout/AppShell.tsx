@@ -29,6 +29,7 @@ import {
 import { Command } from "cmdk";
 import { useLMS } from "@/context/LMSContext";
 import { FetaLogo } from "@/components/shared/FetaLogo";
+import { BrandLoader } from "@/components/shared/BrandLoader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -82,6 +83,15 @@ export function AppShell({
   const [cmdOpen, setCmdOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
+  const [switchingTo, setSwitchingTo] = useState<"admin" | "student" | null>(null);
+
+  const switchPortal = (target: "admin" | "student") => {
+    if (target === portal) return;
+    setSwitchingTo(target);
+    setTimeout(() => {
+      router.push(target === "admin" ? "/admin" : "/student");
+    }, 420);
+  };
 
   useEffect(() => {
     setRole(portal);
@@ -246,7 +256,7 @@ export function AppShell({
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
-                onClick={() => router.push("/admin")}
+                onClick={() => switchPortal("admin")}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
                   portal === "admin"
@@ -258,7 +268,7 @@ export function AppShell({
               </button>
               <button
                 type="button"
-                onClick={() => router.push("/student")}
+                onClick={() => switchPortal("student")}
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
                   portal === "student"
@@ -283,18 +293,13 @@ export function AppShell({
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {/* Wait for saved data so the demo seed doesn't flash before the user's own data. */}
-          {hydrated ? (
+          {switchingTo ? (
+            <BrandLoader variant={switchingTo} />
+          ) : hydrated ? (
             children
           ) : (
-            <div aria-busy="true" aria-label="Loading" className="space-y-4">
-              <div className="h-8 w-56 animate-pulse rounded-xl bg-slate-200/70 dark:bg-slate-800" />
-              <div className="h-36 animate-pulse rounded-3xl bg-slate-200/70 dark:bg-slate-800" />
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-24 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800" />
-                ))}
-              </div>
+            <div aria-busy="true" aria-label="Loading">
+              <BrandLoader variant={portal} />
             </div>
           )}
         </main>
