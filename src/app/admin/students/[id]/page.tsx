@@ -50,7 +50,12 @@ function Student360Content() {
   const enrolledCourseIds = getStudentCourseIds(student._id);
   const enrolledCourses = courses.filter((c) => enrolledCourseIds.includes(c._id));
 
-  const certificate = getCertificateStatus(student._id);
+  // Certificates are per course: admin picks which course to preview / issue.
+  const [certCourseChoice, setCertCourseChoice] = useState("");
+  const certCourseId = enrolledCourseIds.includes(certCourseChoice)
+    ? certCourseChoice
+    : getCertificateStatus(student._id).courseId ?? enrolledCourseIds[0] ?? "";
+  const certificate = getCertificateStatus(student._id, certCourseId);
   const certEligible = certificate.eligible;
   const [, setRefresh] = useState(0);
   const [certOpen, setCertOpen] = useState(false);
@@ -81,16 +86,32 @@ function Student360Content() {
             <ArrowLeft className="h-4 w-4" /> Back to Directory
           </Link>
           <div className="flex items-center gap-2">
-            <Badge variant={certEligible ? "success" : "warning"}>
+            {enrolledCourses.length > 1 && (
+              <select
+                value={certCourseId}
+                onChange={(e) => setCertCourseChoice(e.target.value)}
+                aria-label="Certificate course"
+                className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+              >
+                {enrolledCourses.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Badge variant={certificate.certificate ? "success" : certEligible ? "success" : "warning"}>
               <Award className="h-3.5 w-3.5" />
-              {certEligible
-                ? "Eligible for FETA Certificate"
-                : `Certificate: ${certificate.metCount} of 4 done`}
+              {certificate.certificate
+                ? `Issued ${certificate.certificate.certificateNo}`
+                : certEligible
+                ? "Eligible for certificate"
+                : `Certificate: ${certificate.metCount} of ${certificate.checks.length} done`}
             </Badge>
             <Button size="sm" variant="outline" onClick={() => setCertOpen(true)}>
               Preview Certificate
             </Button>
-            {!student.certificateNo && (
+            {!certificate.certificate && certificate.courseId && (
               <Button
                 size="sm"
                 onClick={() => setConfirmIssueCert(true)}
@@ -328,9 +349,10 @@ function Student360Content() {
         open={certOpen}
         onOpenChange={setCertOpen}
         student={student}
-        course={enrolledCourses.find((c) => c.deliveryMode === "offline") || enrolledCourses[0]}
+        course={courses.find((c) => c._id === certCourseId)}
         checks={certificate.checks}
         eligible={certEligible}
+        certificate={certificate.certificate}
       />
       <ConfirmDialog
         open={deleteOpen}
@@ -449,10 +471,10 @@ function Student360Content() {
         open={confirmIssueCert}
         onOpenChange={setConfirmIssueCert}
         title="Issue Official FETA Certificate?"
-        description={`Generate an official certificate number and issue date for ${student.name} (${student.rollNo}).`}
+        description={`Generate an official certificate for ${student.name} (${student.rollNo}) — ${courses.find((c) => c._id === certCourseId)?.title ?? "course"}.${certEligible ? "" : " Not every condition is met yet; issue only if FETA has approved it."}`}
         confirmLabel="Issue Certificate"
         onConfirm={() => {
-          const certNo = issueCertificate(student._id);
+          const certNo = issueCertificate(student._id, certCourseId);
           setConfirmIssueCert(false);
           toast.success(`Issued Certificate ${certNo}!`);
         }}

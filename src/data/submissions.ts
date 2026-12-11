@@ -38,4 +38,16 @@ export const initialSubmissions: PracticalSubmission[] = [
     reviewedAt: "2026-12-07T11:00:00Z",
     submittedAt: "2026-12-05T14:00:00Z",
   },
+  {
+    _id: "sub_04",
+    studentId: "stu_08",
+    lessonId: "les_course_03_expert_online_d5",
+    moduleId: "mod_c3o_1",
+    projectUrl: "https://docs.google.com/document/d/demo-imran-file-structure",
+    notes: "Organised course folders and Google Drive sharing as shown in the recording.",
+    status: "approved",
+    adminFeedback: "Neat folder structure — well done.",
+    reviewedAt: "2026-12-07T10:00:00Z",
+    submittedAt: "2026-12-06T21:30:00Z",
+  },
 ];

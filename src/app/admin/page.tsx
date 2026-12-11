@@ -40,7 +40,7 @@ export default function AdminDashboardPage() {
     attendance,
     submissions,
     announcements,
-    getStudentPaidAmount,
+    getStudentFeeSummary,
     getStudentAttendanceRate,
     reviewSubmission,
     addAnnouncement,
@@ -76,11 +76,11 @@ export default function AdminDashboardPage() {
     : 0;
 
   const chartData = students.slice(0, 7).map((s) => {
-    const paid = getStudentPaidAmount(s._id);
+    const fee = getStudentFeeSummary(s._id);
     return {
       name: s.name.split(" ")[0],
-      Paid: paid,
-      Pending: Math.max(0, s.totalFee - paid),
+      Paid: fee.paidFee,
+      Pending: fee.pendingDue,
     };
   });
 
@@ -98,11 +98,10 @@ export default function AdminDashboardPage() {
   });
 
   const dueStudents = students
-    .map((s) => ({
-      student: s,
-      paid: getStudentPaidAmount(s._id),
-      due: Math.max(0, s.totalFee - getStudentPaidAmount(s._id)),
-    }))
+    .map((s) => {
+      const fee = getStudentFeeSummary(s._id);
+      return { student: s, paid: fee.paidFee, due: fee.pendingDue };
+    })
     .filter((item) => item.due > 0);
 
   const handleAddAnnouncement = (e: React.FormEvent) => {

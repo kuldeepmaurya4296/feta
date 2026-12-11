@@ -1,172 +1,362 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, HelpCircle, Lock, Unlock } from "lucide-react";
+import {
+  ArrowRight,
+  Award,
+  BookOpen,
+  CalendarCheck,
+  CheckCircle2,
+  Compass,
+  Gauge,
+  PlayCircle,
+  SearchX,
+  Timer,
+} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { CourseCard } from "@/components/shared/CourseCard";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { FilterBar } from "@/components/shared/FilterBar";
+import { StatCard } from "@/components/shared/StatCard";
 import { buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
-import { toast } from "sonner";
+import { requiresAttendance } from "@/data";
+import { useQueryState } from "@/hooks/useQueryState";
+import { FORMAT_OPTIONS, LEVEL_OPTIONS, categoriesWithCounts, matchesCourseFilters } from "@/lib/courseFilters";
+import { recommendCourses } from "@/lib/studentSelectors";
+import { cn } from "@/lib/utils";
 
-export default function StudentCoursesRoadmapPage() {
+type CourseStatus = "not_started" | "in_progress" | "completed";
+
+const STATUS_TABS: { value: "" | CourseStatus; label: string }[] = [
+  { value: "", label: "All" },
+  { value: "in_progress", label: "In progress" },
+  { value: "not_started", label: "Not started" },
+  { value: "completed", label: "Completed" },
+];
+
+const STATUS_BADGE: Record<CourseStatus, { label: string; variant: "secondary" | "warning" | "success" }> = {
+  not_started: { label: "Not started", variant: "secondary" },
+  in_progress: { label: "In progress", variant: "warning" },
+  completed: { label: "Completed", variant: "success" },
+};
+
+const FILTER_KEYS = ["q", "cat", "format", "level", "status", "sort"] as const;
+
+function MyCoursesContent() {
   const {
     activeStudent,
     courses,
-    modules,
+    categories,
     lessons,
-    quizzes,
+    enrollments,
     getStudentCourseIds,
-    isModuleUnlockedForStudent,
+    getCourseProgress,
+    getStudentAttendanceRate,
+    getStudentCertificates,
+    studentHasAttendance,
   } = useLMS();
-
-  const [shakeId, setShakeId] = useState<string | null>(null);
+  const { values, setValues, clear } = useQueryState(FILTER_KEYS);
 
   const myCourseIds = getStudentCourseIds(activeStudent._id);
-  const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
+  const certificates = getStudentCertificates(activeStudent._id);
+
+  // One row per owned course with everything the cards and analytics need.
+  const rows = courses
+        .filter((c) => myCourseIds.includes(c._id))
+        .map((course) => {
+          const progress = getCourseProgress(activeStudent._id, course._id);
+          const certified = certificates.some((c) => c.courseId === course._id);
+          const status: CourseStatus =
+            certified || (progress.totalLessons > 0 && progress.percentage === 100)
+              ? "completed"
+              : progress.completedLessons > 0
+              ? "in_progress"
+              : "not_started";
+          const nextLesson = lessons
+            .filter((l) => l.courseId === course._id && !activeStudent.completedLessonIds.includes(l._id))
+            .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order)[0];
+          const enrolledAt =
+            enrollments.find((e) => e.studentId === activeStudent._id && e.courseId === course._id)?.enrolledAt ??
+            activeStudent.joinedAt;
+          const attendance = requiresAttendance(course)
+            ? getStudentAttendanceRate(activeStudent._id, course._id)
+            : undefined;
+          return { course, progress, status, nextLesson, enrolledAt, attendance };
+        });
+
+  const filtered = rows
+    .filter((r) => matchesCourseFilters(r.course, categories, values))
+    .filter((r) => !values.status || r.status === values.status)
+    .sort((a, b) => {
+      if (values.sort === "progress") return b.progress.percentage - a.progress.percentage;
+      if (values.sort === "title") return a.course.title.localeCompare(b.course.title);
+      return b.enrolledAt.localeCompare(a.enrolledAt); // recently enrolled first
+    });
+
+  // Analytics strip
+  const totalLessons = rows.reduce((s, r) => s + r.progress.totalLessons, 0);
+  const doneLessons = rows.reduce((s, r) => s + r.progress.completedLessons, 0);
+  const avgProgress = rows.length
+    ? Math.round(rows.reduce((s, r) => s + r.progress.percentage, 0) / rows.length)
+    : 0;
+  const count = (s: CourseStatus) => rows.filter((r) => r.status === s).length;
+  const showAttendance = studentHasAttendance(activeStudent._id);
+  const overallAttendance = getStudentAttendanceRate(activeStudent._id);
+
+  const recommendations = recommendCourses({
+    courses,
+    categories,
+    ownedCourseIds: myCourseIds,
+    completedCourseIds: rows.filter((r) => r.status === "completed").map((r) => r.course._id),
+    limit: 3,
+  });
+
+  const ownedCourses = rows.map((r) => r.course);
+  const categoryOptions = categoriesWithCounts(categories, ownedCourses).map(({ category }) => ({
+    value: category._id,
+    label: category.name,
+  }));
 
   return (
-    <AppShell portal="student">
-      <div className="space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              My Courses & Module Unlock Roadmap
-            </h1>
-            <p className="text-sm text-slate-500">
-              Complete lessons and pass module quizzes to unlock the next stage.
-            </p>
-          </div>
-          <Link
-            href="/student/explore"
-            className={buttonVariants({ variant: "outline" })}
-          >
-            Browse More Courses
-          </Link>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight">My Courses</h1>
+          <p className="text-sm text-slate-500">Your learning at a glance. Open a course for its full learning path.</p>
+        </div>
+        <Link href="/student/explore" className={buttonVariants({ variant: "outline" })}>
+          <Compass className="h-4 w-4" /> Explore Courses
+        </Link>
+      </div>
+
+      {/* Analytics */}
+      <div className={cn("grid gap-4 sm:grid-cols-2", showAttendance ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
+        <StatCard
+          index={0}
+          title="Enrolled"
+          value={rows.length}
+          subtitle={`${count("in_progress")} in progress · ${count("not_started")} not started`}
+          icon={BookOpen}
+          accent="teal"
+        />
+        <StatCard
+          index={1}
+          title="Completed"
+          value={count("completed")}
+          subtitle={`${certificates.length} certificate${certificates.length === 1 ? "" : "s"} earned`}
+          icon={Award}
+          accent="emerald"
+        />
+        <StatCard
+          index={2}
+          title="Lessons Done"
+          value={`${doneLessons}/${totalLessons}`}
+          subtitle="Across all courses"
+          icon={CheckCircle2}
+          accent="navy"
+        />
+        <StatCard
+          index={3}
+          title="Average Progress"
+          value={`${avgProgress}%`}
+          subtitle="Mean of your courses"
+          icon={Gauge}
+          accent="amber"
+        />
+        {showAttendance && (
+          <StatCard
+            index={4}
+            title="Attendance"
+            value={overallAttendance === null ? "—" : `${overallAttendance}%`}
+            subtitle="Classroom & live classes (75%+ needed)"
+            icon={CalendarCheck}
+            accent={overallAttendance !== null && overallAttendance < 75 ? "amber" : "teal"}
+          />
+        )}
+      </div>
+
+      {/* Status tabs + filters */}
+      <section className="space-y-4" aria-label="My enrolled courses">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Course status">
+          {STATUS_TABS.map((t) => {
+            const selected = values.status === t.value;
+            const n = t.value ? count(t.value) : rows.length;
+            return (
+              <button
+                key={t.label}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setValues({ status: t.value })}
+                className={cn(
+                  "rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer",
+                  selected
+                    ? "bg-teal-600 text-white"
+                    : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300"
+                )}
+              >
+                {t.label} ({n})
+              </button>
+            );
+          })}
         </div>
 
-        {myCourses.map((course) => {
-          const courseMods = modules
-            .filter((m) => m.courseId === course._id)
-            .sort((a, b) => a.order - b.order);
+        <FilterBar
+          search={values.q}
+          onSearch={(q) => setValues({ q })}
+          placeholder="Search my courses"
+          values={values}
+          onChange={(key, value) => setValues({ [key]: value })}
+          onClear={clear}
+          resultLabel={`${filtered.length} of ${rows.length} courses`}
+          selects={[
+            { key: "cat", label: "Category", options: categoryOptions },
+            { key: "format", label: "Format", options: FORMAT_OPTIONS },
+            { key: "level", label: "Level", options: LEVEL_OPTIONS.map((l) => ({ value: l, label: l })) },
+            {
+              key: "sort",
+              label: "Sort",
+              options: [
+                { value: "progress", label: "Most progress" },
+                { value: "title", label: "Title A–Z" },
+              ],
+            },
+          ]}
+        />
 
-          return (
-            <div key={course._id} className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
-                <div>
-                  <Badge>{course.category}</Badge>
-                  <h2 className="mt-1 text-xl font-extrabold">{course.title}</h2>
-                </div>
-                <Link
-                  href={`/student/learn/${course._id}`}
-                  className={buttonVariants({ size: "sm" })}
-                >
-                  Open Course Player <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                {courseMods.map((mod) => {
-                  const lockState = isModuleUnlockedForStudent(
-                    mod._id,
-                    activeStudent._id
-                  );
-                  const modLessons = lessons.filter((l) => l.moduleId === mod._id);
-                  const doneCount = modLessons.filter((l) =>
-                    activeStudent.completedLessonIds.includes(l._id)
-                  ).length;
-                  const pct = modLessons.length
-                    ? Math.round((doneCount / modLessons.length) * 100)
-                    : 0;
-                  const modQuiz = quizzes.find((q) => q.moduleId === mod._id);
-
-                  return (
-                    <motion.div
-                      key={mod._id}
-                      animate={
-                        shakeId === mod._id ? { x: [0, -8, 8, -6, 6, 0] } : {}
-                      }
-                      transition={{ duration: 0.35 }}
-                      onClick={() => {
-                        if (!lockState.unlocked) {
-                          setShakeId(mod._id);
-                          setTimeout(() => setShakeId(null), 400);
-                          toast.warning(lockState.reason);
-                        }
-                      }}
-                      className={`relative rounded-2xl border p-5 transition-all ${
-                        lockState.unlocked
-                          ? "border-teal-200 bg-white shadow-sm dark:border-teal-900/60 dark:bg-slate-900"
-                          : "border-slate-200 bg-slate-100/80 opacity-85 cursor-not-allowed dark:border-slate-800 dark:bg-slate-900/50"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <span className="text-xs font-bold text-teal-600">
-                            {mod.dayRange}
-                          </span>
-                          <h3 className="mt-0.5 font-bold text-slate-900 dark:text-white">
-                            {mod.title}
-                          </h3>
-                        </div>
-                        {lockState.unlocked ? (
-                          <Badge variant="success">
-                            <Unlock className="h-3 w-3" /> Unlocked
-                          </Badge>
-                        ) : (
-                          <Badge variant="warning">
-                            <Lock className="h-3 w-3" /> Locked
-                          </Badge>
-                        )}
-                      </div>
-
-                      <p className="mt-1.5 text-xs text-slate-500">
-                        {mod.description}
+        {rows.length === 0 ? (
+          <EmptyState
+            icon={BookOpen}
+            title="You haven't enrolled in a course yet"
+            description="Pick a course below or browse the full catalogue."
+            action={
+              <Link href="/student/explore" className={buttonVariants()}>
+                Explore Courses
+              </Link>
+            }
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="No courses match these filters"
+            action={
+              <button type="button" onClick={clear} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Clear filters
+              </button>
+            }
+          />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map(({ course, progress, status, nextLesson, attendance }) => (
+              <CourseCard
+                key={course._id}
+                course={course}
+                categories={categories}
+                href={`/student/courses/${course._id}`}
+                progress={progress.percentage}
+                statusLabel={STATUS_BADGE[status].label}
+                statusVariant={STATUS_BADGE[status].variant}
+                meta={
+                  <div className="space-y-0.5">
+                    <p>
+                      {progress.completedLessons}/{progress.totalLessons} lessons
+                      {attendance !== undefined && ` · Attendance ${attendance === null ? "—" : `${attendance}%`}`}
+                    </p>
+                    {nextLesson && status !== "completed" && (
+                      <p className="truncate">
+                        Next: Day {nextLesson.dayNumber} · {nextLesson.title}
                       </p>
-
-                      {lockState.unlocked ? (
-                        <div className="mt-4 space-y-3">
-                          <div>
-                            <div className="flex justify-between text-[11px] font-semibold mb-1">
-                              <span>
-                                {doneCount}/{modLessons.length} Lessons Completed
-                              </span>
-                              <span>{pct}%</span>
-                            </div>
-                            <Progress value={pct} />
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <Link
-                              href={`/student/learn/${course._id}`}
-                              className={buttonVariants({ size: "sm" })}
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Study Lessons
-                            </Link>
-                            {modQuiz && (
-                              <Link
-                                href={`/student/quiz/${mod._id}`}
-                                className={buttonVariants({ size: "sm", variant: "mint" })}
-                              >
-                                <HelpCircle className="h-3.5 w-3.5" /> Take Unlock Quiz
-                              </Link>
-                            )}
-                          </div>
-                        </div>
+                    )}
+                  </div>
+                }
+                actions={
+                  <>
+                    <Link
+                      href={`/student/courses/${course._id}`}
+                      className={cn(buttonVariants({ variant: "outline", size: "sm" }), "flex-1")}
+                    >
+                      Details
+                    </Link>
+                    <Link
+                      href={
+                        nextLesson
+                          ? `/student/learn/${course._id}?lesson=${nextLesson._id}`
+                          : `/student/learn/${course._id}`
+                      }
+                      className={cn(buttonVariants({ size: "sm" }), "flex-1")}
+                    >
+                      {status === "completed" ? (
+                        "Revise"
+                      ) : status === "not_started" ? (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5" /> Start
+                        </>
                       ) : (
-                        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
-                          🔒 {lockState.reason}
-                        </div>
+                        <>
+                          <Timer className="h-3.5 w-3.5" /> Continue
+                        </>
                       )}
-                    </motion.div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                    </Link>
+                  </>
+                }
+              />
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Recommended */}
+      <section className="space-y-4 border-t border-slate-200 pt-8 dark:border-slate-800" aria-label="Recommended courses">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-extrabold">Recommended for you</h2>
+            <p className="text-xs text-slate-500">Based on the courses you are taking.</p>
+          </div>
+          <Link href="/student/explore" className={buttonVariants({ variant: "mint", size: "sm" })}>
+            View all courses <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        {recommendations.length === 0 ? (
+          <EmptyState
+            icon={Award}
+            title="You own every course we offer"
+            description="New FETA courses will show up here."
+          />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {recommendations.map(({ course, reason }) => (
+              <CourseCard
+                key={course._id}
+                course={course}
+                categories={categories}
+                href={`/student/explore/${course._id}`}
+                reason={reason}
+                showPrice
+                actions={
+                  <Link
+                    href={`/student/explore/${course._id}`}
+                    className={cn(buttonVariants({ size: "sm" }), "flex-1")}
+                  >
+                    View course <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                }
+              />
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default function StudentMyCoursesPage() {
+  return (
+    <AppShell portal="student">
+      <Suspense fallback={null}>
+        <MyCoursesContent />
+      </Suspense>
     </AppShell>
   );
 }

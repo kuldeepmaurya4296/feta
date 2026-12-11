@@ -1,6 +1,6 @@
 import { CourseModule } from "./types";
 
-export const initialModules: CourseModule[] = [
+const classroomModules: CourseModule[] = [
   // ============================================================================
   // COURSE 01: Amazon Business Launchpad (30 Days — 2 Phases)
   // ============================================================================
@@ -165,33 +165,36 @@ export const initialModules: CourseModule[] = [
     passingScore: 75,
     createdAt: "2026-11-10T08:00:00Z",
   },
+];
 
-  // ============================================================================
-  // COURSE 03 ONLINE: Digital Commerce Expert (Online Recorded Edition)
-  // ============================================================================
-  {
-    _id: "mod_c3o_1",
-    courseId: "course_03_expert_online",
-    order: 1,
-    title: "Module 1: Computer Basics & Canva Designing with AI",
-    description:
-      "Recorded video walkthroughs covering MS Excel catalog sheets, Canva Brand Kits, AI creatives, and Amazon A+ Content banners.",
-    dayRange: "Days 1 – 16",
-    unlockRule: "open",
-    passingScore: 60,
-    createdAt: "2026-11-15T08:00:00Z",
-  },
-  {
-    _id: "mod_c3o_2",
-    courseId: "course_03_expert_online",
-    order: 2,
-    title: "Module 2: Amazon Marketplace, FBA & Digital Marketing",
-    description:
-      "Recorded step-by-step labs on Seller Central, single/bulk listings, APOB & FBA shipments, Sponsored Ads, Account Health POA, and Meta Ads.",
-    dayRange: "Days 17 – 90",
-    unlockRule: "quiz_gated",
-    prerequisiteModuleId: "mod_c3o_1",
-    passingScore: 70,
-    createdAt: "2026-11-15T08:00:00Z",
-  },
+/** Same modules, re-used for the live-online and recorded editions of a program. */
+function editionModules(
+  baseCourseId: string,
+  courseId: string,
+  idFrom: string,
+  idTo: string,
+  describe: (m: CourseModule) => string
+): CourseModule[] {
+  return classroomModules
+    .filter((m) => m.courseId === baseCourseId)
+    .map((m) => ({
+      ...m,
+      _id: m._id.replace(idFrom, idTo),
+      courseId,
+      prerequisiteModuleId: m.prerequisiteModuleId?.replace(idFrom, idTo),
+      description: describe(m),
+      createdAt: "2026-11-15T08:00:00Z",
+    }));
+}
+
+export const initialModules: CourseModule[] = [
+  ...classroomModules,
+  // Amazon Professional (Live Online) — 4 modules, taught in live evening classes
+  ...editionModules("course_02_professional", "course_02_professional_live", "mod_c2_", "mod_c2l_", (m) =>
+    `Live online: ${m.description}`
+  ),
+  // Digital Commerce Expert (Online Recorded) — 6 modules of recorded lessons
+  ...editionModules("course_03_expert", "course_03_expert_online", "mod_c3_", "mod_c3o_", (m) =>
+    `Recorded video lessons: ${m.description}`
+  ),
 ];

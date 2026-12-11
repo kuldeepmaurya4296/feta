@@ -29,7 +29,7 @@ function StudentProfileInner() {
   } = useLMS();
 
   const batch = batches.find((b) => b._id === activeStudent.batchId);
-  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] || "course_03_expert";
+  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] ?? "";
   const syllabus = getSyllabus(primaryCourseId);
 
   const [form, setForm] = useState({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -13,11 +13,14 @@ import {
   Download,
   Globe,
   GraduationCap,
+  Home,
   Layers,
   LayoutDashboard,
   LifeBuoy,
+  Medal,
   Mic2,
   Moon,
+  MoreHorizontal,
   RotateCcw,
   Search,
   Shield,
@@ -33,31 +36,37 @@ import { BrandLoader } from "@/components/shared/BrandLoader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { buildStudentNav, StudentNavItem } from "@/lib/studentSelectors";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-// `short` is the label used in the phone bottom bar (no truncation).
-const adminNav = [
-  { href: "/admin", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+// `short` is the label used in the phone bottom bar; `primary` items show there, the rest under "More".
+const adminNav: StudentNavItem[] = [
+  { href: "/admin", label: "Dashboard", short: "Home", icon: LayoutDashboard, primary: true },
   { href: "/admin/batches", label: "Batches", short: "Batches", icon: Layers },
-  { href: "/admin/students", label: "Students", short: "Students", icon: Users },
-  { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
-  { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
+  { href: "/admin/students", label: "Students", short: "Students", icon: Users, primary: true },
+  { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck, primary: true },
+  { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard, primary: true },
   { href: "/admin/courses", label: "Courses", short: "Courses", icon: BookOpen },
   { href: "/admin/assessments", label: "Assessments", short: "Assess.", icon: ClipboardCheck },
   { href: "/admin/guest-lectures", label: "Guest Lectures", short: "Guests", icon: Mic2 },
   { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
 ];
 
-const studentNav = [
-  { href: "/student", label: "My Dashboard", short: "Home", icon: LayoutDashboard },
-  { href: "/student/courses", label: "My Courses", short: "Courses", icon: BookOpen },
-  { href: "/student/explore", label: "Explore Courses", short: "Explore", icon: Compass },
-  { href: "/student/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck },
-  { href: "/student/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard },
-  { href: "/student/support", label: "Support & Doubts", short: "Support", icon: LifeBuoy },
-  { href: "/student/profile", label: "My Profile", short: "Profile", icon: User },
-];
+const STUDENT_ICONS = {
+  home: Home,
+  courses: BookOpen,
+  explore: Compass,
+  attendance: CalendarCheck,
+  fees: CreditCard,
+  certificates: Medal,
+  support: LifeBuoy,
+  profile: User,
+};
+
+function isActive(pathname: string, href: string) {
+  return pathname === href || (href !== "/admin" && href !== "/student" && pathname.startsWith(href));
+}
 
 export function AppShell({
   portal,
@@ -79,8 +88,12 @@ export function AppShell({
     importStateJson,
     resetDemoData,
     hydrated,
+    studentHasAttendance,
+    getStudentCertificates,
+    getStudentFeeSummary,
   } = useLMS();
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
   const [switchingTo, setSwitchingTo] = useState<"admin" | "student" | null>(null);
@@ -108,7 +121,20 @@ export function AppShell({
     return () => window.removeEventListener("keydown", down);
   }, []);
 
+  // The student menu adapts per student (Attendance only for offline/live, certificate count, fee-due dot).
+  const studentNav = useMemo(
+    () =>
+      buildStudentNav(STUDENT_ICONS, {
+        hasAttendance: studentHasAttendance(activeStudent._id),
+        issuedCertificates: getStudentCertificates(activeStudent._id).length,
+        feeDue: getStudentFeeSummary(activeStudent._id).pendingDue > 0,
+      }),
+    [activeStudent._id, studentHasAttendance, getStudentCertificates, getStudentFeeSummary]
+  );
   const navItems = portal === "admin" ? adminNav : studentNav;
+  const primaryItems = navItems.filter((i) => i.primary);
+  const moreItems = navItems.filter((i) => !i.primary);
+  const moreActive = moreItems.some((i) => isActive(pathname, i.href));
 
   return (
     <div className="min-h-screen flex bg-slate-50/70 dark:bg-slate-950">
@@ -126,15 +152,12 @@ export function AppShell({
           </p>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active =
-              pathname === item.href ||
-              (item.href !== "/admin" &&
-                item.href !== "/student" &&
-                pathname.startsWith(item.href));
+            const active = isActive(pathname, item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all",
                   active
@@ -143,7 +166,20 @@ export function AppShell({
                 )}
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                <span className="flex-1">{item.label}</span>
+                {item.badge && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[10px] font-bold",
+                      active ? "bg-white/25 text-white" : "bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300"
+                    )}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+                {item.dot && (
+                  <span className="h-2 w-2 rounded-full bg-amber-500" aria-label="Payment due" />
+                )}
               </Link>
             );
           })}
@@ -310,28 +346,69 @@ export function AppShell({
         aria-label="Mobile navigation"
         className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
-        {navItems.map((item) => {
+        {primaryItems.map((item) => {
           const Icon = item.icon;
-          const active =
-            pathname === item.href ||
-            (item.href !== "/admin" &&
-              item.href !== "/student" &&
-              pathname.startsWith(item.href));
+          const active = isActive(pathname, item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold",
+                "relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold",
                 active ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
               )}
             >
               <Icon className="h-4 w-4" />
               <span className="whitespace-nowrap">{item.short}</span>
+              {item.dot && <span className="absolute right-1/3 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
             </Link>
           );
         })}
+        {moreItems.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold cursor-pointer",
+              moreActive ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
+            )}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+            <span className="whitespace-nowrap">More</span>
+          </button>
+        )}
       </nav>
+
+      {/* Mobile "More" menu */}
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent className="max-w-sm p-4">
+          <DialogTitle className="text-sm">More</DialogTitle>
+          <div className="mt-2 grid gap-1">
+            {moreItems.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMoreOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold",
+                    active
+                      ? "bg-teal-600 text-white"
+                      : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span className="flex-1">{item.label}</span>
+                  {item.badge && <span className="text-xs font-bold">{item.badge}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Command Palette Dialog */}
       <Dialog open={cmdOpen} onOpenChange={setCmdOpen}>

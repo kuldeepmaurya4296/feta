@@ -1,6 +1,6 @@
 import { AttendanceRecord } from "./types";
 
-export const initialAttendance: AttendanceRecord[] = [
+const markedAttendance: AttendanceRecord[] = [
   // Dec 02
   { _id: "att_01", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-02", status: "present", dayNumber: 12, topicTitle: "Canva Fundamentals & Workspace", markedBy: "Admin", createdAt: "2026-12-02T11:10:00Z" },
   { _id: "att_02", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-02", status: "present", dayNumber: 12, topicTitle: "Canva Fundamentals & Workspace", markedBy: "Admin", createdAt: "2026-12-02T11:10:00Z" },
@@ -36,3 +36,37 @@ export const initialAttendance: AttendanceRecord[] = [
   { _id: "att_24", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-07", status: "present", dayNumber: 6, topicTitle: "Policy, Guidelines & Pricing", markedBy: "Admin", createdAt: "2026-12-07T15:10:00Z" },
   { _id: "att_25", studentId: "stu_06", batchId: "batch_feta_01", date: "2026-10-15", status: "present", dayNumber: 1, topicTitle: "FETA Orientation", markedBy: "Admin", createdAt: "2026-10-15T11:10:00Z" },
 ];
+
+/** Batch → the course it teaches, so every record knows its course. */
+const BATCH_COURSE: Record<string, string> = {
+  batch_feta_00: "course_03_expert",
+  batch_feta_01: "course_03_expert",
+  batch_feta_02: "course_02_professional",
+  batch_feta_03: "course_01_launchpad",
+  batch_feta_live_01: "course_02_professional_live",
+};
+
+export const initialAttendance: AttendanceRecord[] = [
+  ...markedAttendance.map((a) => ({
+    ...a,
+    courseId: a.courseId || BATCH_COURSE[a.batchId],
+    source: a.source || ("manual" as const),
+  })),
+  // Live class Day 1 (live_01) — auto: watched 80% → present
+  {
+    _id: "att_live_01",
+    studentId: "stu_09",
+    batchId: "batch_feta_live_01",
+    courseId: "course_02_professional_live",
+    date: "2026-12-08",
+    status: "present",
+    source: "auto_live",
+    watchedPercent: 80,
+    liveSessionId: "live_01",
+    dayNumber: 1,
+    topicTitle: "FETA Orientation & E-Commerce Introduction",
+    markedBy: "Auto (live watch time)",
+    createdAt: "2026-12-08T16:00:00Z",
+  },
+];
+

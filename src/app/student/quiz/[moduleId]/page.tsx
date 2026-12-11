@@ -18,11 +18,17 @@ import { cn } from "@/lib/utils";
 function ModuleQuizArenaContent() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt } = useLMS();
+  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt, isStudentEnrolledInCourse } = useLMS();
   const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
 
   const quiz = quizzes.find((q) => q.moduleId === params.moduleId);
   const mod = modules.find((m) => m._id === params.moduleId);
+  const enrolled = mod ? isStudentEnrolledInCourse(activeStudent._id, mod.courseId) : false;
+
+  // Quizzes belong to bought courses only; others go to the in-panel preview.
+  useEffect(() => {
+    if (mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
+  }, [mod, enrolled, router]);
   const priorAttemptsList = quiz
     ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id)
     : [];
@@ -70,7 +76,7 @@ function ModuleQuizArenaContent() {
   }, [quiz, submitQuizAttempt, activeStudent._id, answers]);
 
   useEffect(() => {
-    if (!quiz || result) return;
+    if (!quiz || result || !enrolled) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
@@ -82,7 +88,7 @@ function ModuleQuizArenaContent() {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [quiz, result, handleFinish]);
+  }, [quiz, result, handleFinish, enrolled]);
 
   if (!quiz || !mod) {
     return (
@@ -93,6 +99,14 @@ function ModuleQuizArenaContent() {
             Back to My Courses
           </Link>
         </div>
+      </AppShell>
+    );
+  }
+
+  if (!enrolled) {
+    return (
+      <AppShell portal="student">
+        <p className="p-8 text-sm text-slate-500">Opening course preview…</p>
       </AppShell>
     );
   }

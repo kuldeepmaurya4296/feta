@@ -24,6 +24,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { MediaUploader } from "@/components/shared/MediaUploader";
 import { RichTextEditor } from "@/components/shared/RichTextEditor";
+import { CategoryManager } from "@/components/admin/CategoryManager";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +34,9 @@ import { useLMS } from "@/context/LMSContext";
 import {
   Course,
   CourseDeliveryMode,
+  CourseFormat,
+  CourseLevel,
+  getCourseFormat,
   CourseModule,
   CourseProgressionMode,
   Lesson,
@@ -63,6 +67,7 @@ export default function AdminCoursesCMSPage() {
     updateLesson,
     deleteLesson,
     updateModuleRule,
+    categories,
   } = useLMS();
 
   const [query, setQuery] = useState("");
@@ -74,6 +79,7 @@ export default function AdminCoursesCMSPage() {
 
   // Modals
   const [courseModal, setCourseModal] = useState(false);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
 
   const [moduleModal, setModuleModal] = useState(false);
@@ -95,9 +101,13 @@ export default function AdminCoursesCMSPage() {
     title: "",
     subtitle: "",
     category: "eCommerce",
+    categoryId: "",
+    format: "offline" as CourseFormat,
+    tagsText: "",
+    durationDays: 30,
     deliveryMode: "offline" as CourseDeliveryMode,
     progressionMode: "sequential" as CourseProgressionMode,
-    level: "All Levels" as "Beginner" | "Intermediate" | "All Levels",
+    level: "All Levels" as CourseLevel,
     duration: "30 Days",
     badgeText: "New Program",
     thumbnailUrl: "",
@@ -171,6 +181,10 @@ export default function AdminCoursesCMSPage() {
       title: "",
       subtitle: "",
       category: "eCommerce",
+      categoryId: [...categories].sort((a, b) => a.order - b.order)[0]?._id ?? "",
+      format: "offline",
+      tagsText: "",
+      durationDays: 30,
       deliveryMode: "offline",
       progressionMode: "sequential",
       level: "All Levels",
@@ -195,6 +209,10 @@ export default function AdminCoursesCMSPage() {
       title: c.title,
       subtitle: c.subtitle,
       category: c.category,
+      categoryId: c.categoryId ?? "",
+      format: getCourseFormat(c),
+      tagsText: (c.tags ?? []).join(", "),
+      durationDays: c.durationDays ?? (Number.parseInt(c.duration, 10) || 30),
       deliveryMode: c.deliveryMode,
       progressionMode: c.progressionMode || "sequential",
       level: c.level,
@@ -219,11 +237,21 @@ export default function AdminCoursesCMSPage() {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const cat = categories.find((c) => c._id === courseForm.categoryId);
+    const tags = courseForm.tagsText
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
     const payload = {
       title: courseForm.title,
       subtitle: courseForm.subtitle || "Practical FETA skill track.",
-      category: courseForm.category,
-      deliveryMode: courseForm.deliveryMode,
+      category: cat?.name ?? courseForm.category,
+      categoryId: cat?._id,
+      format: courseForm.format,
+      tags,
+      durationDays: Number(courseForm.durationDays) || undefined,
+      // Recorded and live courses are both delivered online.
+      deliveryMode: (courseForm.format === "offline" ? "offline" : "online") as CourseDeliveryMode,
       progressionMode: courseForm.progressionMode,
       duration: courseForm.duration,
       level: courseForm.level,
@@ -448,9 +476,14 @@ export default function AdminCoursesCMSPage() {
               Full CRUD for Offline & Online courses, modules, video/PDF lessons, and MCQ quizzes.
             </p>
           </div>
-          <Button onClick={openCreateCourse}>
-            <Plus className="h-4 w-4" /> Create New Course
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setCategoryManagerOpen(true)}>
+              Categories ({categories.length})
+            </Button>
+            <Button onClick={openCreateCourse}>
+              <Plus className="h-4 w-4" /> Create New Course
+            </Button>
+          </div>
         </div>
 
         {/* Summary Strip */}
@@ -932,18 +965,19 @@ export default function AdminCoursesCMSPage() {
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="text-xs font-semibold">Delivery Mode</label>
+                <label className="text-xs font-semibold">Format</label>
                 <Select
-                  value={courseForm.deliveryMode}
+                  value={courseForm.format}
                   onChange={(e) =>
                     setCourseForm({
                       ...courseForm,
-                      deliveryMode: e.target.value as CourseDeliveryMode,
+                      format: e.target.value as CourseFormat,
                     })
                   }
                 >
-                  <option value="offline">Offline (₹0 Reg + Pay Later)</option>
-                  <option value="online">Online (Full Fee Upfront)</option>
+                  <option value="offline">Offline classroom (attendance)</option>
+                  <option value="live">Live online (auto attendance)</option>
+                  <option value="recorded">Recorded (self-paced, no attendance)</option>
                 </Select>
               </div>
               <div>
@@ -962,10 +996,55 @@ export default function AdminCoursesCMSPage() {
                 </Select>
               </div>
               <div>
-                <label className="text-xs font-semibold">Category</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold">Category</label>
+                  <button
+                    type="button"
+                    onClick={() => setCategoryManagerOpen(true)}
+                    className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
+                  >
+                    + Manage
+                  </button>
+                </div>
+                <Select
+                  required
+                  value={courseForm.categoryId}
+                  onChange={(e) => setCourseForm({ ...courseForm, categoryId: e.target.value })}
+                >
+                  <option value="" disabled>
+                    Choose a category
+                  </option>
+                  {[...categories]
+                    .sort((a, b) => a.order - b.order)
+                    .map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.name}
+                        {c.published ? "" : " (hidden)"}
+                      </option>
+                    ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Duration (days)</label>
                 <Input
-                  value={courseForm.category}
-                  onChange={(e) => setCourseForm({ ...courseForm, category: e.target.value })}
+                  type="number"
+                  min={1}
+                  value={courseForm.durationDays}
+                  onChange={(e) =>
+                    setCourseForm({
+                      ...courseForm,
+                      durationDays: Number(e.target.value),
+                      duration: `${e.target.value} Days`,
+                    })
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-xs font-semibold">Tags (comma separated, used by search)</label>
+                <Input
+                  placeholder="e.g. Seller Central, PPC, Canva"
+                  value={courseForm.tagsText}
+                  onChange={(e) => setCourseForm({ ...courseForm, tagsText: e.target.value })}
                 />
               </div>
               <div>
@@ -975,10 +1054,11 @@ export default function AdminCoursesCMSPage() {
                   onChange={(e) =>
                     setCourseForm({
                       ...courseForm,
-                      level: e.target.value as "Beginner" | "Intermediate" | "All Levels",
+                      level: e.target.value as CourseLevel,
                     })
                   }
                 >
+                  <option value="Advanced">Advanced</option>
                   <option value="All Levels">All Levels</option>
                   <option value="Beginner">Beginner</option>
                   <option value="Intermediate">Intermediate</option>
@@ -988,7 +1068,7 @@ export default function AdminCoursesCMSPage() {
 
             <div className="grid gap-3 sm:grid-cols-4">
               <div>
-                <label className="text-xs font-semibold">Duration</label>
+                <label className="text-xs font-semibold">Duration label (shown on cards)</label>
                 <Input
                   value={courseForm.duration}
                   onChange={(e) => setCourseForm({ ...courseForm, duration: e.target.value })}
@@ -1593,6 +1673,7 @@ export default function AdminCoursesCMSPage() {
         confirmLabel="Delete"
         onConfirm={confirmState.onConfirm}
       />
+      <CategoryManager open={categoryManagerOpen} onOpenChange={setCategoryManagerOpen} />
     </AppShell>
   );
 }

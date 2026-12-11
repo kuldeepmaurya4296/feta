@@ -33,23 +33,12 @@ const offlineFeePlans = [
     desc: "Reserve your classroom seat with zero upfront fee. Pay course fees when your batch starts.",
     badge: "Recommended",
   },
-  {
-    id: "booking",
-    amount: 1000,
-    title: "₹1,000 — Seat Booking Deposit",
-    desc: "Lock your seat & reserve your priority classroom study kit immediately.",
-  },
-  {
-    id: "installment",
-    amount: 5000,
-    title: "₹5,000 — 1st Installment",
-    desc: "Pay 1st installment now and remaining fee mid-course.",
-  },
+  // Online payment is always the full fee; part payments (installments) are taken at the FETA centre only.
   {
     id: "full",
-    amount: 19500,
+    amount: 0, // replaced by the selected course's fee
     title: "Full Course Fee",
-    desc: "Complete one-time payment for the entire program.",
+    desc: "Pay the complete fee online now. Want to pay in parts? Pick ₹0 and pay at the centre.",
   },
 ];
 
@@ -534,10 +523,7 @@ function DetailedStudentRegistrationContent() {
                     >
                       <option value="UPI">UPI</option>
                       <option value="Card">Card</option>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      {deliveryMode === "offline" && (
-                        <option value="Cash">Cash at Center</option>
-                      )}
+                      <option value="Net Banking">Net Banking</option>
                     </Select>
                   </div>
                 )}

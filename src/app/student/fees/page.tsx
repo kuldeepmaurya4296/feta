@@ -1,246 +1,373 @@
 "use client";
 
-import { useState } from "react";
-import { CreditCard, Receipt } from "lucide-react";
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { CalendarClock, CheckCircle2, CreditCard, Download, Info, Receipt, Wallet } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { FeeReceiptModal } from "@/components/shared/FeeReceiptModal";
-import { CelebrationModal } from "@/components/shared/CelebrationModal";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
+import { FilterBar } from "@/components/shared/FilterBar";
+import { PaginationBar } from "@/components/shared/PaginationBar";
+import { PaymentDialog } from "@/components/shared/PaymentDialog";
+import { StatCard } from "@/components/shared/StatCard";
+import { FormatBadge } from "@/components/shared/CourseCard";
+import { TabStrip } from "@/components/student/CourseSections";
 import { Badge } from "@/components/ui/badge";
-import { Input, Select } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { FeePayment, PaymentMode } from "@/data";
-import { formatDate, formatINR } from "@/lib/utils";
+import {
+  Course,
+  FeePayment,
+  getCourseFormat,
+  paymentCategory,
+  paymentChannel,
+  paymentStatus,
+  requiresAttendance,
+} from "@/data";
+import { useQueryState } from "@/hooks/useQueryState";
+import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
 
-export default function StudentFeesPage() {
-  const { activeStudent, fees, getStudentFeeSummary, addFeePayment } = useLMS();
+type HistoryTab = "all" | "program" | "purchases" | "issues" | "refunds";
+
+const STATUS_BADGE: Record<string, { label: string; variant: "success" | "warning" | "destructive" | "secondary" }> = {
+  success: { label: "Paid", variant: "success" },
+  pending: { label: "Pending", variant: "warning" },
+  failed: { label: "Failed", variant: "destructive" },
+  refunded: { label: "Refunded", variant: "secondary" },
+};
+
+const TAB_TEST: Record<HistoryTab, (f: FeePayment) => boolean> = {
+  all: () => true,
+  program: (f) => ["registration", "installment", "full_payment"].includes(paymentCategory(f)),
+  purchases: (f) => paymentCategory(f) === "course_purchase",
+  issues: (f) => ["pending", "failed"].includes(paymentStatus(f)),
+  refunds: (f) => paymentStatus(f) === "refunded",
+};
+
+const KEYS = ["course", "tab", "q", "mode", "channel", "status", "from", "to", "sort"] as const;
+const PAGE_SIZE = 8;
+
+function FeesContent() {
+  const { activeStudent, fees, courses, getStudentCourseIds, getCourseFeeSummary, getStudentFeeSummary } = useLMS();
+  const { values, setValues, clear } = useQueryState(KEYS);
   const [selected, setSelected] = useState<FeePayment | null>(null);
-  const [payOpen, setPayOpen] = useState(false);
-  const [paidReceipt, setPaidReceipt] = useState<string | null>(null);
+  const [payCourse, setPayCourse] = useState<Course | null>(null);
+  const [page, setPage] = useState(1);
+
+  const myCourses = courses.filter((c) => getStudentCourseIds(activeStudent._id).includes(c._id));
+  const ledger = myCourses.map((course) => ({ course, fee: getCourseFeeSummary(activeStudent._id, course._id) }));
+  const summary = getStudentFeeSummary(activeStudent._id);
+  // Older payments have no courseId: they belong to the first classroom/live course.
+  const legacyCourseId = myCourses.find((c) => requiresAttendance(c))?._id;
+  const courseIdOf = (f: FeePayment) => f.courseId ?? legacyCourseId ?? "";
+  const courseTitle = (f: FeePayment) => courses.find((c) => c._id === courseIdOf(f))?.title ?? "FETA Program";
 
   const myFees = fees.filter((f) => f.studentId === activeStudent._id);
-  const { totalCourseFee, paidFee: paid, pendingDue: pending } = getStudentFeeSummary(
-    activeStudent._id
-  );
-  const [payAmount, setPayAmount] = useState(pending || 5000);
-  const [payMode, setPayMode] = useState<PaymentMode>("UPI");
-  const [confirmPayOpen, setConfirmPayOpen] = useState(false);
+  const lastPaid = myFees
+    .filter((f) => paymentStatus(f) === "success")
+    .sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
+
+  const tab: HistoryTab = (Object.keys(TAB_TEST) as HistoryTab[]).includes(values.tab as HistoryTab)
+    ? (values.tab as HistoryTab)
+    : "all";
+  const q = values.q.trim().toLowerCase();
+  const history = myFees
+    .filter(TAB_TEST[tab])
+    .filter((f) => !values.course || courseIdOf(f) === values.course)
+    .filter((f) => !values.mode || f.mode === values.mode)
+    .filter((f) => !values.channel || paymentChannel(f) === values.channel)
+    .filter((f) => !values.status || paymentStatus(f) === values.status)
+    .filter((f) => !values.from || f.paidAt.slice(0, 10) >= values.from)
+    .filter((f) => !values.to || f.paidAt.slice(0, 10) <= values.to)
+    .filter(
+      (f) =>
+        !q ||
+        `${f.receiptNo} ${f.referenceId} ${f.note} ${courseTitle(f)} ${f.mode}`.toLowerCase().includes(q)
+    )
+    .sort((a, b) => {
+      switch (values.sort) {
+        case "oldest":
+          return a.paidAt.localeCompare(b.paidAt);
+        case "amount_desc":
+          return b.amount - a.amount;
+        case "amount_asc":
+          return a.amount - b.amount;
+        default:
+          return b.paidAt.localeCompare(a.paidAt);
+      }
+    });
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(history.length / PAGE_SIZE)));
+  const pageRows = history.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const update = (patch: Partial<Record<(typeof KEYS)[number], string>>) => {
+    setPage(1);
+    setValues(patch);
+  };
+
+  const exportCsv = () =>
+    downloadCsv(
+      `feta-payments-${activeStudent.rollNo}.csv`,
+      ["Date", "Receipt", "Course", "Type", "Amount", "Method", "Paid via", "Status", "Reference"],
+      history.map((f) => [
+        f.paidAt.slice(0, 10),
+        f.receiptNo,
+        courseTitle(f),
+        PAYMENT_CATEGORY_LABEL[paymentCategory(f)],
+        f.amount,
+        f.mode,
+        paymentChannel(f) === "online" ? "Online" : "Centre",
+        STATUS_BADGE[paymentStatus(f)].label,
+        f.referenceId,
+      ])
+    );
 
   return (
-    <AppShell portal="student">
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight">
-              My Fees & Official Receipts
-            </h1>
-            <p className="text-sm text-slate-500">
-              View your installment history and download official FETA receipts.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={pending === 0 ? "success" : "warning"} className="text-sm px-4 py-1.5">
-              {pending === 0 ? "All Fees Cleared" : `Balance Due: ${formatINR(pending)}`}
-            </Badge>
-            {pending > 0 && (
-              <Button
-                onClick={() => {
-                  setPayAmount(pending);
-                  setPayOpen(true);
-                }}
-              >
-                <CreditCard className="h-4 w-4" /> Pay Course Fee Now
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-bold uppercase text-slate-400">Program Fee</p>
-            <p className="mt-1 text-2xl font-extrabold">{formatINR(totalCourseFee)}</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-bold uppercase text-slate-400">Total Paid</p>
-            <p className="mt-1 text-2xl font-extrabold text-emerald-600">
-              {formatINR(paid)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-xs font-bold uppercase text-slate-400">Pay-Later Balance</p>
-            <p className="mt-1 text-2xl font-extrabold text-rose-500">
-              {formatINR(pending)}
-            </p>
-          </div>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Installment Schedule</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
-            {[
-              {
-                label: "1st Installment (50% at Batch Start)",
-                target: Math.round(totalCourseFee * 0.5),
-                cleared: paid >= Math.round(totalCourseFee * 0.5),
-              },
-              {
-                label: "Final Installment (Remaining 50% Mid-Course)",
-                target: totalCourseFee,
-                cleared: pending === 0,
-              },
-            ].map((inst) => (
-              <div
-                key={inst.label}
-                className="flex items-center justify-between rounded-xl border border-slate-200 p-3.5 text-xs dark:border-slate-800"
-              >
-                <div>
-                  <p className="font-bold text-slate-900 dark:text-white">{inst.label}</p>
-                  <p className="text-slate-500">Cumulative: {formatINR(inst.target)}</p>
-                </div>
-                <Badge variant={inst.cleared ? "success" : "warning"}>
-                  {inst.cleared ? "Cleared" : "Upcoming / Due"}
-                </Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Payment Receipts ({myFees.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {myFees.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
-                Registered with ₹0 upfront fee. Click <strong>Pay Course Fee Now</strong> above when your batch starts!
-              </div>
-            ) : (
-              myFees.map((f) => (
-              <div
-                key={f._id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800"
-              >
-                <div>
-                  <p className="font-mono text-xs font-bold text-teal-600">
-                    {f.receiptNo}
-                  </p>
-                  <p className="font-bold text-sm mt-0.5">{f.note}</p>
-                  <p className="text-xs text-slate-500">
-                    {formatDate(f.paidAt)} · {f.mode} ({f.referenceId})
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="text-lg font-extrabold text-emerald-600">
-                    {formatINR(f.amount)}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setSelected(f)}
-                  >
-                    <Receipt className="h-3.5 w-3.5" /> Receipt
-                  </Button>
-                </div>
-              </div>
-            ))
-            )}
-          </CardContent>
-        </Card>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight">Fees &amp; Payments</h1>
+        <p className="text-sm text-slate-500">Course-wise fees, online payment and your full payment history.</p>
       </div>
 
-      <FeeReceiptModal
-        open={!!selected}
-        onOpenChange={(v) => !v && setSelected(null)}
-        payment={selected}
-        student={activeStudent}
-      />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard index={0} title="Total Fees" value={formatINR(summary.totalCourseFee)} subtitle={`${myCourses.length} courses`} icon={Wallet} accent="navy" />
+        <StatCard index={1} title="Paid" value={formatINR(summary.paidFee)} subtitle="Successful payments" icon={CheckCircle2} accent="emerald" />
+        <StatCard
+          index={2}
+          title="Due"
+          value={summary.pendingDue === 0 ? "Cleared" : formatINR(summary.pendingDue)}
+          subtitle={summary.pendingDue === 0 ? "Nothing to pay" : "Pay in full online"}
+          icon={CreditCard}
+          accent={summary.pendingDue === 0 ? "emerald" : "amber"}
+        />
+        <StatCard
+          index={3}
+          title="Last Payment"
+          value={lastPaid ? formatINR(lastPaid.amount) : "—"}
+          subtitle={lastPaid ? formatDate(lastPaid.paidAt) : "No payments yet"}
+          icon={CalendarClock}
+          accent="teal"
+        />
+      </div>
 
-      <Dialog open={payOpen} onOpenChange={setPayOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Pay Course Fee</DialogTitle>
-            <DialogDescription>
-              Pending Balance: {formatINR(pending)} · Pay full amount or partial installment.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const amt = Number(payAmount);
-              if (Number.isNaN(amt) || amt < 100 || amt > pending) {
-                toast.error(`Enter an amount between ₹100 and ${formatINR(pending)}.`);
-                return;
-              }
-              setConfirmPayOpen(true);
+      {/* Per-course ledger */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Fees by course</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {ledger.length === 0 && <p className="text-xs text-slate-500">You have no courses yet.</p>}
+          {ledger.map(({ course, fee }) => (
+            <div
+              key={course._id}
+              className={cn(
+                "flex flex-wrap items-center gap-4 rounded-2xl border p-4",
+                values.course === course._id
+                  ? "border-teal-400 bg-teal-50/40 dark:border-teal-700 dark:bg-teal-950/20"
+                  : "border-slate-200 dark:border-slate-800"
+              )}
+            >
+              <div className="min-w-[200px] flex-1">
+                <div className="flex items-center gap-2">
+                  <FormatBadge format={getCourseFormat(course)} />
+                  <Badge variant={fee.status === "paid" ? "success" : fee.status === "partial" ? "warning" : "destructive"}>
+                    {fee.status === "paid" ? "Paid" : fee.status === "partial" ? "Partly paid" : "Unpaid"}
+                  </Badge>
+                </div>
+                <p className="mt-1 font-bold text-slate-900 dark:text-white">{course.title}</p>
+              </div>
+              <dl className="grid grid-cols-3 gap-4 text-xs">
+                <div>
+                  <dt className="text-slate-500">Fee</dt>
+                  <dd className="font-semibold">{formatINR(fee.netFee)}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Paid</dt>
+                  <dd className="font-semibold text-emerald-600">{formatINR(fee.paid)}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Due</dt>
+                  <dd className={cn("font-semibold", fee.due > 0 ? "text-amber-600" : "text-slate-500")}>{formatINR(fee.due)}</dd>
+                </div>
+              </dl>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => update({ course: values.course === course._id ? "" : course._id })}
+                >
+                  {values.course === course._id ? "All payments" : "Payments"}
+                </Button>
+                {fee.due > 0 && (
+                  <Button size="sm" onClick={() => setPayCourse(course)}>
+                    Pay {formatINR(fee.due)}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+          <p className="flex items-start gap-2 rounded-xl bg-slate-100 p-3 text-xs text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" aria-hidden />
+            Online payment always clears the full remaining fee of a course. To pay in parts or by cash, visit the FETA centre —
+            those payments appear here with &quot;Centre&quot;.
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* History */}
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle>Payment history</CardTitle>
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={history.length === 0}>
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <TabStrip
+            label="Payment type"
+            value={tab}
+            onChange={(v) => update({ tab: v === "all" ? "" : v })}
+            tabs={[
+              { value: "all", label: "All", count: myFees.length },
+              { value: "program", label: "Program fees", count: myFees.filter(TAB_TEST.program).length },
+              { value: "purchases", label: "Course purchases", count: myFees.filter(TAB_TEST.purchases).length },
+              { value: "issues", label: "Pending / Failed", count: myFees.filter(TAB_TEST.issues).length },
+              { value: "refunds", label: "Refunds", count: myFees.filter(TAB_TEST.refunds).length },
+            ]}
+          />
+          <FilterBar
+            search={values.q}
+            onSearch={(v) => update({ q: v })}
+            placeholder="Search receipt, reference or course"
+            values={values}
+            onChange={(key, value) => update({ [key]: value })}
+            onClear={() => {
+              setPage(1);
+              clear();
             }}
-            className="space-y-3"
+            resultLabel={`${history.length} payment${history.length === 1 ? "" : "s"}`}
+            selects={[
+              { key: "course", label: "Course", options: myCourses.map((c) => ({ value: c._id, label: c.title })) },
+              {
+                key: "mode",
+                label: "Method",
+                options: ["UPI", "Card", "Net Banking", "Bank Transfer", "Cash"].map((m) => ({ value: m, label: m })),
+              },
+              { key: "channel", label: "Paid via", options: [{ value: "online", label: "Online" }, { value: "centre", label: "Centre" }] },
+              {
+                key: "status",
+                label: "Status",
+                options: Object.entries(STATUS_BADGE).map(([value, b]) => ({ value, label: b.label })),
+              },
+              {
+                key: "sort",
+                label: "Sort",
+                options: [
+                  { value: "oldest", label: "Oldest first" },
+                  { value: "amount_desc", label: "Amount: high to low" },
+                  { value: "amount_asc", label: "Amount: low to high" },
+                ],
+              },
+            ]}
           >
-            <div>
-              <label className="text-xs font-semibold">Amount (₹)</label>
-              <Input
-                type="number"
-                required
-                min={100}
-                max={pending}
-                value={payAmount}
-                onChange={(e) => setPayAmount(Number(e.target.value))}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Payment Method</label>
-              <Select
-                value={payMode}
-                onChange={(e) => setPayMode(e.target.value as PaymentMode)}
-              >
-                <option value="UPI">UPI</option>
-                <option value="Card">Card</option>
-                <option value="Bank Transfer">Bank Transfer</option>
-                <option value="Cash">Cash at Center</option>
-              </Select>
-            </div>
-            <Button type="submit" size="lg" className="w-full">
-              Pay {formatINR(Number(payAmount) || 0)}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
+            <label className="flex items-center gap-1 text-xs text-slate-500">
+              From
+              <Input type="date" value={values.from} onChange={(e) => update({ from: e.target.value })} className="h-10 w-auto text-xs" />
+            </label>
+            <label className="flex items-center gap-1 text-xs text-slate-500">
+              To
+              <Input type="date" value={values.to} onChange={(e) => update({ to: e.target.value })} className="h-10 w-auto text-xs" />
+            </label>
+          </FilterBar>
 
-      <CelebrationModal
-        open={!!paidReceipt}
-        onOpenChange={(v) => !v && setPaidReceipt(null)}
-        title="Fee Payment Received!"
-        subtitle="Your official FETA fee receipt has been generated."
-        badgeText="Payment Confirmed"
-        variant="check"
-        details={[{ label: "Receipt No", value: paidReceipt || "" }]}
-      />
+          {history.length === 0 ? (
+            <EmptyState icon={Receipt} title="No payments match" description="Try another tab or clear the filters." />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="text-[11px] uppercase tracking-wider text-slate-400">
+                  <tr>
+                    <th className="py-2 pr-3 font-bold">Date</th>
+                    <th className="py-2 pr-3 font-bold">Receipt</th>
+                    <th className="py-2 pr-3 font-bold">Course</th>
+                    <th className="py-2 pr-3 font-bold">Type</th>
+                    <th className="py-2 pr-3 font-bold">Method</th>
+                    <th className="py-2 pr-3 text-right font-bold">Amount</th>
+                    <th className="py-2 pr-3 font-bold">Status</th>
+                    <th className="py-2 font-bold">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {pageRows.map((f) => {
+                    const st = paymentStatus(f);
+                    const retryCourse = courses.find((c) => c._id === courseIdOf(f));
+                    const canRetry =
+                      st === "failed" && retryCourse && getCourseFeeSummary(activeStudent._id, retryCourse._id).due > 0;
+                    return (
+                      <tr key={f._id} className="align-middle">
+                        <td className="py-2.5 pr-3 text-xs text-slate-500">{formatDate(f.paidAt)}</td>
+                        <td className="py-2.5 pr-3 font-mono text-xs">{f.receiptNo}</td>
+                        <td className="max-w-[200px] truncate py-2.5 pr-3 text-xs font-semibold">{courseTitle(f)}</td>
+                        <td className="py-2.5 pr-3 text-xs">{PAYMENT_CATEGORY_LABEL[paymentCategory(f)]}</td>
+                        <td className="py-2.5 pr-3 text-xs">
+                          {f.mode}
+                          <span className="block text-[10px] text-slate-400">
+                            {paymentChannel(f) === "online" ? "Online" : "Centre"}
+                          </span>
+                        </td>
+                        <td className={cn("py-2.5 pr-3 text-right font-bold", st === "refunded" && "text-slate-400 line-through")}>
+                          {formatINR(f.amount)}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          <Badge variant={STATUS_BADGE[st].variant}>{STATUS_BADGE[st].label}</Badge>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <div className="flex justify-end gap-1.5">
+                            {canRetry && (
+                              <Button size="sm" variant="mint" onClick={() => setPayCourse(retryCourse)}>
+                                Retry
+                              </Button>
+                            )}
+                            <Button size="sm" variant="outline" onClick={() => setSelected(f)}>
+                              {st === "success" ? "Receipt" : "Details"}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <PaginationBar page={currentPage} totalItems={history.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
+          <p className="text-xs text-slate-500">
+            Need help with a payment?{" "}
+            <Link href="/student/support" className="font-semibold text-teal-700 hover:underline dark:text-teal-300">
+              Raise a support request
+            </Link>
+          </p>
+        </CardContent>
+      </Card>
 
-      <ConfirmDialog
-        open={confirmPayOpen}
-        onOpenChange={setConfirmPayOpen}
-        title="Confirm Fee Payment?"
-        description={`Pay ${formatINR(Number(payAmount) || 0)} via ${payMode}. A new official FETA receipt will be generated immediately.`}
-        confirmLabel="Pay Now"
-        onConfirm={() => {
-          const payment = addFeePayment({
-            studentId: activeStudent._id,
-            amount: Number(payAmount),
-            mode: payMode,
-            referenceId: `${payMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
-            note: Number(payAmount) >= pending ? "Full Course Fee Cleared" : "Course Installment",
-          });
-          setConfirmPayOpen(false);
-          setPayOpen(false);
-          toast.success(`Payment recorded! Receipt: ${payment.receiptNo}`);
-          setPaidReceipt(payment.receiptNo);
-        }}
+      <FeeReceiptModal open={!!selected} onOpenChange={(v) => !v && setSelected(null)} payment={selected} student={activeStudent} />
+      <PaymentDialog
+        open={!!payCourse}
+        onOpenChange={(v) => !v && setPayCourse(null)}
+        course={payCourse}
       />
+    </div>
+  );
+}
+
+export default function StudentFeesPage() {
+  return (
+    <AppShell portal="student">
+      <Suspense fallback={null}>
+        <FeesContent />
+      </Suspense>
     </AppShell>
   );
 }

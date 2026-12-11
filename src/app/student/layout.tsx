@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 // A section title resets the root template, so re-declare it for nested pages.
-export const metadata: Metadata = { title: { default: "My dashboard", template: "%s | FETA LMS" } };
+export const metadata: Metadata = { title: { default: "Home", template: "%s | FETA LMS" } };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

@@ -25,7 +25,7 @@ export default function AdminStudentsPage() {
     courses,
     registerStudent,
     deleteStudent,
-    getStudentPaidAmount,
+    getStudentFeeSummary,
     getStudentAttendanceRate,
   } = useLMS();
 
@@ -113,6 +113,8 @@ export default function AdminStudentsPage() {
       email: form.email.trim(),
       totalFee: Number(form.totalFee),
       initialPayment: Number(form.initialPayment),
+      // Admitted at the centre: part payments are allowed here.
+      channel: "centre",
     });
     setConfirmRegOpen(false);
     setRegOpen(false);
@@ -170,8 +172,8 @@ export default function AdminStudentsPage() {
                     s.city,
                     batches.find((b) => b._id === s.batchId)?.code || "",
                     getStudentAttendanceRate(s._id) ?? "",
-                    getStudentPaidAmount(s._id),
-                    s.totalFee,
+                    getStudentFeeSummary(s._id).paidFee,
+                    getStudentFeeSummary(s._id).totalCourseFee,
                     s.status,
                   ])
                 )
@@ -223,8 +225,7 @@ export default function AdminStudentsPage() {
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {paginated.map((s) => {
-                const paid = getStudentPaidAmount(s._id);
-                const pending = Math.max(0, s.totalFee - paid);
+                const { paidFee: paid, pendingDue: pending } = getStudentFeeSummary(s._id);
                 const att = getStudentAttendanceRate(s._id);
                 const batch = batches.find((b) => b._id === s.batchId);
                 return (
@@ -362,9 +363,12 @@ export default function AdminStudentsPage() {
                   onChange={(e) => {
                     const c = courses.find((item) => item._id === e.target.value);
                     const fee = c?.offerPrice || 14500;
+                    // Default to a batch that teaches this course.
+                    const batch = batches.find((b) => (b.assignedCourseIds ?? []).includes(e.target.value));
                     setForm({
                       ...form,
                       courseId: e.target.value,
+                      batchId: batch?._id ?? form.batchId,
                       totalFee: fee,
                       initialPayment: c?.deliveryMode === "online" ? fee : 0,
                     });

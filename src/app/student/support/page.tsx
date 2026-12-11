@@ -15,7 +15,7 @@ import { toast } from "sonner";
 
 export default function StudentSupportPage() {
   const { activeStudent, supportTickets, getStudentCourseIds, createSupportTicket } = useLMS();
-  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] || "course_03_expert";
+  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] ?? "";
   const myTickets = supportTickets.filter((t) => t.studentId === activeStudent._id);
 
   const [form, setForm] = useState({

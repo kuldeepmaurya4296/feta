@@ -1,5 +1,14 @@
 import { courseSyllabi } from "./curriculum";
-import { Batch, CourseSyllabus, CurriculumDay } from "./types";
+import {
+  Batch,
+  Course,
+  CourseFormat,
+  CourseSyllabus,
+  CurriculumDay,
+  FeePayment,
+  LiveSession,
+  LiveWatchLog,
+} from "./types";
 
 /**
  * Fast lookups. The curriculum is static, so its indexes are built once at
@@ -86,4 +95,110 @@ export function getBatchDayNumber(
     cursor.setDate(cursor.getDate() + 1);
   }
   return Math.min(Math.max(classDays, 1), totalDays);
+}
+
+// ---------------------------------------------------------------------------
+// Course format & attendance rules — every page asks these, never deliveryMode.
+// ---------------------------------------------------------------------------
+export const FORMAT_LABEL: Record<CourseFormat, string> = {
+  offline: "Offline Classroom",
+  live: "Live Online",
+  recorded: "Recorded",
+};
+
+export function getCourseFormat(c: Pick<Course, "format" | "deliveryMode">): CourseFormat {
+  return c.format ?? (c.deliveryMode === "offline" ? "offline" : "recorded");
+}
+
+/** Attendance exists only for offline classroom and live online classes. */
+export function requiresAttendance(c: Pick<Course, "format" | "deliveryMode">): boolean {
+  const f = getCourseFormat(c);
+  return f === "offline" || f === "live";
+}
+
+/** Batch-based courses have a class schedule ("Day X today"). Recorded ones are self-paced. */
+export const isScheduledCourse = requiresAttendance;
+
+// ---------------------------------------------------------------------------
+// Payments
+// ---------------------------------------------------------------------------
+/** Older rows have no status/channel/category: they were successful centre installments. */
+export function paymentStatus(f: Pick<FeePayment, "status">) {
+  return f.status ?? "success";
+}
+export function paymentChannel(f: Pick<FeePayment, "channel">) {
+  return f.channel ?? "centre";
+}
+export function paymentCategory(f: Pick<FeePayment, "category">) {
+  return f.category ?? "installment";
+}
+/** Only successful payments count towards what a student has paid. */
+export function countsAsPaid(f: Pick<FeePayment, "status">): boolean {
+  return paymentStatus(f) === "success";
+}
+
+// ---------------------------------------------------------------------------
+// Live classes: present if the student watched ≥ 50% of the class while live.
+// ---------------------------------------------------------------------------
+export const LIVE_PRESENT_THRESHOLD = 50;
+
+/** upcoming → live (startAt–endAt) → ended. Students may join from 15 minutes before the start. */
+export function liveSessionState(
+  session: Pick<LiveSession, "startAt" | "endAt">,
+  now: Date = new Date()
+): "upcoming" | "joinable" | "live" | "ended" {
+  const t = now.getTime();
+  const start = new Date(session.startAt).getTime();
+  const end = new Date(session.endAt).getTime();
+  if (t >= end) return "ended";
+  if (t >= start) return "live";
+  if (t >= start - 15 * 60_000) return "joinable";
+  return "upcoming";
+}
+
+/** % of the live window (startAt–endAt) the student watched, overlapping visits counted once. */
+export function liveWatchedPercent(
+  session: Pick<LiveSession, "startAt" | "endAt">,
+  logs: Pick<LiveWatchLog, "joinedAt" | "leftAt">[],
+  now: Date = new Date()
+): number {
+  const start = Date.parse(session.startAt);
+  const end = Date.parse(session.endAt);
+  const total = end - start;
+  if (total <= 0) return 0;
+  const ranges = logs
+    .map((l) => [
+      Math.max(start, Date.parse(l.joinedAt)),
+      Math.min(end, l.leftAt ? Date.parse(l.leftAt) : Math.min(end, now.getTime())),
+    ])
+    .filter(([a, b]) => b > a)
+    .sort((x, y) => x[0] - y[0]);
+  let watched = 0;
+  let cursor = start;
+  for (const [a, b] of ranges) {
+    const from = Math.max(a, cursor);
+    if (b > from) {
+      watched += b - from;
+      cursor = b;
+    }
+  }
+  return Math.round((watched / total) * 100);
+}
+
+/** YYYY-MM-DD in local time. */
+export function toISODate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Consecutive days with activity, ending today or yesterday. */
+export function learningStreak(activityDates: string[] = [], today: Date = new Date()): number {
+  const set = new Set(activityDates);
+  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!set.has(toISODate(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (set.has(toISODate(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
 }

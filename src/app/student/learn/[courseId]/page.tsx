@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +30,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { CourseModule, Lesson, LessonStepType, Quiz } from "@/data";
+import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType, Quiz } from "@/data";
 import { cn, DynamicLessonStep, getLessonSteps } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -262,11 +262,45 @@ function DynamicCurriculumSidebar({
   );
 }
 
+/** Guards the player: unknown course → not found, not enrolled → in-panel preview. */
 function LessonViewerContent() {
   const params = useParams<{ courseId: string }>();
+  const router = useRouter();
+  const { courses, activeStudent, isStudentEnrolledInCourse } = useLMS();
+  const course = courses.find((c) => c._id === params.courseId);
+  const enrolled = course ? isStudentEnrolledInCourse(activeStudent._id, course._id) : false;
+
+  useEffect(() => {
+    if (course && !enrolled) router.replace(`/student/explore/${course._id}`);
+  }, [course, enrolled, router]);
+
+  if (!course) {
+    return (
+      <AppShell portal="student">
+        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
+          <h1 className="text-lg font-bold">Course not found</h1>
+          <p className="mt-1 text-sm text-slate-500">This course doesn&apos;t exist or was removed.</p>
+          <Link href="/student/courses" className={`${buttonVariants({ size: "sm" })} mt-4`}>
+            Back to My Courses
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
+  if (!enrolled) {
+    return (
+      <AppShell portal="student">
+        <p className="p-8 text-sm text-slate-500">Opening course preview…</p>
+      </AppShell>
+    );
+  }
+  return <LessonViewerInner key={`${course._id}-${activeStudent._id}`} course={course} />;
+}
+
+function LessonViewerInner({ course }: { course: Course }) {
+  const searchParams = useSearchParams();
   const {
     activeStudent,
-    courses,
     modules,
     lessons,
     quizzes,
@@ -275,10 +309,10 @@ function LessonViewerContent() {
     markStepComplete,
     submitPractical,
     resubmitPractical,
+    saveLessonProgress,
   } = useLMS();
   const [confirmPracticalOpen, setConfirmPracticalOpen] = useState(false);
-
-  const course = courses.find((c) => c._id === params.courseId) || courses[0];
+  const isRecorded = getCourseFormat(course) === "recorded";
   const isSequential = (course.progressionMode || "sequential") === "sequential";
 
   const courseMods = useMemo(
@@ -333,12 +367,36 @@ function LessonViewerContent() {
         !activeStudent.completedLessonIds.includes(item.lesson._id)
     ) || orderedSteps[0];
 
-  const [activeLessonId, setActiveLessonId] = useState(
-    firstIncomplete?.lesson._id || courseLessons[0]?._id || ""
-  );
-  const [activeStepType, setActiveStepType] = useState<LessonStepType>(
-    firstIncomplete?.step.type || "notes"
-  );
+  // Start at ?lesson= (from course details), else where a recorded lesson was left, else the first open step.
+  const startAt = (() => {
+    const requested = searchParams.get("lesson");
+    const fromUrl = requested ? orderedSteps.find((o) => o.lesson._id === requested) : undefined;
+    if (fromUrl) return { lessonId: fromUrl.lesson._id, step: fromUrl.step.type };
+    const saved = Object.entries(activeStudent.lessonProgress ?? {})
+      .filter(([id]) => courseLessons.some((l) => l._id === id))
+      .sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))[0];
+    if (isRecorded && saved && orderedSteps.some((o) => o.lesson._id === saved[0])) {
+      return { lessonId: saved[0], step: saved[1].step ?? "video" };
+    }
+    return {
+      lessonId: firstIncomplete?.lesson._id || courseLessons[0]?._id || "",
+      step: firstIncomplete?.step.type || ("notes" as LessonStepType),
+    };
+  })();
+  const [activeLessonId, setActiveLessonId] = useState(startAt.lessonId);
+  const [activeStepType, setActiveStepType] = useState<LessonStepType>(startAt.step);
+
+  // Remember where a recorded lesson was left so Home can offer "Continue watching".
+  useEffect(() => {
+    if (!isRecorded || !activeLessonId) return;
+    const prev = activeStudent.lessonProgress?.[activeLessonId];
+    if (prev?.step === activeStepType) return;
+    saveLessonProgress(activeStudent._id, activeLessonId, {
+      step: activeStepType,
+      watchedPercent: prev?.watchedPercent ?? 0,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLessonId, activeStepType, isRecorded]);
 
   const [preQuizChoice, setPreQuizChoice] = useState<number | null>(null);
   const [projectUrl, setProjectUrl] = useState("");
@@ -394,6 +452,9 @@ function LessonViewerContent() {
       activeStep.key,
       currentSteps.map((s) => s.key)
     );
+    if (activeStep.type === "video") {
+      saveLessonProgress(activeStudent._id, currentLesson._id, { step: "video", watchedPercent: 100 });
+    }
     toast.success(`Completed: ${activeStep.label}`);
     if (nextStepItem) {
       setActiveLessonId(nextStepItem.lesson._id);
@@ -439,12 +500,21 @@ function LessonViewerContent() {
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
+            <Link
+              href={`/student/courses/${course._id}`}
+              className="mb-1.5 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-teal-600"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Course details
+            </Link>
             <div className="flex flex-wrap items-center gap-2">
               <Badge>{course.category}</Badge>
-              <Badge variant={course.deliveryMode === "offline" ? "secondary" : "default"}>
-                {course.deliveryMode === "offline"
-                  ? "Offline Classroom · Notes, PDF & Practicals"
-                  : "Online Self-Paced · Recorded Video & Practicals"}
+              <Badge variant={getCourseFormat(course) === "offline" ? "secondary" : "default"}>
+                {FORMAT_LABEL[getCourseFormat(course)]}
+                {getCourseFormat(course) === "offline"
+                  ? " · Notes, PDF & Practicals"
+                  : getCourseFormat(course) === "live"
+                  ? " · Live classes, recordings & Practicals"
+                  : " · Self-paced video & Practicals"}
               </Badge>
             </div>
             <h1 className="mt-1 text-xl font-extrabold sm:text-2xl">
@@ -761,10 +831,10 @@ function LessonViewerContent() {
                   This course either has no lessons yet or its modules are currently locked. Check your module roadmap to unlock the next stage.
                 </p>
                 <Link
-                  href="/student/courses"
+                  href={`/student/courses/${course._id}?tab=path`}
                   className={`${buttonVariants({ size: "sm" })} mt-4`}
                 >
-                  View Module Roadmap
+                  View Learning Path
                 </Link>
               </div>
             )}

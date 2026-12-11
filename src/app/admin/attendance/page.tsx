@@ -5,6 +5,7 @@ import { CalendarDays, CheckCheck, Download, Eye, TableProperties } from "lucide
 import { AppShell } from "@/components/layout/AppShell";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { LiveSessionsPanel } from "@/components/admin/LiveSessionsPanel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +33,7 @@ export default function AdminAttendancePage() {
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
 
   const selectedBatch = batches.find((b) => b._id === batchId);
-  const primaryCourseId = selectedBatch?.assignedCourseIds?.[0] || "course_03_expert";
+  const primaryCourseId = selectedBatch?.assignedCourseIds?.[0] ?? "";
   const syllabus = getSyllabus(primaryCourseId);
   const selectedDateObj = new Date(`${date}T00:00:00`);
   const isSunday = selectedDateObj.getDay() === 0;
@@ -173,6 +174,8 @@ export default function AdminAttendancePage() {
             )}
           </div>
         </div>
+
+        {selectedBatch?.mode === "live" && <LiveSessionsPanel batchId={selectedBatch._id} />}
 
         {viewMode === "daily" ? (
           <Card>

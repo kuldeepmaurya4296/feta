@@ -8,7 +8,9 @@ import {
   AttendanceRecord,
   AttendanceStatus,
   Batch,
+  Certificate,
   Course,
+  CourseCategory,
   CourseModule,
   CourseSyllabus,
   Enrollment,
@@ -17,6 +19,11 @@ import {
   GuestLecture,
   HeroConfig,
   Lesson,
+  LessonProgress,
+  LiveSession,
+  LiveWatchLog,
+  PaymentCategory,
+  PaymentChannel,
   PaymentMode,
   PracticalSubmission,
   Quiz,
@@ -28,15 +35,23 @@ import {
   SupportTicket,
   UnlockRule,
   UserRole,
+  LIVE_PRESENT_THRESHOLD,
+  countsAsPaid,
   courseSyllabi,
-  getSyllabus,
+  getCurriculumDay,
   groupBy,
   indexById,
+  liveWatchedPercent,
+  paymentCategory,
+  requiresAttendance,
+  toISODate,
   initialAnnouncements,
   initialAssessmentResults,
   initialAssessments,
   initialAttendance,
   initialBatches,
+  initialCategories,
+  initialCertificates,
   initialCourses,
   initialEnrollments,
   initialFaqs,
@@ -44,6 +59,8 @@ import {
   initialGuestLectures,
   initialHeroConfig,
   initialLessons,
+  initialLiveSessions,
+  initialLiveWatchLogs,
   initialModules,
   initialQuizAttempts,
   initialQuizzes,
@@ -74,13 +91,17 @@ interface LMSState {
   guestLectures: GuestLecture[];
   supportTickets: SupportTicket[];
   syllabi: CourseSyllabus[];
+  categories: CourseCategory[];
+  certificates: Certificate[];
+  liveSessions: LiveSession[];
+  liveWatchLogs: LiveWatchLog[];
   reels: Reel[];
   heroConfig: HeroConfig;
   faqs: FAQItem[];
   roadmap: RoadmapStep[];
 }
 
-const STORAGE_KEY = "feta_lms_state_v15";
+const STORAGE_KEY = "feta_lms_state_v16";
 const SEED_HASH_KEY = `${STORAGE_KEY}_seed_hash`;
 
 function computeSeedHash(payload: unknown): string {
@@ -113,6 +134,10 @@ const defaultState: LMSState = {
   guestLectures: initialGuestLectures,
   supportTickets: initialSupportTickets,
   syllabi: courseSyllabi,
+  categories: initialCategories,
+  certificates: initialCertificates,
+  liveSessions: initialLiveSessions,
+  liveWatchLogs: initialLiveWatchLogs,
   reels: initialReels,
   heroConfig: initialHeroConfig,
   faqs: initialFaqs,
@@ -137,6 +162,39 @@ interface RegisterStudentInput {
   totalFee: number;
   initialPayment: number;
   paymentMode: PaymentMode;
+  /** "online" from /register (default), "centre" when admin adds the student. */
+  channel?: PaymentChannel;
+}
+
+export interface CourseFeeSummary {
+  courseId: string;
+  enrollmentId?: string;
+  netFee: number;
+  paid: number;
+  due: number;
+  status: "paid" | "partial" | "unpaid";
+  payments: FeePayment[];
+}
+
+export interface CertificateStatus {
+  courseId?: string;
+  checks: CertificateCheck[];
+  eligible: boolean;
+  metCount: number;
+  certificate?: Certificate;
+}
+
+export interface AddFeePaymentInput {
+  studentId: string;
+  amount: number;
+  mode: PaymentMode;
+  referenceId: string;
+  note: string;
+  courseId?: string;
+  enrollmentId?: string;
+  category?: PaymentCategory;
+  channel?: PaymentChannel;
+  status?: FeePayment["status"];
 }
 
 interface LMSContextValue extends LMSState {
@@ -157,14 +215,22 @@ interface LMSContextValue extends LMSState {
     date: string,
     meta?: { dayNumber?: number; topicTitle?: string }
   ) => void;
-  addFeePayment: (input: {
+  addFeePayment: (input: AddFeePaymentInput) => FeePayment;
+  /** Student self-pay: always the full due for one course. simulateFailure is for the demo gateway. */
+  payFullOnline: (input: {
     studentId: string;
-    amount: number;
+    courseId: string;
     mode: PaymentMode;
-    referenceId: string;
-    note: string;
-    courseId?: string;
-  }) => FeePayment;
+    simulateFailure?: boolean;
+  }) => FeePayment | null;
+  addCategory: (input: Omit<CourseCategory, "_id" | "createdAt" | "slug" | "order"> & { order?: number }) => CourseCategory;
+  updateCategory: (categoryId: string, patch: Partial<Omit<CourseCategory, "_id" | "createdAt">>) => void;
+  deleteCategory: (categoryId: string, reassignToId: string) => void;
+  moveCategory: (categoryId: string, direction: "up" | "down") => void;
+  saveLessonProgress: (studentId: string, lessonId: string, patch: Partial<LessonProgress>) => void;
+  joinLiveSession: (sessionId: string, studentId: string) => void;
+  leaveLiveSession: (sessionId: string, studentId: string) => void;
+  finalizeLiveSession: (sessionId: string) => { present: number; absent: number };
   addCourse: (input: Omit<Course, "_id" | "createdAt" | "slug">) => Course;
   updateCourse: (courseId: string, patch: Partial<Omit<Course, "_id" | "createdAt">>) => void;
   deleteCourse: (courseId: string) => void;
@@ -240,7 +306,7 @@ interface LMSContextValue extends LMSState {
     patch: Partial<Pick<Student, "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address">>
   ) => void;
   togglePortfolioItem: (studentId: string, itemTitle: string) => void;
-  issueCertificate: (studentId: string, ceremonyDate?: string) => string;
+  issueCertificate: (studentId: string, courseId?: string, ceremonyDate?: string) => string;
   gradeAssessment: (input: {
     assessmentId: string;
     studentId: string;
@@ -279,9 +345,13 @@ interface LMSContextValue extends LMSState {
   deleteAnnouncement: (annId: string) => void;
   deleteFeePayment: (feeId: string) => void;
   getStudentPaidAmount: (studentId: string) => number;
-  /** null when no class has been marked yet (shown as "—", not 100%). */
-  getStudentAttendanceRate: (studentId: string) => number | null;
-  getCertificateStatus: (studentId: string) => { checks: CertificateCheck[]; eligible: boolean; metCount: number };
+  /** null when no class has been marked yet (shown as "—", not 100%). Scoped to one course when given. */
+  getStudentAttendanceRate: (studentId: string, courseId?: string) => number | null;
+  getCertificateStatus: (studentId: string, courseId?: string) => CertificateStatus;
+  getStudentCertificates: (studentId: string) => Certificate[];
+  getCourseFeeSummary: (studentId: string, courseId: string) => CourseFeeSummary;
+  /** True when any of the student's courses is offline or live (attendance is tracked). */
+  studentHasAttendance: (studentId: string) => boolean;
   getStudentCourseIds: (studentId: string) => string[];
   isStudentEnrolledInCourse: (studentId: string, courseId: string) => boolean;
   getCourseProgress: (studentId: string, courseId: string) => {
@@ -309,6 +379,9 @@ const LMSContext = createContext<LMSContextValue | null>(null);
 // Id/reference helpers live outside the component so they're never treated as render-time work.
 const timeId = (prefix: string) => `${prefix}_${Date.now()}`;
 const shortRef = () => Date.now().toString().slice(-6);
+/** Short public code printed on certificates, e.g. "7KQ-29D". */
+const makeVerifyCode = () =>
+  `${Math.random().toString(36).slice(2, 5)}-${Math.random().toString(36).slice(2, 5)}`.toUpperCase();
 
 /** Next free number for a prefix like "FETA-2027-" (max existing + 1, so deletions never cause repeats). */
 function nextSequence(existing: string[], prefix: string, start: number, pad = 0) {
@@ -454,6 +527,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       amountPaid: input.initialPayment,
       paymentMode: input.initialPayment > 0 ? input.paymentMode : "Pay Later",
       receiptNo: nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000),
+      courseFee: input.totalFee,
+      discount: 0,
+      netFee: input.totalFee,
     };
 
     let newPayment: FeePayment | null = null;
@@ -463,10 +539,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         receiptNo: enrollment.receiptNo,
         studentId: id,
         courseId: targetCourseId,
+        enrollmentId: enrollment._id,
+        category: input.initialPayment >= input.totalFee ? "full_payment" : "registration",
+        channel: input.channel ?? "online",
+        status: "success",
         amount: input.initialPayment,
         mode: input.paymentMode,
-        referenceId: `${input.paymentMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
-        note: "Admission Registration Fee",
+        referenceId: `${input.paymentMode.toUpperCase().replace(/\s+/g, "")}-${Math.floor(100000 + Math.random() * 900000)}`,
+        note: input.initialPayment >= input.totalFee ? "Full Course Fee (at registration)" : "Admission Registration Fee",
         paidAt: new Date().toISOString().slice(0, 10),
         createdAt: new Date().toISOString(),
       };
@@ -497,6 +577,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         const updated = [...prev.attendance];
         updated[idx] = {
           ...updated[idx],
+          source: "manual",
           status,
           dayNumber: meta?.dayNumber ?? updated[idx].dayNumber,
           topicTitle: meta?.topicTitle ?? updated[idx].topicTitle,
@@ -507,6 +588,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         _id: `att_${Date.now()}_${studentId}`,
         studentId,
         batchId,
+        courseId: prev.batches.find((b) => b._id === batchId)?.assignedCourseIds?.[0],
+        source: "manual",
         date,
         status,
         dayNumber: meta?.dayNumber,
@@ -528,10 +611,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       const filtered = prev.attendance.filter(
         (a) => !(a.batchId === batchId && a.date === date)
       );
+      const batchCourseId = prev.batches.find((b) => b._id === batchId)?.assignedCourseIds?.[0];
       const newRecords: AttendanceRecord[] = batchStudents.map((s) => ({
         _id: `att_${Date.now()}_${s._id}`,
         studentId: s._id,
         batchId,
+        courseId: batchCourseId,
+        source: "manual" as const,
         date,
         status: "present",
         dayNumber: meta?.dayNumber,
@@ -543,28 +629,219 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const addFeePayment = (input: {
-    studentId: string;
-    amount: number;
-    mode: PaymentMode;
-    referenceId: string;
-    note: string;
-    courseId?: string;
-  }) => {
+  const addFeePayment = (input: AddFeePaymentInput) => {
+    const status = input.status ?? "success";
+    // Only successful payments get an official receipt number; attempts get a transaction id.
+    const receiptNo =
+      status === "success" || status === "refunded"
+        ? nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000)
+        : nextSequence(state.fees.map((f) => f.receiptNo), "FETA-TXN-", 5000);
+    const courseId = input.courseId || getStudentCourseIds(input.studentId)[0];
+    const enrollmentId =
+      input.enrollmentId ||
+      state.enrollments.find((e) => e.studentId === input.studentId && e.courseId === courseId)?._id;
     const payment: FeePayment = {
       _id: timeId("fee"),
-      receiptNo: nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000),
+      receiptNo,
       studentId: input.studentId,
-      courseId: input.courseId || getStudentCourseIds(input.studentId)[0],
+      courseId,
+      enrollmentId,
+      category: input.category ?? "installment",
+      channel: input.channel ?? "centre",
+      status,
       amount: input.amount,
       mode: input.mode,
       referenceId: input.referenceId || `REF-${shortRef()}`,
       note: input.note || "Installment Payment",
-      paidAt: new Date().toISOString().slice(0, 10),
+      paidAt: toISODate(new Date()),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, fees: [payment, ...prev.fees] }));
     return payment;
+  };
+
+  const payFullOnline = (input: {
+    studentId: string;
+    courseId: string;
+    mode: PaymentMode;
+    simulateFailure?: boolean;
+  }) => {
+    const summary = getCourseFeeSummary(input.studentId, input.courseId);
+    if (summary.due <= 0) return null;
+    const course = state.courses.find((c) => c._id === input.courseId);
+    const ref = `${input.mode.toUpperCase().replace(/\s+/g, "")}-${shortRef()}`;
+    return addFeePayment({
+      studentId: input.studentId,
+      courseId: input.courseId,
+      enrollmentId: summary.enrollmentId,
+      amount: summary.due,
+      mode: input.mode,
+      referenceId: input.simulateFailure ? `${ref}-DECLINED` : ref,
+      note: input.simulateFailure
+        ? `Online full payment failed — ${course?.title ?? "course"}`
+        : `Full fee paid online — ${course?.title ?? "course"}`,
+      category: "full_payment",
+      channel: "online",
+      status: input.simulateFailure ? "failed" : "success",
+    });
+  };
+
+  // ---------------- Categories (admin-managed) ----------------
+  const slugify = (s: string) =>
+    s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+  const addCategory = (
+    input: Omit<CourseCategory, "_id" | "createdAt" | "slug" | "order"> & { order?: number }
+  ) => {
+    const base = slugify(input.name) || "category";
+    const taken = new Set(state.categories.map((c) => c.slug));
+    let slug = base;
+    for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
+    const category: CourseCategory = {
+      ...input,
+      _id: timeId("cat"),
+      slug,
+      order: input.order ?? state.categories.reduce((m, c) => Math.max(m, c.order), 0) + 1,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, categories: [...prev.categories, category] }));
+    return category;
+  };
+
+  const updateCategory = (
+    categoryId: string,
+    patch: Partial<Omit<CourseCategory, "_id" | "createdAt">>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      categories: prev.categories.map((c) =>
+        c._id === categoryId
+          ? { ...c, ...patch, slug: patch.name ? slugify(patch.name) || c.slug : c.slug }
+          : c
+      ),
+      // Keep the display label on courses in step with the category name.
+      courses: patch.name
+        ? prev.courses.map((c) => (c.categoryId === categoryId ? { ...c, category: patch.name! } : c))
+        : prev.courses,
+    }));
+  };
+
+  const deleteCategory = (categoryId: string, reassignToId: string) => {
+    setState((prev) => {
+      const target = prev.categories.find((c) => c._id === reassignToId);
+      return {
+        ...prev,
+        categories: prev.categories.filter((c) => c._id !== categoryId),
+        courses: prev.courses.map((c) =>
+          c.categoryId === categoryId
+            ? { ...c, categoryId: reassignToId, category: target?.name ?? c.category }
+            : c
+        ),
+      };
+    });
+  };
+
+  const moveCategory = (categoryId: string, direction: "up" | "down") => {
+    setState((prev) => {
+      const sorted = [...prev.categories].sort((a, b) => a.order - b.order);
+      const i = sorted.findIndex((c) => c._id === categoryId);
+      const j = direction === "up" ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= sorted.length) return prev;
+      [sorted[i], sorted[j]] = [sorted[j], sorted[i]];
+      return { ...prev, categories: sorted.map((c, idx) => ({ ...c, order: idx + 1 })) };
+    });
+  };
+
+  // ---------------- Recorded lessons: resume point & streak ----------------
+  const saveLessonProgress = (studentId: string, lessonId: string, patch: Partial<LessonProgress>) => {
+    const today = toISODate(new Date());
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => {
+        if (s._id !== studentId) return s;
+        const current = s.lessonProgress?.[lessonId];
+        const next: LessonProgress = {
+          watchedPercent: Math.max(current?.watchedPercent ?? 0, patch.watchedPercent ?? 0),
+          step: patch.step ?? current?.step,
+          positionSec: patch.positionSec ?? current?.positionSec,
+          updatedAt: new Date().toISOString(),
+        };
+        const dates = s.activityDates || [];
+        return {
+          ...s,
+          lessonProgress: { ...(s.lessonProgress || {}), [lessonId]: next },
+          activityDates: dates.includes(today) ? dates : [...dates, today],
+        };
+      }),
+    }));
+  };
+
+  // ---------------- Live classes: auto attendance (≥ 50% watched) ----------------
+  const joinLiveSession = (sessionId: string, studentId: string) => {
+    setState((prev) => {
+      const open = prev.liveWatchLogs.some(
+        (l) => l.sessionId === sessionId && l.studentId === studentId && !l.leftAt
+      );
+      if (open) return prev;
+      const log: LiveWatchLog = {
+        _id: timeId("lw"),
+        sessionId,
+        studentId,
+        joinedAt: new Date().toISOString(),
+      };
+      return { ...prev, liveWatchLogs: [...prev.liveWatchLogs, log] };
+    });
+  };
+
+  const leaveLiveSession = (sessionId: string, studentId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      liveWatchLogs: prev.liveWatchLogs.map((l) =>
+        l.sessionId === sessionId && l.studentId === studentId && !l.leftAt ? { ...l, leftAt: now } : l
+      ),
+    }));
+  };
+
+  const finalizeLiveSession = (sessionId: string) => {
+    const session = state.liveSessions.find((s) => s._id === sessionId);
+    if (!session) return { present: 0, absent: 0 };
+    const batchStudents = state.students.filter((s) => s.batchId === session.batchId);
+    const date = session.startAt.slice(0, 10);
+    const topic = session.dayNumber ? getCurriculumDay(session.courseId, session.dayNumber) : undefined;
+    const records: AttendanceRecord[] = batchStudents.map((s) => {
+      const pct = liveWatchedPercent(
+        session,
+        state.liveWatchLogs.filter((l) => l.sessionId === sessionId && l.studentId === s._id)
+      );
+      return {
+        _id: `att_${sessionId}_${s._id}`,
+        studentId: s._id,
+        batchId: session.batchId,
+        courseId: session.courseId,
+        date,
+        status: pct >= LIVE_PRESENT_THRESHOLD ? "present" : "absent",
+        source: "auto_live",
+        watchedPercent: pct,
+        liveSessionId: sessionId,
+        dayNumber: session.dayNumber,
+        topicTitle: topic?.title,
+        markedBy: "Auto (live watch time)",
+        createdAt: new Date().toISOString(),
+      };
+    });
+    setState((prev) => ({
+      ...prev,
+      attendance: [
+        ...records,
+        ...prev.attendance.filter((a) => a.liveSessionId !== sessionId),
+      ],
+      liveSessions: prev.liveSessions.map((s) =>
+        s._id === sessionId ? { ...s, finalizedAt: new Date().toISOString() } : s
+      ),
+    }));
+    const present = records.filter((r) => r.status === "present").length;
+    return { present, absent: records.length - present };
   };
 
   const addCourse = (input: Omit<Course, "_id" | "createdAt" | "slug">) => {
@@ -693,10 +970,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           allStepsDone && !s.completedLessonIds.includes(lessonId)
             ? [...s.completedLessonIds, lessonId]
             : s.completedLessonIds;
+        const today = toISODate(new Date());
+        const dates = s.activityDates || [];
         return {
           ...s,
           completedStepIds: nextSteps,
           completedLessonIds: nextLessons,
+          activityDates: dates.includes(today) ? dates : [...dates, today],
         };
       }),
     }));
@@ -890,22 +1170,37 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const issueCertificate = (studentId: string, ceremonyDate?: string) => {
-    const certNo = `FETA-CERT-${new Date().getFullYear()}-${studentId.replace(/\D/g, "").padStart(3, "0")}`;
-    const issuedAt = new Date().toISOString().slice(0, 10);
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) =>
-        s._id === studentId
-          ? {
-              ...s,
-              certificateNo: s.certificateNo || certNo,
-              issuedAt: s.issuedAt || issuedAt,
-              ceremonyDate: ceremonyDate || s.ceremonyDate || issuedAt,
-            }
-          : s
-      ),
-    }));
+  /** Creates (once) the certificate for one course. Course defaults to the student's main course. */
+  const issueCertificate = (studentId: string, courseId?: string, ceremonyDate?: string) => {
+    const targetCourseId = courseId || defaultCertificateCourseId(studentId);
+    const existing = state.certificates.find(
+      (c) => c.studentId === studentId && c.courseId === targetCourseId
+    );
+    if (existing) return existing.certificateNo;
+    const year = new Date().getFullYear();
+    const certNo = nextSequence(
+      state.certificates.map((c) => c.certificateNo),
+      `FETA-CERT-${year}-`,
+      0,
+      3
+    );
+    const course = state.courses.find((c) => c._id === targetCourseId);
+    const issuedAt = toISODate(new Date());
+    const verifyCode = makeVerifyCode();
+    const cert: Certificate = {
+      _id: timeId("cert"),
+      certificateNo: certNo,
+      studentId,
+      courseId: targetCourseId,
+      enrollmentId: state.enrollments.find(
+        (e) => e.studentId === studentId && e.courseId === targetCourseId
+      )?._id,
+      issuedAt,
+      ceremonyDate: course && requiresAttendance(course) ? ceremonyDate || issuedAt : undefined,
+      verifyCode,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, certificates: [cert, ...prev.certificates] }));
     return certNo;
   };
 
@@ -1009,6 +1304,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       couponUsed: input.couponUsed,
       paymentMode: input.paymentMode,
       receiptNo,
+      courseFee: state.courses.find((c) => c._id === input.courseId)?.offerPrice ?? input.amount,
+      discount: Math.max(
+        0,
+        (state.courses.find((c) => c._id === input.courseId)?.offerPrice ?? input.amount) - input.amount
+      ),
+      netFee: input.amount,
     };
     const course = state.courses.find((c) => c._id === input.courseId);
     const payment: FeePayment = {
@@ -1016,6 +1317,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       receiptNo,
       studentId: input.studentId,
       courseId: input.courseId,
+      enrollmentId: enrollment._id,
+      category: "course_purchase",
+      channel: "online",
+      status: "success",
       amount: input.amount,
       mode: input.paymentMode,
       referenceId: `${input.paymentMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
@@ -1139,6 +1444,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       enrollments: prev.enrollments.filter((e) => e.courseId !== courseId),
       assessments: prev.assessments.filter((a) => a.courseId !== courseId),
       syllabi: prev.syllabi.filter((s) => s.courseId !== courseId),
+      certificates: prev.certificates.filter((c) => c.courseId !== courseId),
+      liveSessions: prev.liveSessions.filter((s) => s.courseId !== courseId),
       batches: prev.batches.map((b) => ({
         ...b,
         assignedCourseIds: (b.assignedCourseIds || []).filter((id) => id !== courseId),
@@ -1277,6 +1584,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       quizAttempts: prev.quizAttempts.filter((qa) => qa.studentId !== studentId),
       assessmentResults: prev.assessmentResults.filter((ar) => ar.studentId !== studentId),
       supportTickets: prev.supportTickets.filter((st) => st.studentId !== studentId),
+      certificates: prev.certificates.filter((c) => c.studentId !== studentId),
+      liveWatchLogs: prev.liveWatchLogs.filter((l) => l.studentId !== studentId),
     }));
   };
 
@@ -1418,17 +1727,21 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     [state.enrollments]
   );
 
-  const getStudentPaidAmount = (studentId: string) => {
-    const offlineCourseIds = new Set(
-      state.courses.filter((c) => c.deliveryMode === "offline").map((c) => c._id)
-    );
-    return (feesByStudent.get(studentId) || [])
-      .filter((f) => !f.courseId || offlineCourseIds.has(f.courseId))
-      .reduce((sum, f) => sum + f.amount, 0);
-  };
+  const batchCourseId = (batchId: string) => batchById.get(batchId)?.assignedCourseIds?.[0];
 
-  const getStudentAttendanceRate = (studentId: string) => {
-    const recs = attendanceByStudent.get(studentId) || [];
+  /** Total successfully paid by a student, across all courses (failed/pending/refunded excluded). */
+  const getStudentPaidAmount = (studentId: string) =>
+    (feesByStudent.get(studentId) || [])
+      .filter(countsAsPaid)
+      .reduce((sum, f) => sum + f.amount, 0);
+
+  const getStudentAttendanceRate = (studentId: string, courseId?: string) => {
+    const recs = (attendanceByStudent.get(studentId) || []).filter((a) => {
+      const cId = a.courseId || batchCourseId(a.batchId);
+      if (courseId) return cId === courseId;
+      const course = cId ? courseById.get(cId) : undefined;
+      return !course || requiresAttendance(course);
+    });
     if (recs.length === 0) return null;
     const presentCount = recs.filter(
       (a) => a.status === "present" || a.status === "late"
@@ -1447,70 +1760,117 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const isStudentEnrolledInCourse = (studentId: string, courseId: string) =>
     getStudentCourseIds(studentId).includes(courseId);
 
+  const studentHasAttendance = (studentId: string) =>
+    getStudentCourseIds(studentId).some((id) => {
+      const c = courseById.get(id);
+      return Boolean(c && requiresAttendance(c));
+    });
+
+  /** Completed lessons ÷ lessons in the course (each lesson is one curriculum topic). */
   const getCourseProgress = (studentId: string, courseId: string) => {
     const stu = studentById.get(studentId);
     const courseLessons = lessonsByCourse.get(courseId) || [];
-    const syllabus = getSyllabus(courseId);
     const totalLessons = courseLessons.length;
     if (!stu || totalLessons === 0) {
       return { completedLessons: 0, totalLessons, percentage: 0 };
     }
     const completedSet = new Set(stu.completedLessonIds);
     const completedLessons = courseLessons.filter((l) => completedSet.has(l._id)).length;
-    const totalWeight = syllabus ? syllabus.totalDays : totalLessons;
-    const completedWeight = syllabus
-      ? courseLessons.reduce(
-          (acc, l) => (completedSet.has(l._id) ? acc + 1 : acc),
-          0
-        )
-      : completedLessons;
-    const pct = syllabus
-      ? Math.min(100, Math.round((completedLessons / Math.max(totalLessons, 1)) * 100))
-      : Math.round((completedWeight / totalWeight) * 100);
     return {
       completedLessons,
       totalLessons,
-      percentage: pct,
+      percentage: Math.min(100, Math.round((completedLessons / totalLessons) * 100)),
+    };
+  };
+
+  /**
+   * Fees for one course. The first offline/live enrolment owns any old payment
+   * that has no courseId, and falls back to Student.totalFee when the
+   * enrolment has no netFee (older saved data).
+   */
+  const getCourseFeeSummary = (studentId: string, courseId: string): CourseFeeSummary => {
+    const enrollments = enrollmentsByStudent.get(studentId) || [];
+    const enrollment = enrollments.find((e) => e.courseId === courseId);
+    const course = courseById.get(courseId);
+    const stu = studentById.get(studentId);
+    const firstScheduled = enrollments.find((e) => {
+      const c = courseById.get(e.courseId);
+      return c && requiresAttendance(c);
+    });
+    const ownsLegacy = firstScheduled?.courseId === courseId;
+    const netFee =
+      enrollment?.netFee ??
+      (ownsLegacy ? stu?.totalFee : undefined) ??
+      course?.offerPrice ??
+      0;
+    const payments = (feesByStudent.get(studentId) || []).filter(
+      (f) => f.courseId === courseId || (!f.courseId && ownsLegacy)
+    );
+    const paid = payments.filter(countsAsPaid).reduce((sum, f) => sum + f.amount, 0);
+    const due = Math.max(0, netFee - paid);
+    return {
+      courseId,
+      enrollmentId: enrollment?._id,
+      netFee,
+      paid,
+      due,
+      status: due === 0 && netFee > 0 ? "paid" : paid > 0 ? "partial" : "unpaid",
+      payments,
     };
   };
 
   const getStudentFeeSummary = (studentId: string) => {
-    const stu = studentById.get(studentId);
-    const totalCourseFee = stu?.totalFee || 0;
-    const paidFee = getStudentPaidAmount(studentId);
-    const pendingDue = Math.max(0, totalCourseFee - paidFee);
-    const onlineCourseIds = new Set(
-      state.courses.filter((c) => c.deliveryMode === "online").map((c) => c._id)
-    );
+    const summaries = getStudentCourseIds(studentId).map((id) => getCourseFeeSummary(studentId, id));
+    const totalCourseFee = summaries.reduce((s, x) => s + x.netFee, 0);
+    const paidFee = summaries.reduce((s, x) => s + x.paid, 0);
+    const pendingDue = summaries.reduce((s, x) => s + x.due, 0);
     const coursePurchases = (feesByStudent.get(studentId) || []).filter(
-      (f) => f.courseId && onlineCourseIds.has(f.courseId)
+      (f) => paymentCategory(f) === "course_purchase"
     );
     return { totalCourseFee, paidFee, pendingDue, coursePurchases };
   };
 
-  // The four conditions the FAQ promises for the FETA certificate.
-  const getCertificateStatus = (studentId: string) => {
-    const rate = getStudentAttendanceRate(studentId);
-    const { pendingDue, totalCourseFee } = getStudentFeeSummary(studentId);
-    const enrolledCourseObjs = getStudentCourseIds(studentId)
-      .map((id) => courseById.get(id))
-      .filter((c): c is Course => Boolean(c));
-    const offlineCourse = enrolledCourseObjs.find((c) => c.deliveryMode === "offline");
-    const targetCourse = offlineCourse || enrolledCourseObjs[0];
-    const isOfflineStudent = Boolean(offlineCourse);
+  /** Main course for certificates: first offline/live course, else the first course. */
+  const defaultCertificateCourseId = (studentId: string) => {
+    const ids = getStudentCourseIds(studentId);
+    return (
+      ids.find((id) => {
+        const c = courseById.get(id);
+        return c && requiresAttendance(c);
+      }) || ids[0] || ""
+    );
+  };
+
+  const getStudentCertificates = (studentId: string) =>
+    state.certificates.filter((c) => c.studentId === studentId);
+
+  // The FETA certificate rules, checked per course. Attendance only for offline/live courses.
+  const getCertificateStatus = (studentId: string, courseId?: string): CertificateStatus => {
+    const targetId = courseId || defaultCertificateCourseId(studentId);
+    const course = courseById.get(targetId);
+    const certificate = state.certificates.find(
+      (c) => c.studentId === studentId && c.courseId === targetId
+    );
+    const rate = getStudentAttendanceRate(studentId, targetId);
+    const fee = getCourseFeeSummary(studentId, targetId);
+    const courseModuleIds = new Set(
+      state.modules.filter((m) => m.courseId === targetId).map((m) => m._id)
+    );
     const quizModules = state.modules.filter(
       (m) =>
-        m.courseId === targetCourse?._id &&
+        m.courseId === targetId &&
         state.quizzes.some((q) => q.moduleId === m._id && q.questions.length > 0)
     );
     const passed = quizModules.filter((m) =>
       state.quizAttempts.some((a) => a.studentId === studentId && a.moduleId === m._id && a.passed)
     ).length;
-    const subs = state.submissions.filter((x) => x.studentId === studentId);
+    const subs = state.submissions.filter(
+      (x) => x.studentId === studentId && courseModuleIds.has(x.moduleId)
+    );
     const openSubs = subs.filter((x) => x.status !== "approved").length;
 
     const checks: CertificateCheck[] = [
-      ...(isOfflineStudent
+      ...(course && requiresAttendance(course)
         ? [
             {
               key: "attendance" as const,
@@ -1540,12 +1900,19 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       {
         key: "fees",
         label: "Course fees cleared",
-        met: totalCourseFee > 0 && pendingDue === 0,
-        detail: pendingDue === 0 ? "All paid" : `₹${pendingDue.toLocaleString("en-IN")} pending`,
+        met: fee.netFee > 0 && fee.due === 0,
+        detail: fee.due === 0 ? "All paid" : `₹${fee.due.toLocaleString("en-IN")} pending`,
       },
     ];
     const metCount = checks.filter((c) => c.met).length;
-    return { checks, eligible: metCount === checks.length, metCount };
+    return {
+      courseId: targetId || undefined,
+      checks,
+      // An issued certificate stays valid even if data changes later.
+      eligible: Boolean(certificate) || metCount === checks.length,
+      metCount,
+      certificate,
+    };
   };
 
   const updateCourseSyllabus = (
@@ -1600,6 +1967,15 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         setAttendanceStatus,
         markAllPresent,
         addFeePayment,
+        payFullOnline,
+        addCategory,
+        updateCategory,
+        deleteCategory,
+        moveCategory,
+        saveLessonProgress,
+        joinLiveSession,
+        leaveLiveSession,
+        finalizeLiveSession,
         addCourse,
         updateCourse,
         deleteCourse,
@@ -1657,6 +2033,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         getStudentPaidAmount,
         getStudentAttendanceRate,
         getCertificateStatus,
+        getStudentCertificates,
+        getCourseFeeSummary,
+        studentHasAttendance,
         getStudentCourseIds,
         isStudentEnrolledInCourse,
         getCourseProgress,

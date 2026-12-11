@@ -8,7 +8,7 @@ import { CourseSyllabus } from "./types";
  * Static, read-only reference data: it is not stored in localStorage, so it is
  * always fresh and costs nothing to hydrate. Look it up through ./lookup.ts.
  */
-export const courseSyllabi: CourseSyllabus[] = [
+const classroomSyllabi: CourseSyllabus[] = [
   // ==========================================================================
   // COURSE 01 — Amazon Business Launchpad (30 days: 7 theory + 23 practical)
   // ==========================================================================
@@ -240,3 +240,45 @@ export const courseSyllabi: CourseSyllabus[] = [
     ],
   },
 ];
+
+/** Re-use a classroom syllabus for another edition of the same program (new course + module ids). */
+function editionOf(
+  baseCourseId: string,
+  courseId: string,
+  moduleFrom: string,
+  moduleTo: string,
+  patch: Partial<CourseSyllabus>
+): CourseSyllabus {
+  const base = classroomSyllabi.find((s) => s.courseId === baseCourseId)!;
+  return {
+    ...base,
+    ...patch,
+    courseId,
+    days: base.days.map((d) => ({
+      ...d,
+      moduleId: d.moduleId.replace(moduleFrom, moduleTo),
+      ...(d.label === "Ceremony" && patch.format?.includes("Recorded")
+        ? { title: "Final Review & Online Certificate", summary: "Final project review and your FETA online certificate." }
+        : {}),
+    })),
+  };
+}
+
+export const courseSyllabi: CourseSyllabus[] = [
+  ...classroomSyllabi,
+  editionOf("course_02_professional", "course_02_professional_live", "mod_c2_", "mod_c2l_", {
+    format: "Live Online Classes",
+    durationLabel: "60 Days · Live evening classes",
+    mrp: 25000,
+    offerPrice: 15999,
+    discountPercent: 36,
+  }),
+  editionOf("course_03_expert", "course_03_expert_online", "mod_c3_", "mod_c3o_", {
+    format: "Online Recorded · Self-paced",
+    durationLabel: "Self-paced · 90-day curriculum",
+    mrp: 24999,
+    offerPrice: 12999,
+    discountPercent: 48,
+  }),
+];
+

@@ -227,7 +227,7 @@ export function InteractiveQuizUnlockDemo() {
             </span>
             {unlocked && (
               <Link
-                href="/student/learn/course_03_expert"
+                href="/student/courses"
                 className={buttonVariants({ size: "sm" })}
               >
                 Open Lesson

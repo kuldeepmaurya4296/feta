@@ -5,7 +5,14 @@ export type LessonStepType = "prequiz" | "video" | "pdf" | "notes" | "practical"
 
 export type StudentStatus = "active" | "completed" | "inquiry" | "dropped";
 export type AttendanceStatus = "present" | "absent" | "late";
-export type PaymentMode = "UPI" | "Cash" | "Bank Transfer" | "Card";
+export type PaymentMode = "UPI" | "Cash" | "Bank Transfer" | "Card" | "Net Banking";
+/** How a course is taught. Attendance exists only for "offline" and "live". */
+export type CourseFormat = "offline" | "live" | "recorded";
+export type CourseLevel = "Beginner" | "Intermediate" | "Advanced" | "All Levels";
+/** online = student paid on the portal (full due only); centre = recorded by admin at the FETA centre. */
+export type PaymentChannel = "online" | "centre";
+export type PaymentStatus = "success" | "pending" | "failed" | "refunded";
+export type PaymentCategory = "registration" | "installment" | "full_payment" | "course_purchase";
 export type MethodologyTag = "theory" | "practical" | "live";
 export type UnlockRule = "open" | "quiz_gated" | "completion_gated" | "manual_locked";
 export type SubmissionStatus = "pending" | "approved" | "needs_revision";
@@ -22,6 +29,9 @@ export interface Batch {
   status: "active" | "upcoming" | "completed";
   assignedCourseIds: string[];
   holidays?: string[];
+  /** Live batches meet online; offline batches meet at the centre. Defaults to "offline". */
+  mode?: "offline" | "live";
+  meetingUrl?: string;
   createdAt: string;
 }
 
@@ -30,11 +40,18 @@ export interface Course {
   slug: string;
   title: string;
   subtitle: string;
+  /** Display label kept for older screens; the real grouping is categoryId. */
   category: string;
+  /** → CourseCategory._id (admin-managed). */
+  categoryId?: string;
+  /** offline classroom · live online class · recorded self-paced. Falls back to deliveryMode. */
+  format?: CourseFormat;
+  tags?: string[];
+  durationDays?: number;
   deliveryMode: CourseDeliveryMode;
   progressionMode: CourseProgressionMode;
   duration: string;
-  level: "Beginner" | "Intermediate" | "All Levels";
+  level: CourseLevel;
   price: number;
   offerPrice: number;
   thumbnailUrl?: string;
@@ -156,6 +173,11 @@ export interface Student {
   unlockedModuleOverrides: string[]; // Admin force-unlocked modules
   lockedModuleOverrides: string[]; // Admin force-locked modules
   portfolioCompleted?: string[];
+  /** Where each recorded lesson was left: lessonId → { step, watchedPercent, updatedAt }. */
+  lessonProgress?: Record<string, LessonProgress>;
+  /** YYYY-MM-DD days with learning activity (for the streak). */
+  activityDates?: string[];
+  /** @deprecated certificates now live in the certificates collection. */
   certificateNo?: string;
   issuedAt?: string;
   ceremonyDate?: string;
@@ -163,11 +185,23 @@ export interface Student {
   createdAt: string;
 }
 
+export interface LessonProgress {
+  step?: LessonStepType;
+  watchedPercent: number;
+  positionSec?: number;
+  updatedAt: string;
+}
+
 export interface FeePayment {
   _id: string;
   receiptNo: string;
   studentId: string;
   courseId?: string;
+  enrollmentId?: string;
+  /** Defaults: category "installment", channel "centre", status "success" (older rows). */
+  category?: PaymentCategory;
+  channel?: PaymentChannel;
+  status?: PaymentStatus;
   amount: number;
   mode: PaymentMode;
   referenceId: string;
@@ -182,6 +216,11 @@ export interface AttendanceRecord {
   batchId: string;
   date: string; // YYYY-MM-DD
   status: AttendanceStatus;
+  courseId?: string;
+  /** manual = marked by admin; auto_live = computed from live-class watch time (≥ 50% → present). */
+  source?: "manual" | "auto_live";
+  watchedPercent?: number;
+  liveSessionId?: string;
   dayNumber?: number;
   topicTitle?: string;
   markedBy: string;
@@ -222,6 +261,10 @@ export interface Enrollment {
   /** "Pay Later" = seat reserved with ₹0; fee is collected from the batch start. */
   paymentMode: PaymentMode | "Pay Later";
   receiptNo: string;
+  /** Offer price at enrolment, coupon/scholarship discount, and what the student owes. */
+  courseFee?: number;
+  discount?: number;
+  netFee?: number;
 }
 
 export interface Reel {
@@ -320,54 +363,6 @@ export interface SupportTicket {
   adminReply?: string;
   createdAt: string;
 }
-// Official FETA curriculum (static reference data from the course PDFs)
-export interface Assessment {
-  _id: string;
-  courseId: string;
-  moduleId: string;
-  dayNumber: number;
-  title: string;
-  rubricItems: string[];
-  passingScore: number;
-  createdAt: string;
-}
-
-export interface AssessmentResult {
-  _id: string;
-  assessmentId: string;
-  studentId: string;
-  score: number;
-  passed: boolean;
-  remarks: string;
-  checkedItems: string[];
-  gradedAt: string;
-}
-
-export interface GuestLecture {
-  _id: string;
-  courseId: string;
-  batchId: string;
-  dayNumber: number;
-  title: string;
-  speakerName: string;
-  speakerRole: string;
-  scheduledDate: string;
-  attendedStudentIds: string[];
-  createdAt: string;
-}
-
-export interface SupportTicket {
-  _id: string;
-  studentId: string;
-  courseId: string;
-  type: "extended_support" | "doubt";
-  topic: string;
-  message: string;
-  preferredDate?: string;
-  status: "open" | "scheduled" | "resolved";
-  adminReply?: string;
-  createdAt: string;
-}
 /** How a day counts in the PDF's "X Theory + Y Practical + Z Support" split. */
 export type CurriculumDayKind = "theory" | "practical" | "support";
 
@@ -402,4 +397,56 @@ export interface CourseSyllabus {
   portfolio: { title: string; detail: string }[];
   eligibilityNote: string;
   days: CurriculumDay[];
+}
+
+// ---------------------------------------------------------------------------
+// Categories, certificates and live classes
+// ---------------------------------------------------------------------------
+export interface CourseCategory {
+  _id: string;
+  name: string;
+  slug: string;
+  description: string;
+  /** lucide icon name from CATEGORY_ICONS */
+  icon: string;
+  /** tint key from CATEGORY_COLORS */
+  color: string;
+  order: number;
+  published: boolean;
+  createdAt: string;
+}
+
+export interface Certificate {
+  _id: string;
+  certificateNo: string;
+  studentId: string;
+  courseId: string;
+  enrollmentId?: string;
+  issuedAt: string;
+  ceremonyDate?: string;
+  verifyCode: string;
+  grade?: "Distinction" | "Merit" | "Pass";
+  createdAt: string;
+}
+
+export interface LiveSession {
+  _id: string;
+  courseId: string;
+  batchId: string;
+  title: string;
+  dayNumber?: number;
+  startAt: string; // ISO
+  endAt: string; // ISO
+  joinUrl: string;
+  /** Set when admin ran the ≥ 50% rule and attendance rows were written. */
+  finalizedAt?: string;
+  createdAt: string;
+}
+
+export interface LiveWatchLog {
+  _id: string;
+  sessionId: string;
+  studentId: string;
+  joinedAt: string; // ISO
+  leftAt?: string; // ISO; open while the student is still watching
 }

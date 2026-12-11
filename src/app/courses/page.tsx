@@ -10,7 +10,15 @@ import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
+import { CategoryChips } from "@/components/shared/FilterBar";
+import {
+  FORMAT_OPTIONS,
+  LEVEL_OPTIONS,
+  categoriesWithCounts,
+  matchesCourseFilters,
+  sortCatalog,
+} from "@/lib/courseFilters";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
 
@@ -18,6 +26,7 @@ export default function CoursesCatalogPage() {
   const router = useRouter();
   const {
     courses,
+    categories: courseCategories,
     modules,
     lessons,
     isStudentEnrolledInCourse,
@@ -25,20 +34,21 @@ export default function CoursesCatalogPage() {
     role,
   } = useLMS();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All");
+  const [category, setCategory] = useState("");
+  const [format, setFormat] = useState("");
+  const [level, setLevel] = useState("");
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
   const [unlockedReceipt, setUnlockedReceipt] = useState<string | null>(null);
 
-  const categories = ["All", ...Array.from(new Set(courses.map((c) => c.category)))];
-
-  const filtered = courses.filter((c) => {
-    if (!c.published) return false;
-    const matchCat = category === "All" || c.category === category;
-    const matchQ =
-      c.title.toLowerCase().includes(query.toLowerCase()) ||
-      c.subtitle.toLowerCase().includes(query.toLowerCase());
-    return matchCat && matchQ;
-  });
+  // Admin-managed categories (only published ones that have courses).
+  const published = courses.filter((c) => c.published);
+  const chipItems = categoriesWithCounts(courseCategories, published);
+  const filtered = sortCatalog(
+    published.filter((c) =>
+      matchesCourseFilters(c, courseCategories, { q: query, cat: category, format, level })
+    ),
+    "featured"
+  );
 
   return (
     <div className="min-h-screen bg-slate-50/60 dark:bg-slate-950">
@@ -69,22 +79,30 @@ export default function CoursesCatalogPage() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
-                category === cat
-                  ? "bg-teal-600 text-white shadow-sm"
-                  : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <CategoryChips items={chipItems} value={category} onChange={setCategory} total={published.length} />
+          <div className="flex gap-2">
+            <Select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format" className="w-auto text-xs">
+              <option value="">All formats</option>
+              {FORMAT_OPTIONS.map((f) => (
+                <option key={f.value} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </Select>
+            <Select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Level" className="w-auto text-xs">
+              <option value="">All levels</option>
+              {LEVEL_OPTIONS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
+        {filtered.length === 0 && (
+          <p className="mt-8 text-center text-sm text-slate-500">No courses match. Try another category or search.</p>
+        )}
 
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((course) => {

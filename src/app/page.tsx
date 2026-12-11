@@ -26,6 +26,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import { LenisWrapper } from "@/components/landing/LenisWrapper";
 import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
+import { AcademyBanner } from "@/components/landing/AcademyBanner";
 import {
   InteractiveFaqSection,
   InteractiveMethodologySection,
@@ -746,6 +747,8 @@ export default function LandingPage() {
           <InteractiveFaqSection />
         </div>
       </section>
+
+      <AcademyBanner onEnrollClick={() => setEnrollOpen(true)} />
 
       <footer className="border-t border-slate-200 bg-white py-8 dark:border-slate-800 dark:bg-slate-950">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">

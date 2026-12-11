@@ -360,27 +360,90 @@ Four dedicated **Special Guest Lectures**:
   },
 ];
 
+/** Hand-written lessons for the recorded edition (merged onto its Day 1 and Day 17). */
+const recordedFeatured: Lesson[] = [
+  {
+    _id: "les_c3o_1",
+    courseId: "course_03_expert_online",
+    moduleId: "mod_c3o_1",
+    order: 1,
+    dayNumber: 1,
+    title: "Recorded Lab 1: Orientation, Computer Basics & Excel Pricing",
+    methodologyTag: "theory",
+    durationMinutes: 45,
+    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
+    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
+    pdfTitle: "FETA_Course_03_Online_Workbook.pdf",
+    content: `# Online Recorded Edition — Module 1\n\nWatch the recorded walkthrough on MS Excel SKU margin formulas and set up your folders for the course.`,
+    practicalPrompt: "Submit your Excel pricing sheet link.",
+    resources: [
+      { label: "Official Course 03 Syllabus PDF", url: "/syllabus/feta-course-03-digital-commerce-expert.pdf", type: "pdf" },
+      { label: "SKU Pricing & Margin Sheet (template)", url: "https://docs.google.com/spreadsheets/", type: "sheet" },
+    ],
+    isFreePreview: true,
+    createdAt: "2026-11-15T08:00:00Z",
+  },
+  {
+    _id: "les_c3o_2",
+    courseId: "course_03_expert_online",
+    moduleId: "mod_c3o_3",
+    order: 1,
+    dayNumber: 17,
+    title: "Recorded Lab 2: Amazon Seller Central, FBA & Sponsored Ads Overview",
+    methodologyTag: "practical",
+    durationMinutes: 60,
+    videoUrl: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    thumbnailUrl: "/thumbnails/course-expert.svg",
+    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
+    pdfTitle: "FETA_Course_03_Online_Marketplace_Guide.pdf",
+    content: `# Online Recorded Edition — Amazon Marketplace\n\nRecorded walkthrough of Seller Central, APOB & FBA shipments and Sponsored Ads.`,
+    practicalPrompt: "Submit your Amazon listing flat-file draft URL.",
+    resources: [
+      { label: "Flat-file Listing Template", url: "https://sellercentral.amazon.in", type: "template" },
+    ],
+    createdAt: "2026-11-15T08:00:00Z",
+  },
+];
+
 const featuredByCourseDay = new Map<string, Lesson>(
-  featuredLessons.map((l) => [`${l.courseId}:${l.dayNumber}`, l])
+  [...featuredLessons, ...recordedFeatured].map((l) => [`${l.courseId}:${l.dayNumber}`, l])
 );
 
 const courseThumbnailMap: Record<string, string> = {
   course_01_launchpad: "/thumbnails/course-launchpad.svg",
   course_02_professional: "/thumbnails/course-professional.svg",
+  course_02_professional_live: "/thumbnails/course-professional.svg",
   course_03_expert: "/thumbnails/course-expert.svg",
+  course_03_expert_online: "/thumbnails/course-expert.svg",
 };
 
+/** Placeholder recordings until FETA uploads its own lesson videos. */
+const RECORDED_VIDEOS = [
+  "https://www.youtube.com/watch?v=M7lc1UVf-VE",
+  "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+];
+/** Editions whose lessons are videos (recorded course, or recordings of live classes). */
+const VIDEO_COURSES = new Set(["course_03_expert_online", "course_02_professional_live"]);
+
+/**
+ * One lesson per curriculum topic for every course, generated from the official
+ * syllabus. Hand-written lessons replace the generated one for their day.
+ */
 export const initialLessons: Lesson[] = courseSyllabi.flatMap((syllabus) => {
   const orderByModule = new Map<string, number>();
-  return syllabus.days.map((entry) => {
+  const hasVideo = VIDEO_COURSES.has(syllabus.courseId);
+  return syllabus.days.map((entry, idx) => {
     const nextOrder = (orderByModule.get(entry.moduleId) || 0) + 1;
     orderByModule.set(entry.moduleId, nextOrder);
+    const video = hasVideo ? RECORDED_VIDEOS[idx % RECORDED_VIDEOS.length] : "";
 
     const existing = featuredByCourseDay.get(`${syllabus.courseId}:${entry.day}`);
     if (existing) {
       return {
         ...existing,
-        videoUrl: "",
+        moduleId: entry.moduleId,
+        videoUrl: hasVideo ? existing.videoUrl || video : "",
         order: nextOrder,
         pdfUrl: existing.pdfUrl || syllabus.syllabusPdfUrl,
       };
@@ -396,6 +459,7 @@ export const initialLessons: Lesson[] = courseSyllabi.flatMap((syllabus) => {
         : "";
     const tag: Lesson["methodologyTag"] =
       entry.kind === "support" ? "live" : entry.kind;
+    const recorded = syllabus.courseId === "course_03_expert_online";
 
     return {
       _id: `les_${syllabus.courseId}_d${entry.day}`,
@@ -406,15 +470,15 @@ export const initialLessons: Lesson[] = courseSyllabi.flatMap((syllabus) => {
       title: `${entry.title}${practicalSub}`,
       methodologyTag: tag,
       durationMinutes: entry.kind === "theory" ? 40 : 55,
-      videoUrl: "",
+      videoUrl: video,
       thumbnailUrl: courseThumbnailMap[syllabus.courseId] || "/thumbnails/course-expert.svg",
       pdfUrl: syllabus.syllabusPdfUrl,
       pdfTitle: `FETA_Course_${syllabus.courseNo}_Syllabus.pdf`,
       content: `# ${entry.title}\n\n**Schedule:** ${dayLabel}${practicalSub}${
         entry.label ? ` · **${entry.label}**` : ""
-      }\n\n### Session Focus\n${entry.summary}\n\n### Action Checklist\n- Review the attached official FETA Course ${
-        syllabus.courseNo
-      } syllabus PDF.\n- Complete the guided classroom/lab exercise and note your questions for mentor review.`,
+      }\n\n### Session Focus\n${entry.summary}\n\n### Action Checklist\n- ${
+        recorded ? "Watch the recorded lesson and pause to practise each step." : "Review the attached official FETA Course " + syllabus.courseNo + " syllabus PDF."
+      }\n- Complete the exercise and note your questions for mentor review.`,
       practicalPrompt:
         entry.kind !== "theory"
           ? `Submit your ${entry.title} practice sheet, screenshot, or Canva/Seller Central link.`
@@ -430,48 +494,4 @@ export const initialLessons: Lesson[] = courseSyllabi.flatMap((syllabus) => {
       createdAt: "2026-11-10T08:00:00Z",
     };
   });
-}).concat([
-  {
-    _id: "les_c3o_1",
-    courseId: "course_03_expert_online",
-    moduleId: "mod_c3o_1",
-    order: 1,
-    dayNumber: 1,
-    title: "Recorded Lab 1: Computer Basics, Excel Pricing & Canva Brand Kit",
-    methodologyTag: "practical" as const,
-    durationMinutes: 45,
-    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "/thumbnails/course-expert.svg",
-    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
-    pdfTitle: "FETA_Course_03_Online_Workbook.pdf",
-    content: `# Online Recorded Edition — Module 1\n\nWatch the recorded walkthrough on MS Excel SKU margin formulas and Canva + AI Brand Kit setup.`,
-    practicalPrompt: "Submit your Canva Brand Kit & Excel pricing sheet link.",
-    resources: [
-      {
-        label: "Official Course 03 Syllabus PDF",
-        url: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
-        type: "pdf" as const,
-      },
-    ],
-    isFreePreview: true,
-    createdAt: "2026-11-15T08:00:00Z",
-  },
-  {
-    _id: "les_c3o_2",
-    courseId: "course_03_expert_online",
-    moduleId: "mod_c3o_2",
-    order: 1,
-    dayNumber: 17,
-    title: "Recorded Lab 2: Amazon Seller Central, FBA, Sponsored Ads & Meta Ads",
-    methodologyTag: "live" as const,
-    durationMinutes: 60,
-    videoUrl: "https://www.youtube.com/watch?v=jNQXAC9IVRw",
-    thumbnailUrl: "/thumbnails/course-expert.svg",
-    pdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
-    pdfTitle: "FETA_Course_03_Online_Marketplace_Guide.pdf",
-    content: `# Online Recorded Edition — Module 2\n\nComplete recorded walkthrough of Amazon Seller Central, APOB & FBA shipments, Sponsored Ads, and Meta Ads basics.`,
-    practicalPrompt: "Submit your Amazon listing flat-file or Meta Ads campaign draft URL.",
-    resources: [],
-    createdAt: "2026-11-15T08:00:00Z",
-  },
-]);
+});

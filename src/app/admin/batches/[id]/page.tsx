@@ -63,7 +63,8 @@ function BatchContentManager() {
     addAnnouncement,
     setAttendanceStatus,
     markAllPresent,
-    getStudentPaidAmount,
+    getCourseFeeSummary,
+    getStudentCourseIds,
     getStudentAttendanceRate,
   } = useLMS();
 
@@ -105,12 +106,16 @@ function BatchContentManager() {
     (a) => a.batchId === batch._id || a.batchId === "all"
   );
 
+  // Fees for this batch's courses only (a student's recorded purchases don't belong to the batch).
+  const batchFee = (studentId: string) =>
+    (batch.assignedCourseIds ?? [])
+      .filter((cid) => getStudentCourseIds(studentId).includes(cid))
+      .map((cid) => getCourseFeeSummary(studentId, cid))
+      .reduce((t, f) => ({ paid: t.paid + f.paid, due: t.due + f.due }), { paid: 0, due: 0 });
+
   const batchStats = useMemo(() => {
-    const collected = batchStudents.reduce(
-      (sum, s) => sum + getStudentPaidAmount(s._id),
-      0
-    );
-    const totalExpected = batchStudents.reduce((sum, s) => sum + s.totalFee, 0);
+    const collected = batchStudents.reduce((sum, s) => sum + batchFee(s._id).paid, 0);
+    const totalDue = batchStudents.reduce((sum, s) => sum + batchFee(s._id).due, 0);
     const rates = batchStudents
       .map((s) => getStudentAttendanceRate(s._id))
       .filter((r): r is number => r !== null);
@@ -119,10 +124,11 @@ function BatchContentManager() {
       : null;
     return {
       collected,
-      pending: Math.max(0, totalExpected - collected),
+      pending: totalDue,
       avgAtt,
     };
-  }, [batchStudents, getStudentPaidAmount, getStudentAttendanceRate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [batchStudents, getCourseFeeSummary, getStudentAttendanceRate]);
 
   const [transferStudentId, setTransferStudentId] = useState("");
   const [holidayInput, setHolidayInput] = useState("");
@@ -688,8 +694,7 @@ function BatchContentManager() {
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {batchStudents.map((s) => {
-                    const paid = getStudentPaidAmount(s._id);
-                    const due = Math.max(0, s.totalFee - paid);
+                    const { paid, due } = batchFee(s._id);
                     const rate = getStudentAttendanceRate(s._id);
                     const rec = attendance.find(
                       (a) =>

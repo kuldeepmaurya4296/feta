@@ -1,6 +1,6 @@
 import { Quiz } from "./types";
 
-export const initialQuizzes: Quiz[] = [
+const classroomQuizzes: Quiz[] = [
   // ==========================================================================
   // Course 01 Quizzes
   // ==========================================================================
@@ -714,36 +714,27 @@ export const initialQuizzes: Quiz[] = [
     ],
     createdAt: "2026-11-10T08:00:00Z",
   },
-  {
-    _id: "quiz_c3o_1",
-    courseId: "course_03_expert_online",
-    moduleId: "mod_c3o_1",
-    title: "Online Module 1: Computer Basics & Canva + AI Quiz",
-    description: "Pass with 60%+ to unlock Module 2 (Amazon Marketplace, FBA & Digital Marketing).",
-    passingScore: 60,
-    timeLimitMinutes: 10,
-    maxAttempts: 3,
-    cooldownMinutes: 5,
-    questions: [
-      {
-        _id: "q_c3o_1_1",
-        question: "Which tool helps calculate SKU margins, GST, and Amazon closing fees?",
-        options: ["MS Excel", "MS Paint", "Notepad"],
-        correctIndex: 0,
-        explanation: "MS Excel is used for SKU pricing and Amazon settlement reconciliation.",
-      },
-      {
-        _id: "q_c3o_1_2",
-        question: "Why do we create a Canva Brand Kit before designing A+ Content?",
-        options: [
-          "To keep fonts, colors, and logos consistent across all creatives",
-          "To delete product photos",
-          "To skip product research",
-        ],
-        correctIndex: 0,
-        explanation: "Brand consistency increases buyer trust and conversion rates.",
-      },
-    ],
-    createdAt: "2026-11-15T08:00:00Z",
-  },
+];
+
+/** Same quizzes for the live-online and recorded editions (new quiz, module and question ids). */
+function editionQuizzes(baseCourseId: string, courseId: string, idFrom: string, idTo: string): Quiz[] {
+  return classroomQuizzes
+    .filter((q) => q.courseId === baseCourseId)
+    .map((q) => ({
+      ...q,
+      _id: q._id.replace(idFrom.replace("mod_", "quiz_"), idTo.replace("mod_", "quiz_")),
+      courseId,
+      moduleId: q.moduleId.replace(idFrom, idTo),
+      questions: q.questions.map((item) => ({
+        ...item,
+        _id: item._id.replace(idFrom.replace("mod_", "q_"), idTo.replace("mod_", "q_")),
+      })),
+      createdAt: "2026-11-15T08:00:00Z",
+    }));
+}
+
+export const initialQuizzes: Quiz[] = [
+  ...classroomQuizzes,
+  ...editionQuizzes("course_02_professional", "course_02_professional_live", "mod_c2_", "mod_c2l_"),
+  ...editionQuizzes("course_03_expert", "course_03_expert_online", "mod_c3_", "mod_c3o_"),
 ];

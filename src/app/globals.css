@@ -12,6 +12,9 @@
   --border: #e2e8f0;
   --primary: #0d9488;
   --primary-foreground: #ffffff;
+  --accent: #ea580c;
+  --accent-foreground: #ffffff;
+  --ring: #0d9488;
   --mint: #f0fdfa;
   --navy: #0f172a;
 }
@@ -26,6 +29,9 @@
   --border: #1e293b;
   --primary: #14b8a6;
   --primary-foreground: #042f2e;
+  --accent: #f97316;
+  --accent-foreground: #0f172a;
+  --ring: #14b8a6;
   --mint: #042f2e;
   --navy: #020617;
 }
@@ -52,6 +58,23 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 ::-webkit-scrollbar {

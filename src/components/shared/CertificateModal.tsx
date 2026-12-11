@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { triggerCelebrationConfetti } from "@/components/shared/CelebrationModal";
-import { Course, Student } from "@/data";
+import { Certificate, Course, Student } from "@/data";
 import type { CertificateCheck } from "@/context/LMSContext";
 
 export function CertificateModal({
@@ -16,6 +16,7 @@ export function CertificateModal({
   course,
   checks = [],
   eligible = true,
+  certificate,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -24,6 +25,8 @@ export function CertificateModal({
   /** Eligibility checklist; when not eligible the certificate shows as a watermarked preview. */
   checks?: CertificateCheck[];
   eligible?: boolean;
+  /** The issued certificate record (number, verify code, dates, grade). */
+  certificate?: Certificate;
 }) {
   const courseTitle = course?.title ?? "FETA Program";
   useEffect(() => {
@@ -90,7 +93,16 @@ export function CertificateModal({
             <span className="font-bold text-slate-900 dark:text-white">
               {courseTitle}
             </span>
-            {course && parseInt(course.duration) ? `, a ${parseInt(course.duration)}-day classroom program at FETA, Bhopal.` : "."}
+            {course && parseInt(course.duration)
+              ? `, a ${parseInt(course.duration)}-day ${
+                  course.format === "recorded" ? "self-paced recorded" : course.format === "live" ? "live online" : "classroom"
+                } program at FETA, Bhopal.`
+              : "."}
+            {certificate?.grade && (
+              <span className="mt-1 block font-semibold text-teal-700 dark:text-teal-300">
+                Grade: {certificate.grade}
+              </span>
+            )}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 text-xs dark:border-slate-800">
@@ -104,9 +116,11 @@ export function CertificateModal({
             </div>
             <div className="text-center font-mono text-[10px] text-slate-500">
               <p className="font-bold text-slate-700 dark:text-slate-300">
-                {student.certificateNo || `FETA-CERT-${new Date().getFullYear()}-${student.rollNo.slice(-3)}`}
+                {certificate?.certificateNo ?? "FETA-CERT-PENDING"}
               </p>
-              <p>Issued: {student.issuedAt || student.ceremonyDate || "Upon Completion"}</p>
+              <p>Issued: {certificate?.issuedAt.slice(0, 10) ?? "Upon completion"}</p>
+              {certificate?.ceremonyDate && <p>Ceremony: {certificate.ceremonyDate}</p>}
+              {certificate && <p>Verify code: {certificate.verifyCode}</p>}
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">
               <Award className="h-3.5 w-3.5" /> Verified FETA Graduate
@@ -121,7 +135,7 @@ export function CertificateModal({
             </Button>
           ) : (
             <p className="mr-auto self-center text-xs text-slate-500">
-              Printing opens once all four conditions are met.
+              Printing opens once every condition above is met.
             </p>
           )}
           <Button onClick={() => onOpenChange(false)}>Close</Button>
