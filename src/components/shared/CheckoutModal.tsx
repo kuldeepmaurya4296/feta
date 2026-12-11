@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Check, CreditCard, ShieldCheck, Tag } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Course, PaymentMode } from "@/data";
@@ -28,6 +29,7 @@ export function CheckoutModal({
   const [coupon, setCoupon] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(0);
   const [mode, setMode] = useState<PaymentMode>("UPI");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!course) return null;
 
@@ -62,7 +64,17 @@ export function CheckoutModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!v) {
+          setCoupon("");
+          setAppliedDiscount(0);
+          setConfirmOpen(false);
+        }
+        onOpenChange(v);
+      }}
+    >
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Enroll & Unlock Course</DialogTitle>
@@ -150,11 +162,23 @@ export function CheckoutModal({
             </span>
           </div>
 
-          <Button className="w-full" size="lg" onClick={handleCheckout}>
+          <Button className="w-full" size="lg" onClick={() => setConfirmOpen(true)}>
             Complete Purchase · {formatINR(finalAmount)}
           </Button>
         </div>
       </DialogContent>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Confirm Course Purchase?"
+        description={`Pay ${formatINR(finalAmount)} via ${mode} to unlock "${course.title}" for ${activeStudent.name}.`}
+        confirmLabel="Pay & Unlock"
+        onConfirm={() => {
+          setConfirmOpen(false);
+          handleCheckout();
+        }}
+      />
     </Dialog>
   );
 }

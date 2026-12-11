@@ -23,7 +23,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -136,10 +136,11 @@ export default function AdminDashboardPage() {
             <Button variant="outline" onClick={() => setAnnOpen(true)}>
               <Megaphone className="h-4 w-4 text-teal-600" /> Post Notice / Live Link
             </Button>
-            <Link href="/admin/attendance">
-              <Button>
-                <CalendarCheck className="h-4 w-4" /> Mark Attendance
-              </Button>
+            <Link
+              href="/admin/attendance"
+              className={buttonVariants()}
+            >
+              <CalendarCheck className="h-4 w-4" /> Mark Attendance
             </Link>
           </div>
         </div>
@@ -236,10 +237,11 @@ export default function AdminDashboardPage() {
               <CardTitle className="flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-amber-500" /> Pending Course Fees ({dueStudents.length})
               </CardTitle>
-              <Link href="/admin/fees">
-                <Button size="sm" variant="outline">
-                  Manage Fees
-                </Button>
+              <Link
+                href="/admin/fees"
+                className={buttonVariants({ size: "sm", variant: "outline" })}
+              >
+                Manage Fees
               </Link>
             </CardHeader>
             <CardContent className="space-y-2.5">

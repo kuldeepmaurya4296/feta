@@ -8,7 +8,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -74,10 +74,11 @@ function Student360Content() {
     <AppShell portal="admin">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/admin/students">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" /> Back to Directory
-            </Button>
+          <Link
+            href="/admin/students"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Directory
           </Link>
           <div className="flex items-center gap-2">
             <Badge variant={certEligible ? "success" : "warning"}>
@@ -151,7 +152,7 @@ function Student360Content() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-6 text-center">
+            <div className="grid grid-cols-1 gap-4 text-center sm:grid-cols-3 sm:gap-6">
               <div>
                 <p className="text-xs text-slate-500">Attendance</p>
                 <p className="text-xl font-extrabold text-teal-600">{attRate === null ? "—" : `${attRate}%`}</p>

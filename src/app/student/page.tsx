@@ -16,7 +16,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
@@ -88,19 +88,21 @@ export default function StudentDashboardPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Link href="/student/support">
-                <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20">
-                  Support &amp; Doubts
-                </Button>
+              <Link
+                href="/student/support"
+                className={`${buttonVariants({ variant: "outline" })} border-teal-400/40 bg-white/10 text-white hover:bg-white/20`}
+              >
+                Support &amp; Doubts
               </Link>
               <Button variant="outline" className="border-teal-400/40 bg-white/10 text-white hover:bg-white/20" onClick={() => setCertOpen(true)}>
                 <Award className="h-4 w-4 text-teal-300" />
                 {certificate.eligible ? "View Certificate" : `Certificate (${certificate.metCount}/4)`}
               </Button>
-              <Link href={`/student/learn/${primaryCourseId}`}>
-                <Button size="lg">
-                  <PlayCircle className="h-4 w-4" /> Continue Learning
-                </Button>
+              <Link
+                href={`/student/learn/${primaryCourseId}`}
+                className={buttonVariants({ size: "lg" })}
+              >
+                <PlayCircle className="h-4 w-4" /> Continue Learning
               </Link>
             </div>
           </div>
@@ -220,10 +222,11 @@ export default function StudentDashboardPage() {
           <Card className="lg:col-span-7">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>My Enrolled Courses</CardTitle>
-              <Link href="/student/explore">
-                <Button variant="outline" size="sm">
-                  Explore More <ArrowRight className="h-3.5 w-3.5" />
-                </Button>
+              <Link
+                href="/student/explore"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Explore More <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -239,10 +242,11 @@ export default function StudentDashboardPage() {
                     </h3>
                     <p className="text-xs text-slate-500">{course.duration}</p>
                   </div>
-                  <Link href={`/student/learn/${course._id}`}>
-                    <Button size="sm">
-                      Open Player <ArrowRight className="h-3.5 w-3.5" />
-                    </Button>
+                  <Link
+                    href={`/student/learn/${course._id}`}
+                    className={buttonVariants({ size: "sm" })}
+                  >
+                    Open Player <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
               ))}

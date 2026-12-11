@@ -310,6 +310,7 @@ export default function AdminAttendancePage() {
                   No attendance dates recorded for this batch yet.
                 </p>
               ) : (
+                <div className="w-full overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
@@ -392,6 +393,7 @@ export default function AdminAttendancePage() {
                     })}
                   </tbody>
                 </table>
+                </div>
               )}
             </CardContent>
           </Card>

@@ -9,7 +9,7 @@ import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
 import { formatDayRange, getModuleCurriculum, getSyllabus } from "@/data/lookup";
@@ -47,10 +47,11 @@ function CourseDetailContent() {
       <PublicNavbar />
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="mb-6">
-          <Link href="/courses">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" /> All Courses
-            </Button>
+          <Link
+            href="/courses"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <ArrowLeft className="h-4 w-4" /> All Courses
           </Link>
         </div>
         <div className="grid gap-8 lg:grid-cols-12">

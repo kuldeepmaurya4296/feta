@@ -1135,6 +1135,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       courses: prev.courses.filter((c) => c._id !== courseId),
       modules: prev.modules.filter((m) => m.courseId !== courseId),
       lessons: prev.lessons.filter((l) => l.courseId !== courseId),
+      quizzes: prev.quizzes.filter((q) => q.courseId !== courseId),
+      enrollments: prev.enrollments.filter((e) => e.courseId !== courseId),
+      assessments: prev.assessments.filter((a) => a.courseId !== courseId),
+      syllabi: prev.syllabi.filter((s) => s.courseId !== courseId),
+      batches: prev.batches.map((b) => ({
+        ...b,
+        assignedCourseIds: (b.assignedCourseIds || []).filter((id) => id !== courseId),
+      })),
     }));
   };
 
@@ -1169,6 +1177,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       batches: prev.batches.filter((b) => b._id !== batchId),
+      students: prev.students.map((s) =>
+        s.batchId === batchId ? { ...s, batchId: "" } : s
+      ),
+      attendance: prev.attendance.filter((a) => a.batchId !== batchId),
+      announcements: prev.announcements.filter((a) => a.batchId !== batchId),
+      guestLectures: prev.guestLectures.filter((g) => g.batchId !== batchId),
     }));
   };
 
@@ -1256,6 +1270,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       students: prev.students.filter((s) => s._id !== studentId),
+      fees: prev.fees.filter((f) => f.studentId !== studentId),
+      attendance: prev.attendance.filter((a) => a.studentId !== studentId),
+      submissions: prev.submissions.filter((sub) => sub.studentId !== studentId),
+      enrollments: prev.enrollments.filter((e) => e.studentId !== studentId),
+      quizAttempts: prev.quizAttempts.filter((qa) => qa.studentId !== studentId),
+      assessmentResults: prev.assessmentResults.filter((ar) => ar.studentId !== studentId),
+      supportTickets: prev.supportTickets.filter((st) => st.studentId !== studentId),
     }));
   };
 

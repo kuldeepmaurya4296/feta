@@ -15,6 +15,11 @@ import { validateIndianPhone, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
 export default function StudentProfilePage() {
+  const { activeStudent } = useLMS();
+  return <StudentProfileInner key={activeStudent._id} />;
+}
+
+function StudentProfileInner() {
   const {
     activeStudent,
     batches,

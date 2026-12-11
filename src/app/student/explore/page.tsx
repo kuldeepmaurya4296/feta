@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useLMS } from "@/context/LMSContext";
 import { Course } from "@/data";
@@ -80,16 +80,18 @@ export default function StudentExploreCoursesPage() {
                     </div>
                   </div>
                   <div className="flex gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
-                    <Link href={`/courses/${course._id}`} className="flex-1">
-                      <Button variant="outline" size="sm" className="w-full">
-                        Syllabus
-                      </Button>
+                    <Link
+                      href={`/courses/${course._id}`}
+                      className={`${buttonVariants({ variant: "outline", size: "sm" })} flex-1`}
+                    >
+                      Syllabus
                     </Link>
                     {isEnrolled ? (
-                      <Link href={`/student/learn/${course._id}`} className="flex-1">
-                        <Button variant="mint" size="sm" className="w-full">
-                          Open Course
-                        </Button>
+                      <Link
+                        href={`/student/learn/${course._id}`}
+                        className={`${buttonVariants({ variant: "mint", size: "sm" })} flex-1`}
+                      >
+                        Open Course
                       </Link>
                     ) : (
                       <Button

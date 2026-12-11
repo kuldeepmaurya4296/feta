@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +27,7 @@ import { toast } from "sonner";
 export default function AdminBatchesPage() {
   const { batches, students, addBatch, updateBatch, deleteBatch } = useLMS();
   const [open, setOpen] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Batch | null>(null);
 
@@ -73,14 +74,48 @@ export default function AdminBatchesPage() {
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name || !form.code) return;
+    if (!form.name.trim() || !form.code.trim()) {
+      toast.error("Batch name and code are required.");
+      return;
+    }
+    if (form.endDate < form.startDate) {
+      toast.error("End date cannot be earlier than start date.");
+      return;
+    }
+    const cap = Number(form.capacity);
+    if (Number.isNaN(cap) || cap < 1) {
+      toast.error("Capacity must be at least 1 seat.");
+      return;
+    }
     if (editingBatch) {
-      updateBatch(editingBatch._id, { ...form, capacity: Number(form.capacity) });
+      const enrolled = students.filter((s) => s.batchId === editingBatch._id).length;
+      if (cap < enrolled) {
+        toast.error(`Capacity cannot be less than currently enrolled students (${enrolled}).`);
+        return;
+      }
+    }
+    setConfirmSaveOpen(true);
+  };
+
+  const executeSaveBatch = () => {
+    if (editingBatch) {
+      updateBatch(editingBatch._id, {
+        ...form,
+        name: form.name.trim(),
+        code: form.code.trim(),
+        capacity: Number(form.capacity),
+      });
       toast.success(`Batch ${form.code} updated!`);
     } else {
-      addBatch({ ...form, capacity: Number(form.capacity) });
+      addBatch({
+        ...form,
+        name: form.name.trim(),
+        code: form.code.trim(),
+        capacity: Number(form.capacity),
+      });
       toast.success("New FETA Batch created!");
     }
+    setConfirmSaveOpen(false);
     setOpen(false);
   };
 
@@ -176,10 +211,11 @@ export default function AdminBatchesPage() {
                   <p className="text-[11px] text-slate-500">
                     Mentors: <span className="font-semibold">{b.instructor}</span>
                   </p>
-                  <Link href={`/admin/batches/${b._id}`} className="block pt-1">
-                    <Button variant="outline" size="sm" className="w-full">
-                      <Settings2 className="h-3.5 w-3.5 text-teal-600" /> Manage Batch Content
-                    </Button>
+                  <Link
+                    href={`/admin/batches/${b._id}`}
+                    className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-1 w-full`}
+                  >
+                    <Settings2 className="h-3.5 w-3.5 text-teal-600" /> Manage Batch Content
                   </Link>
                 </CardContent>
               </Card>
@@ -287,12 +323,22 @@ export default function AdminBatchesPage() {
         title={`Delete ${deleteTarget?.code}?`}
         description="This will remove the batch from the schedule. Students in this batch will remain in the directory."
         confirmLabel="Delete Batch"
+        destructive
         onConfirm={() => {
           if (deleteTarget) {
             deleteBatch(deleteTarget._id);
             toast.success(`Batch ${deleteTarget.code} deleted`);
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmSaveOpen}
+        onOpenChange={setConfirmSaveOpen}
+        title={editingBatch ? `Save Changes to ${form.code}?` : `Create Batch ${form.code}?`}
+        description={`${form.name} (${form.startDate} to ${form.endDate}) · Capacity: ${form.capacity} seats.`}
+        confirmLabel={editingBatch ? "Save Changes" : "Create Batch"}
+        onConfirm={executeSaveBatch}
       />
     </AppShell>
   );

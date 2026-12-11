@@ -37,7 +37,7 @@ const Hero3DCanvas = dynamic(
 );
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -261,7 +261,7 @@ export default function LandingPage() {
       <section ref={heroRef} className="relative overflow-hidden py-12 sm:py-20">
         <motion.div
           style={{ y: heroBlobY }}
-          className="pointer-events-none absolute -top-24 left-1/2 h-96 w-[720px] -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10"
+          className="pointer-events-none absolute -top-24 left-1/2 h-96 w-full max-w-2xl -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10"
         />
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
           <motion.div
@@ -417,7 +417,7 @@ export default function LandingPage() {
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Program Breakdown ({activeHeroCourse?.duration || "90 Days"})
                   </p>
-                  <div className="mt-3 grid grid-cols-3 gap-2.5">
+                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     {heroSplitMetrics.map((m) => (
                       <div
                         key={m.label}
@@ -467,10 +467,11 @@ export default function LandingPage() {
                 Choose from our 30-Day Launchpad, 60-Day Amazon Professional, or 90-Day Digital Commerce &amp; Entrepreneurship Expert track.
               </p>
             </div>
-            <Link href="/courses">
-              <Button variant="outline">
-                View All Courses <ArrowRight className="h-4 w-4" />
-              </Button>
+            <Link
+              href="/courses"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              View All Courses <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
 
@@ -533,22 +534,25 @@ export default function LandingPage() {
                     </div>
 
                     <div className="flex items-center gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
-                      <Link href={`/courses/${course._id}`} className="flex-1">
-                        <Button variant="outline" size="sm" className="w-full">
-                          View Syllabus
-                        </Button>
+                      <Link
+                        href={`/courses/${course._id}`}
+                        className={`${buttonVariants({ variant: "outline", size: "sm" })} flex-1`}
+                      >
+                        View Syllabus
                       </Link>
                       {isEnrolled ? (
-                        <Link href={`/student/learn/${course._id}`} className="flex-1">
-                          <Button size="sm" variant="mint" className="w-full">
-                            Open Course
-                          </Button>
+                        <Link
+                          href={`/student/learn/${course._id}`}
+                          className={`${buttonVariants({ size: "sm", variant: "mint" })} flex-1`}
+                        >
+                          Open Course
                         </Link>
                       ) : course.deliveryMode === "offline" ? (
-                        <Link href={`/register?program=${course._id}`} className="flex-1">
-                          <Button size="sm" className="w-full">
-                            Register (₹0 Fee)
-                          </Button>
+                        <Link
+                          href={`/register?program=${course._id}`}
+                          className={`${buttonVariants({ size: "sm" })} flex-1`}
+                        >
+                          Register (₹0 Fee)
                         </Link>
                       ) : (
                         <Button

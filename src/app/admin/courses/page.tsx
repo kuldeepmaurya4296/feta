@@ -1120,7 +1120,7 @@ export default function AdminCoursesCMSPage() {
                 }
               />
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <label className="text-xs font-semibold">Day Range</label>
                 <Input
@@ -1197,7 +1197,7 @@ export default function AdminCoursesCMSPage() {
                 onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
               />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="text-xs font-semibold">Day #</label>
                 <Input
@@ -1305,7 +1305,7 @@ export default function AdminCoursesCMSPage() {
                       setLessonForm({ ...lessonForm, preQuizQuestion: e.target.value })
                     }
                   />
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <Input
                       placeholder="Option A"
                       value={lessonForm.preQuizOpt0}

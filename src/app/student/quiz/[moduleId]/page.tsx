@@ -9,7 +9,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
@@ -23,9 +23,15 @@ function ModuleQuizArenaContent() {
 
   const quiz = quizzes.find((q) => q.moduleId === params.moduleId);
   const mod = modules.find((m) => m._id === params.moduleId);
-  const priorAttempts = quiz
-    ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id).length
-    : 0;
+  const priorAttemptsList = quiz
+    ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id)
+    : [];
+  const priorAttempts = priorAttemptsList.length;
+  const alreadyPassed = priorAttemptsList.some((a) => a.passed);
+  const attemptsExhausted =
+    Boolean(quiz?.maxAttempts) &&
+    priorAttempts >= (quiz?.maxAttempts || 3) &&
+    !alreadyPassed;
 
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
@@ -83,9 +89,34 @@ function ModuleQuizArenaContent() {
       <AppShell portal="student">
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
           <p className="font-bold">No quiz configured for this module yet.</p>
-          <Link href="/student/courses" className="mt-4 inline-block">
-            <Button>Back to My Courses</Button>
+          <Link href="/student/courses" className={`${buttonVariants()} mt-4`}>
+            Back to My Courses
           </Link>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (attemptsExhausted && !result) {
+    return (
+      <AppShell portal="student">
+        <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center space-y-4 dark:border-amber-900/60 dark:bg-slate-900">
+          <Badge variant="warning">Attempt Limit Reached ({priorAttempts}/{quiz.maxAttempts})</Badge>
+          <h1 className="text-xl font-extrabold">Quiz Attempts Exhausted</h1>
+          <p className="text-xs text-slate-500">
+            You have used all {quiz.maxAttempts} attempts for <strong>{quiz.title}</strong>. Reach out to your FETA mentor or submit a Support request for a module unlock / re-attempt.
+          </p>
+          <div className="flex justify-center gap-2">
+            <Link href="/student/support" className={buttonVariants({ size: "sm" })}>
+              Request Mentor Support
+            </Link>
+            <Link
+              href={`/student/learn/${quiz.courseId}`}
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              Back to Course
+            </Link>
+          </div>
         </div>
       </AppShell>
     );
@@ -114,10 +145,11 @@ function ModuleQuizArenaContent() {
     <AppShell portal="student">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
-          <Link href="/student/courses">
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" /> Back to Roadmap
-            </Button>
+          <Link
+            href="/student/courses"
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <ArrowLeft className="h-4 w-4" /> Back to Roadmap
           </Link>
           <div className="flex items-center gap-2">
             {!result && (
@@ -269,11 +301,13 @@ function ModuleQuizArenaContent() {
               </div>
 
               <div className="flex justify-center gap-3 pt-2">
-                <Button variant="outline" onClick={resetQuiz}>
-                  <RotateCcw className="h-4 w-4" /> Retry Quiz
-                </Button>
-                <Link href="/student/courses">
-                  <Button>Go to Module Roadmap</Button>
+                {!attemptsExhausted && (
+                  <Button variant="outline" onClick={resetQuiz}>
+                    <RotateCcw className="h-4 w-4" /> Retry Quiz
+                  </Button>
+                )}
+                <Link href="/student/courses" className={buttonVariants()}>
+                  Go to Module Roadmap
                 </Link>
               </div>
             </div>

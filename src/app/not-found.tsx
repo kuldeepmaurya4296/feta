@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Compass } from "lucide-react";
 import { FetaLogo } from "@/components/shared/FetaLogo";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 
 export default function NotFoundPage() {
   return (
@@ -18,16 +18,20 @@ export default function NotFoundPage() {
           The course, batch, or page URL may have moved or does not exist. Use one of the quick links below to continue.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-          <Link href="/">
-            <Button size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
-            </Button>
+          <Link href="/" className={buttonVariants({ size: "sm" })}>
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
           </Link>
-          <Link href="/courses">
-            <Button size="sm" variant="outline">Browse Programs</Button>
+          <Link
+            href="/courses"
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Browse Programs
           </Link>
-          <Link href="/student">
-            <Button size="sm" variant="ghost">Student Portal</Button>
+          <Link
+            href="/student"
+            className={buttonVariants({ size: "sm", variant: "ghost" })}
+          >
+            Student Portal
           </Link>
         </div>
       </div>

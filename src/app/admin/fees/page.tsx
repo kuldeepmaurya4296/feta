@@ -5,6 +5,9 @@ import { CreditCard, Download, Plus, Receipt, Search, Trash2 } from "lucide-reac
 import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal } from "@/components/shared/FeeReceiptModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { PaginationBar } from "@/components/shared/PaginationBar";
+import { useDebounce } from "@/hooks/useDebounce";
+import { validateNumberRange } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -19,8 +22,11 @@ export default function AdminFeesPage() {
   const [tab, setTab] = useState<"receipts" | "dues">("receipts");
   const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
+  const [confirmFeeOpen, setConfirmFeeOpen] = useState(false);
   const [receiptPayment, setReceiptPayment] = useState<FeePayment | null>(null);
   const [deleteFeeTarget, setDeleteFeeTarget] = useState<FeePayment | null>(null);
+  const [page, setPage] = useState(1);
+  const debouncedQuery = useDebounce(query, 200);
 
   const [form, setForm] = useState({
     studentId: students[0]?._id || "stu_01",
@@ -42,20 +48,32 @@ export default function AdminFeesPage() {
 
   const filteredFees = fees.filter((f) => {
     const st = students.find((s) => s._id === f.studentId);
-    const q = query.toLowerCase();
+    const q = debouncedQuery.toLowerCase();
     return (
       f.receiptNo.toLowerCase().includes(q) ||
       (st?.name || "").toLowerCase().includes(q) ||
       f.mode.toLowerCase().includes(q)
     );
   });
+  const pageSize = 10;
+  const paginatedFees = filteredFees.slice((page - 1) * pageSize, page * pageSize);
 
   const handleRecord = (e: React.FormEvent) => {
     e.preventDefault();
+    const amtErr = validateNumberRange(Number(form.amount), 1, 500000, "Fee amount");
+    if (amtErr) {
+      toast.error(amtErr);
+      return;
+    }
+    setConfirmFeeOpen(true);
+  };
+
+  const executeRecordFee = () => {
     const created = addFeePayment({
       ...form,
       amount: Number(form.amount),
     });
+    setConfirmFeeOpen(false);
     setModalOpen(false);
     setReceiptPayment(created);
     toast.success(`Payment recorded! Receipt ${created.receiptNo} generated.`);
@@ -160,7 +178,7 @@ export default function AdminFeesPage() {
         </div>
 
         {tab === "receipts" ? (
-          <div className="table-wrapper rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <div className="table-wrapper overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                 <tr>
@@ -173,7 +191,7 @@ export default function AdminFeesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredFees.map((f) => {
+                {paginatedFees.map((f) => {
                   const st = students.find((s) => s._id === f.studentId);
                   return (
                     <tr key={f._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
@@ -216,6 +234,14 @@ export default function AdminFeesPage() {
                 })}
               </tbody>
             </table>
+            <div className="px-4 pb-4">
+              <PaginationBar
+                page={page}
+                totalItems={filteredFees.length}
+                pageSize={pageSize}
+                onPageChange={setPage}
+              />
+            </div>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -340,12 +366,22 @@ export default function AdminFeesPage() {
         title={`Delete Receipt ${deleteFeeTarget?.receiptNo}?`}
         description="This will remove the payment record from the ledger."
         confirmLabel="Delete Receipt"
+        destructive
         onConfirm={() => {
           if (deleteFeeTarget) {
             deleteFeePayment(deleteFeeTarget._id);
             toast.success("Receipt deleted");
           }
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmFeeOpen}
+        onOpenChange={setConfirmFeeOpen}
+        title="Confirm Fee Collection?"
+        description={`Record ${formatINR(Number(form.amount) || 0)} via ${form.mode} for ${students.find((s) => s._id === form.studentId)?.name || "student"}.`}
+        confirmLabel="Record & Generate Receipt"
+        onConfirm={executeRecordFee}
       />
     </AppShell>
   );

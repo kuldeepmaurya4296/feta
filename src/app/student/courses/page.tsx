@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, HelpCircle, Lock, Unlock } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
@@ -39,8 +39,11 @@ export default function StudentCoursesRoadmapPage() {
               Complete lessons and pass module quizzes to unlock the next stage.
             </p>
           </div>
-          <Link href="/student/explore">
-            <Button variant="outline">Browse More Courses</Button>
+          <Link
+            href="/student/explore"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Browse More Courses
           </Link>
         </div>
 
@@ -56,10 +59,11 @@ export default function StudentCoursesRoadmapPage() {
                   <Badge>{course.category}</Badge>
                   <h2 className="mt-1 text-xl font-extrabold">{course.title}</h2>
                 </div>
-                <Link href={`/student/learn/${course._id}`}>
-                  <Button size="sm">
-                    Open Course Player <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
+                <Link
+                  href={`/student/learn/${course._id}`}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  Open Course Player <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
 
@@ -134,16 +138,18 @@ export default function StudentCoursesRoadmapPage() {
                             <Progress value={pct} />
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <Link href={`/student/learn/${course._id}`}>
-                              <Button size="sm">
-                                <CheckCircle2 className="h-3.5 w-3.5" /> Study Lessons
-                              </Button>
+                            <Link
+                              href={`/student/learn/${course._id}`}
+                              className={buttonVariants({ size: "sm" })}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Study Lessons
                             </Link>
                             {modQuiz && (
-                              <Link href={`/student/quiz/${mod._id}`}>
-                                <Button size="sm" variant="mint">
-                                  <HelpCircle className="h-3.5 w-3.5" /> Take Unlock Quiz
-                                </Button>
+                              <Link
+                                href={`/student/quiz/${mod._id}`}
+                                className={buttonVariants({ size: "sm", variant: "mint" })}
+                              >
+                                <HelpCircle className="h-3.5 w-3.5" /> Take Unlock Quiz
                               </Link>
                             )}
                           </div>

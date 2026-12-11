@@ -26,7 +26,7 @@ import { PdfViewer } from "@/components/shared/PdfViewer";
 import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { validateUrl } from "@/lib/validation";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
@@ -245,10 +245,11 @@ function DynamicCurriculumSidebar({
                       <Lock className="h-3.5 w-3.5 text-amber-500" /> Take Module Quiz
                     </button>
                   ) : (
-                    <Link href={`/student/quiz/${mod._id}`} className="block">
-                      <Button size="sm" variant="mint" className="w-full justify-start">
-                        <HelpCircle className="h-3.5 w-3.5" /> Take Module Quiz
-                      </Button>
+                    <Link
+                      href={`/student/quiz/${mod._id}`}
+                      className={`${buttonVariants({ size: "sm", variant: "mint" })} w-full justify-start`}
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" /> Take Module Quiz
                     </Link>
                   )}
                 </div>
@@ -336,7 +337,7 @@ function LessonViewerContent() {
     firstIncomplete?.lesson._id || courseLessons[0]?._id || ""
   );
   const [activeStepType, setActiveStepType] = useState<LessonStepType>(
-    firstIncomplete?.step.type || "video"
+    firstIncomplete?.step.type || "notes"
   );
 
   const [preQuizChoice, setPreQuizChoice] = useState<number | null>(null);
@@ -362,10 +363,11 @@ function LessonViewerContent() {
       ? orderedSteps[currentStepIdx + 1]
       : null;
 
-  const isStepDone = activeStep
-    ? activeStudent.completedStepIds.includes(activeStep.key) ||
-      activeStudent.completedLessonIds.includes(currentLesson._id)
-    : false;
+  const isStepDone =
+    activeStep && currentLesson
+      ? activeStudent.completedStepIds.includes(activeStep.key) ||
+        activeStudent.completedLessonIds.includes(currentLesson._id)
+      : false;
 
   const existingSub = currentLesson
     ? submissions.find(
@@ -758,8 +760,11 @@ function LessonViewerContent() {
                 <p className="mt-1 text-xs text-slate-500 max-w-md mx-auto">
                   This course either has no lessons yet or its modules are currently locked. Check your module roadmap to unlock the next stage.
                 </p>
-                <Link href="/student/courses" className="mt-4 inline-block">
-                  <Button size="sm">View Module Roadmap</Button>
+                <Link
+                  href="/student/courses"
+                  className={`${buttonVariants({ size: "sm" })} mt-4`}
+                >
+                  View Module Roadmap
                 </Link>
               </div>
             )}

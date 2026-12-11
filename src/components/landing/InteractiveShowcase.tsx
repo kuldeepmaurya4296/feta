@@ -16,7 +16,7 @@ import {
   Sparkles,
   Unlock,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useLMS } from "@/context/LMSContext";
 import { cn } from "@/lib/utils";
@@ -226,8 +226,11 @@ export function InteractiveQuizUnlockDemo() {
               {unlocked ? "🔓 Module 2: Canva Designing with AI" : "🔒 Module 2: Canva Designing with AI"}
             </span>
             {unlocked && (
-              <Link href="/student/learn/course_03_expert">
-                <Button size="sm">Open Lesson</Button>
+              <Link
+                href="/student/learn/course_03_expert"
+                className={buttonVariants({ size: "sm" })}
+              >
+                Open Lesson
               </Link>
             )}
           </div>
@@ -287,10 +290,11 @@ export function InteractiveQuizUnlockDemo() {
                   <CheckCircle2 className="h-4 w-4 text-teal-400" /> Pay-Later Fee Portal, Official Receipts & Printable Certificate
                 </li>
               </ul>
-              <Link href="/student" className="inline-block pt-1">
-                <Button size="lg">
-                  Explore Student Portal <ArrowRight className="h-4 w-4" />
-                </Button>
+              <Link
+                href="/student"
+                className={cn(buttonVariants({ size: "lg" }), "mt-1")}
+              >
+                Explore Student Portal <ArrowRight className="h-4 w-4" />
               </Link>
             </motion.div>
           ) : (
@@ -315,10 +319,11 @@ export function InteractiveQuizUnlockDemo() {
                   <CheckCircle2 className="h-4 w-4 text-teal-400" /> Course Studio: Offline/Online Modes, Quiz Builder & Lock Rules
                 </li>
               </ul>
-              <Link href="/admin" className="inline-block pt-1">
-                <Button size="lg">
-                  Open Admin Panel <ArrowRight className="h-4 w-4" />
-                </Button>
+              <Link
+                href="/admin"
+                className={cn(buttonVariants({ size: "lg" }), "mt-1")}
+              >
+                Open Admin Panel <ArrowRight className="h-4 w-4" />
               </Link>
             </motion.div>
           )}
@@ -346,6 +351,8 @@ export function InteractiveFaqSection() {
           >
             <button
               type="button"
+              aria-expanded={isOpen}
+              aria-label={item.question}
               onClick={() => setOpenIdx(isOpen ? null : idx)}
               className="flex w-full items-center justify-between gap-4 p-5 text-left text-sm font-bold cursor-pointer"
             >
@@ -360,9 +367,9 @@ export function InteractiveFaqSection() {
             <AnimatePresence initial={false}>
               {isOpen && (
                 <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.2 }}
                   className="overflow-hidden"
                 >

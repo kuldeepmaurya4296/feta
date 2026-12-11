@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function GlobalErrorPage({
   error,
@@ -13,7 +13,7 @@ export default function GlobalErrorPage({
 }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-4 text-center dark:bg-slate-950">
-      <div className="max-w-md rounded-3xl border border-rose-200 bg-white p-8 shadow-sm dark:border-rose-900/60 dark:bg-slate-900">
+      <div className="max-w-md rounded-3xl border border-rose-200 bg-white p-4 shadow-sm dark:border-rose-900/60 dark:bg-slate-900">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/60">
           <AlertTriangle className="h-6 w-6" />
         </div>
@@ -27,8 +27,11 @@ export default function GlobalErrorPage({
           <Button size="sm" onClick={reset}>
             <RotateCcw className="h-3.5 w-3.5" /> Try Again
           </Button>
-          <Link href="/">
-            <Button size="sm" variant="outline">Go Home</Button>
+          <Link
+            href="/"
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Go Home
           </Link>
         </div>
       </div>
