@@ -282,7 +282,7 @@ Build agency-grade eCommerce creatives in 5 focused days:
     courseId: "course_03_expert",
     moduleId: "mod_c3_3",
     order: 2,
-    dayNumber: 55,
+    dayNumber: 59,
     title: "Sponsored Brands/Display, Promotions, POA & Live Marketplace Project",
     methodologyTag: "live",
     durationMinutes: 60,

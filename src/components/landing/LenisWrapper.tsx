@@ -5,6 +5,7 @@ import Lenis from "lenis";
 
 export function LenisWrapper({ children }: { children: React.ReactNode }) {
   useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const lenis = new Lenis({
       duration: 1.15,
       smoothWheel: true,

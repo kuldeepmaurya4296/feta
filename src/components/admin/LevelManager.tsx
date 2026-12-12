@@ -33,7 +33,10 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const n = name.trim();
-    if (!n) return;
+    if (!n) {
+      toast.error("Level name is required.");
+      return;
+    }
     if (levels.some((l) => l.name.toLowerCase() === n.toLowerCase() && l._id !== editing?._id)) {
       toast.error("A level with this name already exists.");
       return;
@@ -136,15 +139,17 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
                 : "No course uses this level."}
             </DialogDescription>
           </DialogHeader>
-          <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Move courses to">
-            {sorted
-              .filter((l) => l._id !== deleting?._id)
-              .map((l) => (
-                <option key={l._id} value={l._id}>
-                  {l.name}
-                </option>
-              ))}
-          </Select>
+          {deleting && usage(deleting.name) > 0 && (
+            <Select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} aria-label="Move courses to">
+              {sorted
+                .filter((l) => l._id !== deleting?._id)
+                .map((l) => (
+                  <option key={l._id} value={l._id}>
+                    {l.name}
+                  </option>
+                ))}
+            </Select>
+          )}
           <div className="mt-3 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setDeleting(null)}>
               Cancel

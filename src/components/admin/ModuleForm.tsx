@@ -16,7 +16,7 @@ export function parseDayRange(label: string): { start: number; end: number } {
   return { start, end: nums[1] ?? start };
 }
 
-export const dayRangeLabel = (start: number, end: number) => (start === end ? `Day ${start}` : `Days ${start} – ${end}`);
+const dayRangeLabel = (start: number, end: number) => (start === end ? `Day ${start}` : `Days ${start} – ${end}`);
 
 const RULE_HELP: Record<UnlockRule, string> = {
   open: "Students can open this module any time.",

@@ -32,7 +32,6 @@ export interface Batch {
   holidays?: string[];
   /** Live batches meet online; offline batches meet at the centre. Defaults to "offline". */
   mode?: "offline" | "live";
-  meetingUrl?: string;
   /** Trainers who run this batch (→ Faculty). `instructor` stays as a display fallback. */
   facultyIds?: string[];
   createdAt: string;
@@ -148,7 +147,6 @@ export interface Quiz {
   passingScore: number;
   timeLimitMinutes: number;
   maxAttempts?: number;
-  cooldownMinutes?: number;
   questions: QuizQuestion[];
   createdAt: string;
 }
@@ -199,10 +197,6 @@ export interface Student {
   lessonNotes?: Record<string, { text: string; updatedAt: string }>;
   /** Notification ids the student has already seen (bell in the header). */
   readNotificationIds?: string[];
-  /** @deprecated certificates now live in the certificates collection. */
-  certificateNo?: string;
-  issuedAt?: string;
-  ceremonyDate?: string;
   avatarColor: string;
   /** Profile photo; falls back to initials on avatarColor. */
   photoUrl?: string;
@@ -317,7 +311,6 @@ export interface HeroConfig {
   headlineHighlight2: string;
   tagline: string;
   subheadline: string;
-  helpline: string;
   enrollmentBenefitTitle: string;
   enrollmentBenefitText: string;
   highlights: string[];
@@ -335,6 +328,8 @@ export interface FAQItem {
 
 export interface RoadmapStep {
   _id: string;
+  /** Course this step belongs to on the landing roadmap (→ Course). */
+  courseId?: string;
   dayRange: string;
   title: string;
   description: string;
@@ -415,14 +410,10 @@ export interface CourseSyllabus {
   tagline: string;
   syllabusPdfUrl: string;
   format: string;
-  durationLabel: string;
   totalDays: number;
   theoryDays: number;
   practicalDays: number;
   supportDays: number;
-  mrp: number;
-  offerPrice: number;
-  discountPercent: number;
   outcomes: string[];
   portfolio: { title: string; detail: string }[];
   eligibilityNote: string;
@@ -525,4 +516,101 @@ export interface FeeReminder {
   courseId: string;
   amount: number;
   sentAt: string;
+}
+
+/** Academy-wide details and rules, edited in Website CMS → Academy. */
+export interface AcademySettings {
+  name: string;
+  shortName: string;
+  city: string;
+  address: string;
+  helpline: string;
+  email: string;
+  /** Minimum attendance % for a certificate (offline and live courses). */
+  certificateAttendancePercent: number;
+  /** Watch at least this % of a live class to be marked present. */
+  livePresentPercent: number;
+  /** WhatsApp fee reminder. Placeholders: {name} {amount} {course} {academy}. */
+  feeReminderTemplate: string;
+  /** Who signs certificates. */
+  signatoryName: string;
+  signatoryTitle: string;
+}
+
+/** Icon keys a landing feature card can use (→ lucide icons in the landing page). */
+export type LandingIcon =
+  | "attendance"
+  | "lock"
+  | "book"
+  | "fees"
+  | "unlock"
+  | "award"
+  | "users"
+  | "video"
+  | "chart"
+  | "sparkles";
+
+/** Every piece of marketing text on the home page, register page and public navbar (Website CMS → Landing Text). */
+export interface LandingContent {
+  heroPrimaryCta: string;
+  heroSecondaryCta: string;
+  /** {count} is replaced by the number of published courses, {academy} by the short name. */
+  programsBadge: string;
+  programsTitle: string;
+  /** Button on offline course cards. */
+  offlineCardCta: string;
+  reelsBadge: string;
+  reelsTitle: string;
+  reelsText: string;
+  methodology: {
+    badge: string;
+    title: string;
+    pillars: { phase: string; label: string; title: string; text: string; points: string[] }[];
+  };
+  demoQuiz: {
+    badge: string;
+    title: string;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    /** Name of the module the demo "unlocks". */
+    moduleName: string;
+  };
+  portals: {
+    label: string;
+    studentTitle: string;
+    studentPoints: string[];
+    studentCta: string;
+    adminTitle: string;
+    adminPoints: string[];
+    adminCta: string;
+  };
+  features: {
+    badge: string;
+    title: string;
+    text: string;
+    items: { icon: LandingIcon; title: string; text: string }[];
+  };
+  roadmapBadge: string;
+  roadmapTitle: string;
+  roadmapCta: string;
+  faqBadge: string;
+  faqTitle: string;
+  banner: {
+    badge: string;
+    title: string;
+    text: string;
+    points: string[];
+    primaryCta: string;
+    secondaryCta: string;
+  };
+  footerNote: string;
+  navLinks: { label: string; href: string }[];
+  /** Register page: offline classroom fee choices. */
+  feePlans: {
+    payLaterTitle: string;
+    payLaterText: string;
+    payLaterBadge: string;
+    fullText: string;
+  };
 }

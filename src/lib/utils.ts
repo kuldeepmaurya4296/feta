@@ -24,14 +24,41 @@ export function formatDate(dateStr: string): string {
   });
 }
 
-export interface ParsedVideo {
+interface ParsedVideo {
   provider: "youtube" | "vimeo" | "loom" | "gdrive" | "mp4" | "external";
   embedUrl: string;
   originalUrl: string;
 }
 
-export function parseVideoUrl(url: string): ParsedVideo {
+/**
+ * Validates that a URL uses an allowlisted protocol (https, http, optional blob, or relative path).
+ * Returns "" for unsafe schemes like javascript: or data: or protocol-relative //.
+ */
+export function safeUrl(
+  url: string,
+  opts: { allowRelative?: boolean; allowBlob?: boolean } = {}
+): string {
   const clean = (url || "").trim();
+  if (!clean) return "";
+  if (opts.allowRelative && clean.startsWith("/") && !clean.startsWith("//")) {
+    return clean;
+  }
+  if (opts.allowBlob && clean.startsWith("blob:")) {
+    return clean;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return clean;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+export function parseVideoUrl(url: string): ParsedVideo {
+  const clean = safeUrl(url, { allowBlob: true, allowRelative: true });
   if (!clean) {
     return { provider: "external", embedUrl: "", originalUrl: "" };
   }

@@ -1,6 +1,6 @@
 export type MediaKind = "image" | "video" | "pdf";
 
-export interface UploadedMediaResult {
+interface UploadedMediaResult {
   url: string;
   fileName: string;
   sizeBytes: number;

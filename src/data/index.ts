@@ -12,6 +12,8 @@ export { initialAnnouncements } from "./announcements";
 export { initialEnrollments, initialQuizAttempts } from "./enrollments";
 export { initialReels } from "./reels";
 export {
+  initialAcademy,
+  initialLanding,
   initialHeroConfig,
   initialFaqs,
   initialRoadmap,

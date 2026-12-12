@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { AttendanceStatus } from "@/data";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,7 @@ export function AttendanceToggle({
   value?: AttendanceStatus;
   onChange: (status: AttendanceStatus) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   return (
     <div
       className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800/80"
@@ -31,9 +32,10 @@ export function AttendanceToggle({
           <button
             key={opt.value}
             type="button"
+            aria-pressed={active}
             onClick={() => onChange(opt.value)}
             className={cn(
-              "relative rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer",
+              "relative rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 cursor-pointer",
               active
                 ? "text-white"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -41,8 +43,8 @@ export function AttendanceToggle({
           >
             {active && (
               <motion.span
-                layoutId={`att-pill-${id}`}
-                transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                layoutId={prefersReducedMotion ? undefined : `att-pill-${id}`}
+                transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 28 }}
                 className={cn("absolute inset-0 rounded-lg shadow-sm", opt.activeBg)}
               />
             )}

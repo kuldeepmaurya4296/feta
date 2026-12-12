@@ -8,12 +8,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button";
 
 export function triggerCelebrationConfetti() {
+  if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    return;
+  }
   const colors = ["#0d9488", "#14b8a6", "#10b981", "#f59e0b", "#0f172a"];
   confetti({
     particleCount: 85,
     spread: 75,
     origin: { y: 0.6 },
     colors,
+    disableForReducedMotion: true,
   });
   setTimeout(() => {
     confetti({

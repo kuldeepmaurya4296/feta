@@ -12,6 +12,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
 import { Lesson } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
+import { safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 type Tab = "saved" | "notes" | "files";
@@ -180,9 +181,16 @@ function LibraryContent() {
                   </p>
                 </div>
                 <Badge variant="secondary" className="text-[10px] uppercase">{f.type}</Badge>
-                <a href={f.url} target="_blank" rel="noreferrer" className={buttonVariants({ size: "sm", variant: "outline" })}>
-                  Open <ExternalLink className="h-3 w-3" />
-                </a>
+                {safeUrl(f.url, { allowBlob: true, allowRelative: true }) && (
+                  <a
+                    href={safeUrl(f.url, { allowBlob: true, allowRelative: true })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({ size: "sm", variant: "outline" })}
+                  >
+                    Open <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
               </li>
             ))}
           </ul>

@@ -1,4 +1,10 @@
+import { initialLessons } from "./lessons";
 import { Student } from "./types";
+
+/** Ananya finished the whole Jul 2026 Expert batch. */
+const EXPERT_LESSON_IDS = initialLessons
+  .filter((l) => l.courseId === "course_03_expert")
+  .map((l) => l._id);
 
 export const initialStudents: Student[] = [
   {
@@ -125,21 +131,10 @@ export const initialStudents: Student[] = [
     status: "completed",
     totalFee: 19500,
     joinedAt: "2026-07-15",
-    completedLessonIds: [
-      "les_c3_1",
-      "les_c3_2",
-      "les_c3_3",
-      "les_c3_4",
-      "les_c3_5",
-      "les_c3_6",
-      "les_c3_7",
-    ],
+    completedLessonIds: EXPERT_LESSON_IDS,
     completedStepIds: [],
     unlockedModuleOverrides: [],
     lockedModuleOverrides: [],
-    certificateNo: "FETA-CERT-2026-006",
-    issuedAt: "2026-12-01",
-    ceremonyDate: "2026-12-01",
     avatarColor: "bg-emerald-700",
     createdAt: "2026-07-15T09:00:00Z",
   },

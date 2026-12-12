@@ -12,7 +12,7 @@ import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { parseDayRange } from "@/components/admin/ModuleForm";
 import { useLMS } from "@/context/LMSContext";
 import { getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag } from "@/data";
-import { cn } from "@/lib/utils";
+import { cn, safeUrl } from "@/lib/utils";
 
 const STEP_META: Record<LessonStepType, { label: string; icon: typeof Video; help: string }> = {
   prequiz: { label: "Pre-quiz", icon: HelpCircle, help: "One quick question before the lesson" },
@@ -129,8 +129,14 @@ export function LessonForm({
     if (form.dayNumber < range.start || form.dayNumber > range.end)
       return `Day must be within the module (${mod?.dayRange}).`;
     if (!form.steps.some((s) => s.on)) return "Turn on at least one step.";
-    if (on("video") && !form.videoUrl.trim()) return "Add the video link, or turn the video step off.";
-    if (on("pdf") && !form.pdfUrl.trim()) return "Add the PDF, or turn the PDF step off.";
+    if (on("video")) {
+      if (!form.videoUrl.trim()) return "Add the video link, or turn the video step off.";
+      if (!safeUrl(form.videoUrl, { allowBlob: true, allowRelative: true })) return "Enter a valid http(s) video URL.";
+    }
+    if (on("pdf")) {
+      if (!form.pdfUrl.trim()) return "Add the PDF, or turn the PDF step off.";
+      if (!safeUrl(form.pdfUrl, { allowBlob: true, allowRelative: true })) return "Enter a valid http(s) PDF URL.";
+    }
     if (on("practical") && !form.practicalPrompt.trim()) return "Write the practical task, or turn it off.";
     if (on("prequiz")) {
       const opts = form.quizOptions.map((o) => o.trim());
@@ -138,6 +144,7 @@ export function LessonForm({
       if (opts.filter(Boolean).length < 2 || opts.some((o) => !o)) return "Fill every pre-quiz option (at least 2).";
     }
     if (form.resources.some((r) => !r.label.trim() || !r.url.trim())) return "Each resource needs a label and a link.";
+    if (form.resources.some((r) => !safeUrl(r.url, { allowBlob: true, allowRelative: true }))) return "Each resource link must be a valid http(s) or / path.";
     return null;
   };
 
@@ -428,7 +435,7 @@ export function LessonForm({
                         </Button>
                       </div>
                       {form.resources.map((r, i) => (
-                        <div key={i} className="grid grid-cols-[1fr_1.4fr_100px_auto] gap-2">
+                        <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.4fr_100px_auto]">
                           <Input
                             aria-label="Resource label"
                             placeholder="Label"

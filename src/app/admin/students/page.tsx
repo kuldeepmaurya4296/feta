@@ -9,7 +9,7 @@ import { PaginationBar } from "@/components/shared/PaginationBar";
 import { Avatar } from "@/components/shared/Avatar";
 import { AddStudentForm } from "@/components/admin/AddStudentForm";
 import { useDebounce } from "@/hooks/useDebounce";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useLMS } from "@/context/LMSContext";
@@ -25,7 +25,9 @@ export default function AdminStudentsPage() {
     getStudentFeeSummary,
     getStudentAttendanceRate,
     getStudentRiskFlags,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: students of this trainer's batches only; admission stays with FETA Admin.
   const canEdit = !activeFaculty;
@@ -197,7 +199,7 @@ export default function AdminStudentsPage() {
                     </td>
                     <td className="px-4 py-3.5 text-xs font-semibold">{batch?.code || "—"}</td>
                     <td className="px-4 py-3.5">
-                      <Badge variant={att === null ? "secondary" : att >= 75 ? "success" : "warning"}>
+                      <Badge variant={att === null ? "secondary" : att >= attNeed ? "success" : "warning"}>
                         {att === null ? "—" : `${att}%`}
                       </Badge>
                     </td>
@@ -220,10 +222,11 @@ export default function AdminStudentsPage() {
                     </td>
                     <td className="px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <Link href={`/admin/students/${s._id}`}>
-                          <Button size="sm" variant="outline">
-                            <Eye className="h-3.5 w-3.5" /> 360° Profile
-                          </Button>
+                        <Link
+                          href={`/admin/students/${s._id}`}
+                          className={buttonVariants({ size: "sm", variant: "outline" })}
+                        >
+                          <Eye className="h-3.5 w-3.5" /> 360° Profile
                         </Link>
                         {canEdit && allStudents.length > 1 && (
                           <Button

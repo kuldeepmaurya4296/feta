@@ -7,7 +7,7 @@ import { CourseCategory } from "@/data";
 import { CATEGORY_DOT } from "@/lib/courseFilters";
 import { cn } from "@/lib/utils";
 
-export interface FilterSelect {
+interface FilterSelect {
   key: string;
   label: string;
   options: { value: string; label: string }[];

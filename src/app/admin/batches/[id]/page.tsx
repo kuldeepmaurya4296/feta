@@ -28,6 +28,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { FacultyPicker } from "@/components/admin/FacultyPicker";
+import { LiveSessionsPanel } from "@/components/admin/LiveSessionsPanel";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/badge";
@@ -41,11 +42,9 @@ import {
   MethodologyTag,
   UnlockRule,
   getBatchDayNumber,
-  getCurriculumDay,
-  getSyllabus,
   toISODate,
 } from "@/data";
-import { formatDate, formatINR } from "@/lib/utils";
+import { formatDate, formatINR, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 function BatchContentManager() {
@@ -65,6 +64,8 @@ function BatchContentManager() {
     updateStudent,
     addLesson,
     addAnnouncement,
+    updateAnnouncement,
+    deleteAnnouncement,
     setAttendanceStatus,
     markAllPresent,
     getCourseFeeSummary,
@@ -72,7 +73,11 @@ function BatchContentManager() {
     getStudentAttendanceRate,
     activeFaculty,
     faculty,
+    getSyllabus,
+    getCurriculumDay,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   // Trainers run attendance and notices; batch setup, courses and fees stay with FETA Admin.
   const canEdit = !activeFaculty;
 
@@ -122,7 +127,7 @@ function BatchContentManager() {
       .map((cid) => getCourseFeeSummary(studentId, cid))
       .reduce((t, f) => ({ paid: t.paid + f.paid, due: t.due + f.due }), { paid: 0, due: 0 });
 
-  const batchStats = useMemo(() => {
+  const batchStats = (() => {
     const collected = batchStudents.reduce((sum, s) => sum + batchFee(s._id).paid, 0);
     const totalDue = batchStudents.reduce((sum, s) => sum + batchFee(s._id).due, 0);
     const rates = batchStudents
@@ -131,13 +136,8 @@ function BatchContentManager() {
     const avgAtt = rates.length
       ? Math.round(rates.reduce((sum, r) => sum + r, 0) / rates.length)
       : null;
-    return {
-      collected,
-      pending: totalDue,
-      avgAtt,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [batchStudents, getCourseFeeSummary, getStudentAttendanceRate]);
+    return { collected, pending: totalDue, avgAtt };
+  })();
 
   const [transferStudentId, setTransferStudentId] = useState("");
   const [holidayInput, setHolidayInput] = useState("");
@@ -162,6 +162,7 @@ function BatchContentManager() {
   // Modals
   const [lessonModal, setLessonModal] = useState(false);
   const [noticeModal, setNoticeModal] = useState(false);
+  const [editingNoticeId, setEditingNoticeId] = useState<string | null>(null);
   const [editBatchModal, setEditBatchModal] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
 
@@ -171,6 +172,7 @@ function BatchContentManager() {
     facultyIds: batch.facultyIds ?? [],
     capacity: batch.capacity,
     status: batch.status,
+    mode: batch.mode ?? "offline",
   });
 
   const [courseForm, setCourseForm] = useState({
@@ -245,6 +247,18 @@ function BatchContentManager() {
       toast.error("Please select a module and enter a lesson title.");
       return;
     }
+    if (Number(lessonForm.dayNumber) < 1 || Number(lessonForm.durationMinutes) < 0) {
+      toast.error("Day number must be at least 1 and duration cannot be negative.");
+      return;
+    }
+    if (lessonForm.videoUrl.trim() && !safeUrl(lessonForm.videoUrl, { allowBlob: true, allowRelative: true })) {
+      toast.error("Enter a valid http(s) or uploaded video URL.");
+      return;
+    }
+    if (lessonForm.pdfUrl.trim() && !safeUrl(lessonForm.pdfUrl, { allowBlob: true, allowRelative: true })) {
+      toast.error("Enter a valid http(s) or uploaded PDF URL.");
+      return;
+    }
     const existingCount = lessons.filter(
       (l) => l.moduleId === lessonForm.moduleId
     ).length;
@@ -279,16 +293,26 @@ function BatchContentManager() {
       toast.error("Notice title is required.");
       return;
     }
-    addAnnouncement({
-      batchId: batch._id,
+    if (noticeForm.liveLink.trim() && !safeUrl(noticeForm.liveLink, { allowRelative: false })) {
+      toast.error("Enter a valid http(s) live class URL.");
+      return;
+    }
+    const data = {
       title: noticeForm.title.trim(),
       message: noticeForm.message.trim(),
       liveLink: noticeForm.liveLink.trim() || undefined,
-      type: noticeForm.liveLink.trim() ? "live_class" : "notice",
-    });
+      type: (noticeForm.liveLink.trim() ? "live_class" : "notice") as "live_class" | "notice",
+    };
+    if (editingNoticeId) updateAnnouncement(editingNoticeId, data);
+    else addAnnouncement({ ...data, batchId: batch._id });
     setNoticeModal(false);
     setNoticeForm({ title: "", message: "", liveLink: "" });
-    toast.success(`Posted notice to ${batch.code}!`);
+    toast.success(editingNoticeId ? "Notice updated" : `Posted notice to ${batch.code}!`);
+  };
+  const openNewNotice = () => {
+    setEditingNoticeId(null);
+    setNoticeForm({ title: "", message: "", liveLink: "" });
+    setNoticeModal(true);
   };
 
   const todayPresentCount = batchStudents.filter((s) => {
@@ -333,7 +357,11 @@ function BatchContentManager() {
                   <Clock className="h-3.5 w-3.5 text-teal-600" /> {batch.timing}
                 </span>
                 <span className="flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5 text-teal-600" /> Mentor: {batch.instructor}
+                  <Users className="h-3.5 w-3.5 text-teal-600" /> Trainers:{" "}
+                  {faculty
+                    .filter((f) => (batch.facultyIds || []).includes(f._id))
+                    .map((f) => f.name)
+                    .join(", ") || batch.instructor}
                 </span>
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 text-teal-600" /> {formatDate(batch.startDate)} → {formatDate(batch.endDate)}
@@ -353,6 +381,7 @@ function BatchContentManager() {
                     facultyIds: batch.facultyIds ?? [],
                     capacity: batch.capacity,
                     status: batch.status,
+                    mode: batch.mode ?? "offline",
                   });
                   setEditBatchModal(true);
                 }}
@@ -360,7 +389,7 @@ function BatchContentManager() {
                 <Settings2 className="h-3.5 w-3.5" /> Edit Batch
               </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => setNoticeModal(true)}>
+              <Button variant="outline" size="sm" onClick={openNewNotice}>
                 <Megaphone className="h-3.5 w-3.5 text-teal-600" /> Post Notice
               </Button>
               {canEdit && (
@@ -600,6 +629,8 @@ function BatchContentManager() {
           </CardContent>
         </Card>
 
+        {batch.mode === "live" && <LiveSessionsPanel batchId={batch._id} />}
+
         {/* Registered Students Table + Inline Attendance Marking */}
         <Card>
           <CardHeader className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -760,7 +791,7 @@ function BatchContentManager() {
                         <td className="py-3 pr-4">
                           <Badge
                             variant={
-                              rate === null ? "secondary" : rate >= 75 ? "success" : "warning"
+                              rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"
                             }
                           >
                             {rate === null ? "—" : `${rate}%`}
@@ -947,6 +978,10 @@ function BatchContentManager() {
                       toast.error("Select a date to add as a holiday.");
                       return;
                     }
+                    if ((batch.holidays || []).includes(holidayInput)) {
+                      toast.info(`${holidayInput} is already marked as a holiday.`);
+                      return;
+                    }
                     updateBatchHolidays(batch._id, [...(batch.holidays || []), holidayInput]);
                     toast.success(`Added holiday: ${holidayInput}`);
                     setHolidayInput("");
@@ -1007,17 +1042,64 @@ function BatchContentManager() {
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="text-base">Batch Notices &amp; Live Links</CardTitle>
-                <Button size="sm" variant="ghost" onClick={() => setNoticeModal(true)}>
+                <Button size="sm" variant="ghost" aria-label="Add batch notice" onClick={openNewNotice}>
                   <Plus className="h-3.5 w-3.5" />
                 </Button>
               </CardHeader>
               <CardContent className="space-y-2.5">
+                {batchNotices.length === 0 && (
+                  <p className="text-xs text-slate-500">No notices yet.</p>
+                )}
                 {batchNotices.map((n) => (
                   <div
                     key={n._id}
                     className="rounded-xl bg-teal-50/70 p-3 text-xs dark:bg-teal-950/40"
                   >
-                    <p className="font-bold">{n.title}</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold">
+                        {n.title}
+                        {n.batchId === "all" && (
+                          <span className="ml-1.5 font-normal text-slate-400">· All batches</span>
+                        )}
+                      </p>
+                      {/* Trainers manage their own batch's notices; academy-wide ones stay with FETA Admin. */}
+                      {(canEdit || n.batchId === batch._id) && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNoticeId(n._id);
+                            setNoticeForm({ title: n.title, message: n.message, liveLink: n.liveLink ?? "" });
+                            setNoticeModal(true);
+                          }}
+                          className="cursor-pointer text-slate-400 hover:text-teal-600"
+                          aria-label={`Edit notice ${n.title}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              open: true,
+                              title: "Delete this notice?",
+                              description: `"${n.title}" will be removed from the Student Portal.`,
+                              confirmLabel: "Delete Notice",
+                              destructive: true,
+                              onConfirm: () => {
+                                deleteAnnouncement(n._id);
+                                toast.success("Notice deleted");
+                              },
+                            })
+                          }
+                          className="shrink-0 cursor-pointer text-slate-400 hover:text-rose-600"
+                          aria-label={`Delete notice ${n.title}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                        </div>
+                      )}
+                    </div>
                     <p className="mt-0.5 text-slate-600 dark:text-slate-300">
                       {n.message}
                     </p>
@@ -1132,6 +1214,7 @@ function BatchContentManager() {
                 instructor: names || "To be assigned",
                 capacity: cap,
                 status: batchForm.status,
+                mode: batchForm.mode,
               });
               setEditBatchModal(false);
               toast.success("Batch details updated!");
@@ -1153,6 +1236,16 @@ function BatchContentManager() {
                   value={batchForm.timing}
                   onChange={(e) => setBatchForm({ ...batchForm, timing: e.target.value })}
                 />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Class mode</label>
+                <Select
+                  value={batchForm.mode}
+                  onChange={(e) => setBatchForm({ ...batchForm, mode: e.target.value as "offline" | "live" })}
+                >
+                  <option value="offline">Offline classroom</option>
+                  <option value="live">Live online</option>
+                </Select>
               </div>
             </div>
             <div>
@@ -1315,7 +1408,7 @@ function BatchContentManager() {
       <Dialog open={noticeModal} onOpenChange={setNoticeModal}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Post Notice to {batch.code}</DialogTitle>
+            <DialogTitle>{editingNoticeId ? "Edit Notice" : `Post Notice to ${batch.code}`}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddNotice} className="space-y-3">
             <div>
@@ -1344,7 +1437,7 @@ function BatchContentManager() {
               />
             </div>
             <Button type="submit" className="w-full">
-              Publish to Batch Students
+              {editingNoticeId ? "Save Notice" : "Publish to Batch Students"}
             </Button>
           </form>
         </DialogContent>

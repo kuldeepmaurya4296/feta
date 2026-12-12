@@ -56,6 +56,7 @@ function initialForm(c: Course | null | undefined, defaults: { categoryId: strin
     badgeText: c?.badgeText ?? "New Program",
     highlights: c?.highlights?.length ? c.highlights : ["Day-by-day practical training", "Certificate on completion"],
     certificateEnabled: c?.certificateEnabled ?? true,
+    isFlagship: c?.isFlagship ?? false,
     published: c?.published ?? false,
   };
 }
@@ -170,6 +171,7 @@ export function CourseForm({
       prerequisites: list(form.prerequisitesText),
       maxSeats: form.format === "recorded" ? undefined : Number(form.maxSeats) || undefined,
       certificateEnabled: form.certificateEnabled,
+      isFlagship: form.isFlagship,
       showSplitOnPage: form.showSplitOnPage,
       published: form.published,
       highlights: form.highlights.map((h) => h.trim()).filter(Boolean),
@@ -222,7 +224,7 @@ export function CourseForm({
             <DialogDescription>Save as a draft any time. Students only see published courses.</DialogDescription>
           </DialogHeader>
 
-          <ol className="mb-4 grid grid-cols-5 gap-1.5 text-[11px] font-semibold">
+          <ol className="mb-4 grid grid-cols-2 gap-1.5 text-[11px] font-semibold sm:grid-cols-3 lg:grid-cols-5">
             {STEPS.map((s, i) => (
               <li key={s}>
                 <button
@@ -584,6 +586,20 @@ export function CourseForm({
                       </span>
                     </span>
                   </label>
+                  <label className="flex items-start gap-2 text-xs cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isFlagship}
+                      onChange={(e) => set("isFlagship", e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded accent-teal-600"
+                    />
+                    <span>
+                      <span className="font-semibold">Flagship program</span>
+                      <span className="block text-slate-500">
+                        Shows the badge text on Explore and opens first on the home page roadmap.
+                      </span>
+                    </span>
+                  </label>
                   <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <p className="mb-2 text-xs font-bold">Before publishing</p>
                     <ul className="space-y-1 text-xs">
@@ -619,7 +635,7 @@ export function CourseForm({
             <aside className="hidden space-y-2 lg:block">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Card preview</p>
               <div className="pointer-events-none" inert>
-                <CourseCard course={preview} categories={categories} href="#" showPrice statusLabel={form.published ? undefined : "Draft"} />
+                <CourseCard course={preview} categories={categories} href={course ? `/courses/${course._id}` : "/courses"} showPrice statusLabel={form.published ? undefined : "Draft"} />
               </div>
               {trainers.length > 0 && (
                 <div className="flex items-center gap-2 text-xs text-slate-500">

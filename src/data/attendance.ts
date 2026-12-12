@@ -1,57 +1,85 @@
 import { AttendanceRecord } from "./types";
+import { initialBatches } from "./batches";
+import { courseSyllabi } from "./curriculum";
+import { buildSyllabusIndex, getBatchDayNumber } from "./lookup";
 
-const markedAttendance: AttendanceRecord[] = [
-  // Dec 02
-  { _id: "att_01", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-02", status: "present", dayNumber: 12, topicTitle: "Canva Fundamentals & Workspace", markedBy: "Admin", createdAt: "2026-12-02T11:10:00Z" },
-  { _id: "att_02", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-02", status: "present", dayNumber: 12, topicTitle: "Canva Fundamentals & Workspace", markedBy: "Admin", createdAt: "2026-12-02T11:10:00Z" },
-  { _id: "att_03", studentId: "stu_03", batchId: "batch_feta_02", date: "2026-12-02", status: "present", dayNumber: 2, topicTitle: "Computer Fundamentals & Windows", markedBy: "Admin", createdAt: "2026-12-02T18:40:00Z" },
-  { _id: "att_04", studentId: "stu_04", batchId: "batch_feta_02", date: "2026-12-02", status: "present", dayNumber: 2, topicTitle: "Computer Fundamentals & Windows", markedBy: "Admin", createdAt: "2026-12-02T18:40:00Z" },
-  { _id: "att_05", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-02", status: "present", dayNumber: 2, topicTitle: "Online vs Offline Business Models", markedBy: "Admin", createdAt: "2026-12-02T15:10:00Z" },
+const { getCurriculumDay, getSyllabus } = buildSyllabusIndex(courseSyllabi);
 
-  // Dec 03
-  { _id: "att_06", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-03", status: "present", dayNumber: 13, topicTitle: "Social Media Creatives with AI", markedBy: "Admin", createdAt: "2026-12-03T11:10:00Z" },
-  { _id: "att_07", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-03", status: "present", dayNumber: 13, topicTitle: "Social Media Creatives with AI", markedBy: "Admin", createdAt: "2026-12-03T11:10:00Z" },
-  { _id: "att_08", studentId: "stu_03", batchId: "batch_feta_02", date: "2026-12-03", status: "late", dayNumber: 3, topicTitle: "Internet Safety & Cloud Storage", markedBy: "Admin", createdAt: "2026-12-03T18:40:00Z" },
-  { _id: "att_09", studentId: "stu_04", batchId: "batch_feta_02", date: "2026-12-03", status: "present", dayNumber: 3, topicTitle: "Internet Safety & Cloud Storage", markedBy: "Admin", createdAt: "2026-12-03T18:40:00Z" },
-  { _id: "att_10", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-03", status: "present", dayNumber: 3, topicTitle: "GST Fundamentals & Trademark", markedBy: "Admin", createdAt: "2026-12-03T15:10:00Z" },
+/**
+ * Classroom attendance, written as one roster line per class day.
+ * Day number and topic are worked out from the batch calendar and the
+ * curriculum (the same way the admin Attendance page does), so they never drift.
+ * Today is left unmarked so the admin can demo marking it.
+ */
+type Mark = "P" | "L" | "A";
+const STATUS: Record<Mark, AttendanceRecord["status"]> = { P: "present", L: "late", A: "absent" };
 
-  // Dec 04
-  { _id: "att_11", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-04", status: "present", dayNumber: 14, topicTitle: "eCommerce Product Creatives", markedBy: "Admin", createdAt: "2026-12-04T11:10:00Z" },
-  { _id: "att_12", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-04", status: "present", dayNumber: 14, topicTitle: "eCommerce Product Creatives", markedBy: "Admin", createdAt: "2026-12-04T11:10:00Z" },
-  { _id: "att_13", studentId: "stu_03", batchId: "batch_feta_02", date: "2026-12-04", status: "absent", dayNumber: 4, topicTitle: "MS Word, Excel & Email Basics", markedBy: "Admin", createdAt: "2026-12-04T18:40:00Z" },
-  { _id: "att_14", studentId: "stu_04", batchId: "batch_feta_02", date: "2026-12-04", status: "present", dayNumber: 4, topicTitle: "MS Word, Excel & Email Basics", markedBy: "Admin", createdAt: "2026-12-04T18:40:00Z" },
-  { _id: "att_15", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-04", status: "present", dayNumber: 4, topicTitle: "Amazon Marketplace Basics", markedBy: "Admin", createdAt: "2026-12-04T15:10:00Z" },
-
-  // Dec 05
-  { _id: "att_16", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-05", status: "present", dayNumber: 15, topicTitle: "A+ Content & Brand Story Design", markedBy: "Admin", createdAt: "2026-12-05T11:10:00Z" },
-  { _id: "att_17", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-05", status: "present", dayNumber: 15, topicTitle: "A+ Content & Brand Story Design", markedBy: "Admin", createdAt: "2026-12-05T11:10:00Z" },
-  { _id: "att_18", studentId: "stu_03", batchId: "batch_feta_02", date: "2026-12-05", status: "present", dayNumber: 5, topicTitle: "Practical File Management", markedBy: "Admin", createdAt: "2026-12-05T18:40:00Z" },
-  { _id: "att_19", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-05", status: "late", dayNumber: 5, topicTitle: "Product Research & SEO Basics", markedBy: "Admin", createdAt: "2026-12-05T15:20:00Z" },
-
-  // Dec 07
-  { _id: "att_20", studentId: "stu_01", batchId: "batch_feta_01", date: "2026-12-07", status: "present", dayNumber: 16, topicTitle: "Infographics & Brand Kit", markedBy: "Admin", createdAt: "2026-12-07T11:10:00Z" },
-  { _id: "att_21", studentId: "stu_02", batchId: "batch_feta_01", date: "2026-12-07", status: "absent", dayNumber: 16, topicTitle: "Infographics & Brand Kit", markedBy: "Admin", createdAt: "2026-12-07T11:10:00Z" },
-  { _id: "att_22", studentId: "stu_03", batchId: "batch_feta_02", date: "2026-12-07", status: "present", dayNumber: 6, topicTitle: "Google Drive & Cloud Workflows", markedBy: "Admin", createdAt: "2026-12-07T18:40:00Z" },
-  { _id: "att_23", studentId: "stu_04", batchId: "batch_feta_02", date: "2026-12-07", status: "present", dayNumber: 6, topicTitle: "Google Drive & Cloud Workflows", markedBy: "Admin", createdAt: "2026-12-07T18:40:00Z" },
-  { _id: "att_24", studentId: "stu_05", batchId: "batch_feta_03", date: "2026-12-07", status: "present", dayNumber: 6, topicTitle: "Policy, Guidelines & Pricing", markedBy: "Admin", createdAt: "2026-12-07T15:10:00Z" },
-  { _id: "att_25", studentId: "stu_06", batchId: "batch_feta_01", date: "2026-10-15", status: "present", dayNumber: 1, topicTitle: "FETA Orientation", markedBy: "Admin", createdAt: "2026-10-15T11:10:00Z" },
-];
-
-/** Batch → the course it teaches, so every record knows its course. */
-const BATCH_COURSE: Record<string, string> = {
-  batch_feta_00: "course_03_expert",
-  batch_feta_01: "course_03_expert",
-  batch_feta_02: "course_02_professional",
-  batch_feta_03: "course_01_launchpad",
-  batch_feta_live_01: "course_02_professional_live",
+/** When the trainer usually marks the register (UTC), per batch. */
+const MARKED_AT: Record<string, string> = {
+  batch_feta_00: "08:10:00Z",
+  batch_feta_01: "08:10:00Z",
+  batch_feta_02: "15:10:00Z",
+  batch_feta_03: "11:40:00Z",
 };
 
+const ROSTER: { date: string; batchId: string; marks: Record<string, Mark> }[] = [
+  // Jul 2026 batch (completed)
+  { date: "2026-07-20", batchId: "batch_feta_00", marks: { stu_06: "P" } },
+  // Dec 2026 batches
+  { date: "2026-12-02", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-02", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "P" } },
+  { date: "2026-12-02", batchId: "batch_feta_03", marks: { stu_05: "P" } },
+  { date: "2026-12-03", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-03", batchId: "batch_feta_02", marks: { stu_03: "L", stu_04: "P" } },
+  { date: "2026-12-03", batchId: "batch_feta_03", marks: { stu_05: "P" } },
+  { date: "2026-12-04", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-04", batchId: "batch_feta_02", marks: { stu_03: "A", stu_04: "P" } },
+  { date: "2026-12-04", batchId: "batch_feta_03", marks: { stu_05: "P" } },
+  { date: "2026-12-05", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-05", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "P" } },
+  { date: "2026-12-05", batchId: "batch_feta_03", marks: { stu_05: "L" } },
+  // Dec 06 is a Sunday. Sana (stu_07) joined Launchpad on Dec 06.
+  { date: "2026-12-07", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "A" } },
+  { date: "2026-12-07", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "P" } },
+  { date: "2026-12-07", batchId: "batch_feta_03", marks: { stu_05: "P", stu_07: "P" } },
+  { date: "2026-12-08", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-08", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "L" } },
+  { date: "2026-12-08", batchId: "batch_feta_03", marks: { stu_05: "P", stu_07: "P" } },
+  { date: "2026-12-09", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "L" } },
+  { date: "2026-12-09", batchId: "batch_feta_02", marks: { stu_03: "A", stu_04: "P" } },
+  { date: "2026-12-09", batchId: "batch_feta_03", marks: { stu_05: "P", stu_07: "A" } },
+  { date: "2026-12-10", batchId: "batch_feta_01", marks: { stu_01: "P", stu_02: "P" } },
+  { date: "2026-12-10", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "P" } },
+  { date: "2026-12-10", batchId: "batch_feta_03", marks: { stu_05: "L", stu_07: "P" } },
+  { date: "2026-12-11", batchId: "batch_feta_01", marks: { stu_01: "L", stu_02: "P" } },
+  { date: "2026-12-11", batchId: "batch_feta_02", marks: { stu_03: "P", stu_04: "P" } },
+  { date: "2026-12-11", batchId: "batch_feta_03", marks: { stu_05: "P", stu_07: "P" } },
+];
+
+const batchById = new Map(initialBatches.map((b) => [b._id, b]));
+
+const markedAttendance: AttendanceRecord[] = ROSTER.flatMap(({ date, batchId, marks }) => {
+  const batch = batchById.get(batchId)!;
+  const courseId = batch.assignedCourseIds[0];
+  const totalDays = getSyllabus(courseId)?.totalDays ?? 90;
+  const dayNumber = getBatchDayNumber(batch, totalDays, new Date(`${date}T00:00:00`)) ?? undefined;
+  const topicTitle = dayNumber ? getCurriculumDay(courseId, dayNumber)?.title : undefined;
+  return Object.entries(marks).map(([studentId, mark]) => ({
+    _id: `att_${date.slice(5).replace("-", "")}_${studentId}`,
+    studentId,
+    batchId,
+    courseId,
+    date,
+    status: STATUS[mark],
+    dayNumber,
+    topicTitle,
+    markedBy: "Admin",
+    createdAt: `${date}T${MARKED_AT[batchId]}`,
+  }));
+});
+
 export const initialAttendance: AttendanceRecord[] = [
-  ...markedAttendance.map((a) => ({
-    ...a,
-    courseId: a.courseId || BATCH_COURSE[a.batchId],
-    source: a.source || ("manual" as const),
-  })),
+  ...markedAttendance.map((a) => ({ ...a, source: "manual" as const })),
   // Live class Day 1 (live_01) — auto: watched 80% → present
   {
     _id: "att_live_01",

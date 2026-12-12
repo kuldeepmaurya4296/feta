@@ -25,39 +25,34 @@ import { useLMS } from "@/context/LMSContext";
 import { CourseDeliveryMode, PaymentMode } from "@/data";
 import { formatDate, formatINR } from "@/lib/utils";
 
-const offlineFeePlans = [
-  {
-    id: "zero",
-    amount: 0,
-    title: "₹0 — Register Now, Pay Later",
-    desc: "Reserve your classroom seat with zero upfront fee. Pay course fees when your batch starts.",
-    badge: "Recommended",
-  },
-  // Online payment is always the full fee; part payments (installments) are taken at the FETA centre only.
-  {
-    id: "full",
-    amount: 0, // replaced by the selected course's fee
-    title: "Full Course Fee",
-    desc: "Pay the complete fee online now. Want to pay in parts? Pick ₹0 and pay at the centre.",
-  },
-];
 
 function DetailedStudentRegistrationContent() {
   const router = useRouter();
-  const { batches, courses, students, registerStudent, setActiveStudentId } = useLMS();
+  const { batches, courses, students, landing, registerStudent, setActiveStudentId } = useLMS();
+  // Offline classroom fee choices (text from Website CMS → Landing Text). Online payment is always
+  // the full fee; part payments (installments) are taken at the centre only.
+  const offlineFeePlans = [
+    { id: "zero", amount: 0, title: landing.feePlans.payLaterTitle, desc: landing.feePlans.payLaterText, badge: landing.feePlans.payLaterBadge },
+    { id: "full", amount: 0, title: "Full Course Fee", desc: landing.feePlans.fullText, badge: "" },
+  ];
   const searchParams = useSearchParams();
   const programParam = searchParams.get("program");
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const publishedCourses = courses.filter((c) => c.published);
-  const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>("offline");
+  const matchedProgram = programParam
+    ? publishedCourses.find((c) => c._id === programParam || c.slug === programParam)
+    : undefined;
+  const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>(
+    matchedProgram?.deliveryMode ?? "offline"
+  );
 
   const modeCourses = publishedCourses.filter(
     (c) => c.deliveryMode === deliveryMode
   );
   // ?program=<id or slug> comes from the "Register" buttons on program pages.
   const [selectedCourseId, setSelectedCourseId] = useState<string>(
-    publishedCourses.find((c) => c._id === programParam || c.slug === programParam)?._id ||
+    matchedProgram?._id ||
       modeCourses[0]?._id ||
       publishedCourses[0]?._id ||
       ""
@@ -121,7 +116,7 @@ function DetailedStudentRegistrationContent() {
       : offlineFeePlans.find((p) => p.id === selectedPlan)?.amount ?? 0;
 
   const remainingDue = Math.max(0, totalCourseFee - initialPayment);
-  const selectedBatch = batches.find((b) => b._id === form.batchId) || batches[0];
+  const selectedBatch = batches.find((b) => b._id === form.batchId);
 
   const chooseCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
@@ -445,6 +440,8 @@ function DetailedStudentRegistrationContent() {
                   <div>
                     <label className="text-xs font-semibold">Guardian Phone</label>
                     <Input
+                      type="tel"
+                      inputMode="numeric"
                       placeholder="+91 98..."
                       value={form.guardianPhone}
                       onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })}

@@ -1,15 +1,16 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BellRing, CreditCard, Download, MessageCircle, Plus, Receipt, Trash2 } from "lucide-react";
+import { BellRing, CreditCard, Download, MessageCircle, Pencil, Plus, Receipt, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { PaginationBar } from "@/components/shared/PaginationBar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -18,6 +19,7 @@ import { FeePayment, PaymentMode, paymentCategory, paymentChannel, paymentStatus
 import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
 import { toast } from "sonner";
 
+type FeeStatus = NonNullable<FeePayment["status"]>;
 const CENTRE_MODES: PaymentMode[] = ["Cash", "UPI", "Card", "Bank Transfer", "Net Banking"];
 const STATUS_VARIANT = { success: "success", pending: "warning", failed: "destructive", refunded: "secondary" } as const;
 const STATUS_LABEL = { success: "Paid", pending: "Pending", failed: "Failed", refunded: "Refunded" } as const;
@@ -31,14 +33,19 @@ const AGE_BUCKETS = [
   { value: "60_plus", label: "60+ days", test: (d: number) => d > 60 },
 ];
 
-const reminderText = (name: string, course: string, due: number) =>
-  `Namaste ${name}, this is a reminder from FETA Academy: ${formatINR(due)} is due for ${course}. ` +
-  `Pay online from the student portal (Fees) or at the centre. Thank you!`;
+/** Fills the academy's WhatsApp reminder template (Website CMS → Academy). */
+const fillReminder = (template: string, v: { name: string; course: string; due: number; academy: string }) =>
+  template
+    .replaceAll("{name}", v.name)
+    .replaceAll("{course}", v.course)
+    .replaceAll("{amount}", formatINR(v.due))
+    .replaceAll("{academy}", v.academy);
 const waLink = (phone: string, text: string) =>
   `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(text)}`;
 
 function AdminFeesContent() {
   const {
+    activeFaculty,
     students,
     courses,
     batches,
@@ -50,11 +57,13 @@ function AdminFeesContent() {
     getStudentCourseIds,
     getCourseFeeSummary,
     logFeeReminder,
+    academy,
+    updateFeePayment,
   } = useLMS();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<"receipts" | "dues">("receipts");
   const [selected, setSelected] = useState<string[]>([]);
-  const [handledCollect, setHandledCollect] = useState("");
+  const handledCollectRef = useRef("");
   const [rf, setRf] = useState<Record<string, string>>({ q: "", course: "", mode: "", channel: "", status: "", sort: "" });
   const [df, setDf] = useState<Record<string, string>>({ q: "", course: "", batch: "", age: "", state: "", sort: "" });
   const [page, setPage] = useState(1);
@@ -63,6 +72,35 @@ function AdminFeesContent() {
   const [confirmFeeOpen, setConfirmFeeOpen] = useState(false);
   const [receiptPayment, setReceiptPayment] = useState<FeePayment | null>(null);
   const [deleteFeeTarget, setDeleteFeeTarget] = useState<FeePayment | null>(null);
+  const [editFee, setEditFee] = useState<FeePayment | null>(null);
+  const [editForm, setEditForm] = useState({
+    amount: 0,
+    mode: "Cash" as PaymentMode,
+    referenceId: "",
+    note: "",
+    paidAt: "",
+    status: "success" as FeeStatus,
+  });
+  const openEditFee = (f: FeePayment) => {
+    setEditFee(f);
+    setEditForm({
+      amount: f.amount,
+      mode: f.mode,
+      referenceId: f.referenceId,
+      note: f.note,
+      paidAt: f.paidAt.slice(0, 10),
+      status: paymentStatus(f),
+    });
+  };
+  const saveEditFee = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editFee) return;
+    const amount = Number(editForm.amount);
+    if (!(amount > 0)) return toast.error("Amount must be more than ₹0.");
+    updateFeePayment(editFee._id, { ...editForm, amount, referenceId: editForm.referenceId.trim(), note: editForm.note.trim() });
+    toast.success(`Receipt ${editFee.receiptNo} updated`);
+    setEditFee(null);
+  };
   const [form, setForm] = useState({
     studentId: students[0]?._id ?? "",
     courseId: "",
@@ -157,14 +195,25 @@ function AdminFeesContent() {
 
   // Opened from "Collect first payment" after admission: /admin/fees?collect=<student>&course=<course>
   const collectParam = searchParams.get("collect") ?? "";
-  if (collectParam && collectParam !== handledCollect && students.some((s) => s._id === collectParam)) {
-    setHandledCollect(collectParam);
-    openCollect(collectParam, searchParams.get("course") ?? undefined);
-  }
+  const collectCourseParam = searchParams.get("course") ?? undefined;
+  useEffect(() => {
+    if (
+      !activeFaculty &&
+      collectParam &&
+      collectParam !== handledCollectRef.current &&
+      students.some((s) => s._id === collectParam)
+    ) {
+      handledCollectRef.current = collectParam;
+      queueMicrotask(() => openCollect(collectParam, collectCourseParam));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFaculty, collectParam, collectCourseParam, students]);
 
+  const reminderText = (name: string, course: string, due: number) =>
+    fillReminder(academy.feeReminderTemplate, { name, course, due, academy: academy.name });
   const remind = (r: (typeof dueRows)[number]) => {
     const text = reminderText(r.student.name, courseTitle(r.courseId), r.fee.due);
-    window.open(waLink(r.student.phone, text), "_blank", "noopener");
+    window.open(waLink(r.student.phone, text), "_blank", "noopener,noreferrer");
     logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due });
     toast.success(`Reminder logged for ${r.student.name}`);
   };
@@ -232,6 +281,21 @@ function AdminFeesContent() {
   };
 
   const courseOptions = courses.map((c) => ({ value: c._id, label: c.title }));
+
+  if (activeFaculty) {
+    return (
+      <EmptyState
+        icon={CreditCard}
+        title="Fees & receipts are managed by FETA Admin"
+        description="Switch to FETA Admin in the top bar to view or collect course fees and manage receipts."
+        action={
+          <Link href="/admin" className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Back to Dashboard
+          </Link>
+        }
+      />
+    );
+  }
 
   return (
     <>
@@ -330,7 +394,7 @@ function AdminFeesContent() {
               ]}
             />
             <div className="table-wrapper overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <table className="w-full min-w-[860px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                   <tr>
                     <th className="px-4 py-3">Receipt No</th>
@@ -369,6 +433,9 @@ function AdminFeesContent() {
                           <div className="inline-flex items-center gap-1">
                             <Button size="sm" variant="outline" onClick={() => setReceiptPayment(f)}>
                               <Receipt className="h-3.5 w-3.5" /> View
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => openEditFee(f)} aria-label={`Edit ${f.receiptNo}`}>
+                              <Pencil className="h-3.5 w-3.5" />
                             </Button>
                             <Button
                               size="sm"
@@ -439,7 +506,7 @@ function AdminFeesContent() {
               </div>
             )}
             <div className="table-wrapper overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <table className="w-full min-w-[860px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                   <tr>
                     <th className="w-10 px-4 py-3">
@@ -612,6 +679,71 @@ function AdminFeesContent() {
         payment={receiptPayment}
         student={students.find((s) => s._id === receiptPayment?.studentId)}
       />
+
+      <Dialog open={!!editFee} onOpenChange={(v) => !v && setEditFee(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit receipt {editFee?.receiptNo}</DialogTitle>
+            <DialogDescription>
+              Fix a wrong amount or mode, or mark the payment refunded / failed. Only successful payments count as paid.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditFee} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Amount (₹)</label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={editForm.amount}
+                  onChange={(e) => setEditForm({ ...editForm, amount: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Status</label>
+                <Select
+                  value={editForm.status}
+                  onChange={(e) => setEditForm({ ...editForm, status: e.target.value as FeeStatus })}
+                >
+                  {(Object.keys(STATUS_LABEL) as FeeStatus[]).map((k) => (
+                    <option key={k} value={k}>
+                      {STATUS_LABEL[k]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Mode</label>
+                <Select
+                  value={editForm.mode}
+                  onChange={(e) => setEditForm({ ...editForm, mode: e.target.value as PaymentMode })}
+                >
+                  {CENTRE_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Paid on</label>
+                <Input type="date" value={editForm.paidAt} onChange={(e) => setEditForm({ ...editForm, paidAt: e.target.value })} />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Reference / transaction ID</label>
+              <Input value={editForm.referenceId} onChange={(e) => setEditForm({ ...editForm, referenceId: e.target.value })} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Note</label>
+              <Input value={editForm.note} onChange={(e) => setEditForm({ ...editForm, note: e.target.value })} />
+            </div>
+            <Button type="submit" className="w-full">
+              Save changes
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!deleteFeeTarget}

@@ -18,17 +18,16 @@ import {
 } from "lucide-react";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { Button } from "@/components/ui/button";
+import { useLMS } from "@/context/LMSContext";
 import { cn } from "@/lib/utils";
-
-const navLinks = [
-  { href: "/courses", label: "Courses", match: "/courses" },
-  { href: "/#methodology", label: "Methodology" },
-  { href: "/#features", label: "LMS Features" },
-  { href: "/#roadmap", label: "Roadmap" },
-];
 
 export function PublicNavbar({ transparentOverHero = false }: { transparentOverHero?: boolean }) {
   const pathname = usePathname();
+  // Links come from Website CMS → Landing Text; page links (no "#") highlight on their route.
+  const navLinks = useLMS().landing.navLinks.map((l) => ({
+    ...l,
+    match: l.href.startsWith("/") && !l.href.includes("#") && l.href !== "/" ? l.href : undefined,
+  }));
   const { theme, setTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -100,7 +99,7 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
             const active = item.match && pathname.startsWith(item.match);
             return (
               <Link
-                key={item.href}
+                key={`${item.href}-${item.label}`}
                 href={item.href}
                 className={cn(
                   "transition-colors",
@@ -150,7 +149,7 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
               >
                 {/* Theme Selector Row */}
                 <div className="px-2.5 py-2">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
                     Theme
                   </p>
                   <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-950">
@@ -165,9 +164,10 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
                         <button
                           key={t.id}
                           type="button"
+                          aria-pressed={active}
                           onClick={() => setTheme(t.id)}
                           className={cn(
-                            "flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all cursor-pointer",
+                            "flex flex-1 items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 cursor-pointer",
                             active
                               ? "bg-white text-teal-700 shadow-sm dark:bg-slate-800 dark:text-teal-300"
                               : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
@@ -254,7 +254,7 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
           <div className="flex flex-col gap-1 text-sm font-semibold">
             {navLinks.map((item) => (
               <Link
-                key={item.href}
+                key={`${item.href}-${item.label}`}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
                 className="rounded-xl px-3 py-2 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900"

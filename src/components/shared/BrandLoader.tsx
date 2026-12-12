@@ -72,7 +72,7 @@ export function BrandLoader({
         {/* Outer spinning gradient ring */}
         <div className="absolute inset-0 rounded-full border-4 border-teal-100 border-t-teal-600 border-r-emerald-500 animate-spin motion-reduce:animate-none dark:border-slate-800 dark:border-t-teal-400" />
         {/* Inner pulse ring */}
-        <div className="absolute inset-3 rounded-full border border-teal-300/60 animate-pulse dark:border-teal-700/60" />
+        <div className="absolute inset-3 rounded-full border border-teal-300/60 animate-pulse motion-reduce:animate-none dark:border-teal-700/60" />
 
         {/* Center FETA Logo & FETA Wordmark */}
         <div className="relative flex h-28 w-28 flex-col items-center justify-center rounded-full bg-white shadow-md dark:bg-slate-900">

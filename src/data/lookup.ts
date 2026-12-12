@@ -1,4 +1,3 @@
-import { courseSyllabi } from "./curriculum";
 import {
   Batch,
   Course,
@@ -11,8 +10,8 @@ import {
 } from "./types";
 
 /**
- * Fast lookups. The curriculum is static, so its indexes are built once at
- * module load and every read is an O(1) Map / array access — no .find() scans.
+ * Fast lookups: indexes are built once per list, then every read is an O(1)
+ * Map / array access — no .find() scans.
  */
 
 /** Build an id → document Map from any collection (use with useMemo for live state). */
@@ -32,36 +31,33 @@ export function groupBy<T, K extends string>(items: T[], key: (item: T) => K): M
   return map;
 }
 
-const syllabusByCourseId = new Map<string, CourseSyllabus>(
-  courseSyllabi.map((s) => [s.courseId, s])
-);
-
-/** dayTable.get(courseId)[day] → the topic taught on that program day. */
-const dayTable = new Map<string, (CurriculumDay | undefined)[]>(
-  courseSyllabi.map((s) => {
-    const table: (CurriculumDay | undefined)[] = new Array(s.totalDays + 1);
-    for (const entry of s.days) {
-      for (let d = entry.day; d <= (entry.dayEnd ?? entry.day); d++) table[d] = entry;
-    }
-    return [s.courseId, table];
-  })
-);
-
-const daysByModuleId = groupBy(
-  courseSyllabi.flatMap((s) => s.days),
-  (d) => d.moduleId
-);
-
-export function getSyllabus(courseId: string): CourseSyllabus | undefined {
-  return syllabusByCourseId.get(courseId);
-}
-
-export function getCurriculumDay(courseId: string, day: number): CurriculumDay | undefined {
-  return dayTable.get(courseId)?.[day];
-}
-
-export function getModuleCurriculum(moduleId: string): CurriculumDay[] {
-  return daysByModuleId.get(moduleId) ?? [];
+/**
+ * Syllabus lookups over a list of syllabi (the store passes its live list, so
+ * admin edits show everywhere). Each read is an O(1) Map / array access.
+ */
+export function buildSyllabusIndex(syllabi: CourseSyllabus[]) {
+  const byCourseId = new Map(syllabi.map((s) => [s.courseId, s]));
+  /** dayTable.get(courseId)[day] → the topic taught on that program day. */
+  const dayTable = new Map<string, (CurriculumDay | undefined)[]>(
+    syllabi.map((s) => {
+      const table: (CurriculumDay | undefined)[] = new Array(s.totalDays + 1);
+      for (const entry of s.days) {
+        for (let d = entry.day; d <= (entry.dayEnd ?? entry.day); d++) table[d] = entry;
+      }
+      return [s.courseId, table];
+    })
+  );
+  const byModuleId = groupBy(
+    syllabi.flatMap((s) => s.days),
+    (d) => d.moduleId
+  );
+  return {
+    getSyllabus: (courseId: string): CourseSyllabus | undefined => byCourseId.get(courseId),
+    getCurriculumDay: (courseId: string, day: number): CurriculumDay | undefined =>
+      dayTable.get(courseId)?.[day],
+    getModuleCurriculum: (moduleId: string): CurriculumDay[] =>
+      [...(byModuleId.get(moduleId) ?? [])].sort((a, b) => a.day - b.day),
+  };
 }
 
 /** "Day 10" or "Days 10–15". */
@@ -116,9 +112,6 @@ export function requiresAttendance(c: Pick<Course, "format" | "deliveryMode">): 
   return f === "offline" || f === "live";
 }
 
-/** Batch-based courses have a class schedule ("Day X today"). Recorded ones are self-paced. */
-export const isScheduledCourse = requiresAttendance;
-
 // ---------------------------------------------------------------------------
 // Payments
 // ---------------------------------------------------------------------------
@@ -138,9 +131,9 @@ export function countsAsPaid(f: Pick<FeePayment, "status">): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Live classes: present if the student watched ≥ 50% of the class while live.
+// Live classes: present if the student watched enough of the class while live
+// (the % is an academy setting, default 50).
 // ---------------------------------------------------------------------------
-export const LIVE_PRESENT_THRESHOLD = 50;
 
 /** upcoming → live (startAt–endAt) → ended. Students may join from 15 minutes before the start. */
 export function liveSessionState(

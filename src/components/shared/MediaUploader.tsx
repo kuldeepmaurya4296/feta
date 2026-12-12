@@ -17,11 +17,11 @@ import {
   MediaKind,
   uploadMediaAsset,
 } from "@/lib/uploadAdapter";
-import { cn } from "@/lib/utils";
+import { cn, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 const acceptMap: Record<MediaKind, string> = {
-  image: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml",
+  image: "image/png,image/jpeg,image/webp,image/gif",
   video: "video/mp4,video/webm,video/quicktime",
   pdf: "application/pdf",
 };
@@ -57,6 +57,7 @@ export function MediaUploader({
     if (!file) return;
     setUploading(true);
     try {
+      if (value.startsWith("blob:")) URL.revokeObjectURL(value);
       const res = await uploadMediaAsset(file, kind);
       onChange(res.url);
       setMeta({ name: res.fileName, size: res.sizeBytes });
@@ -79,9 +80,10 @@ export function MediaUploader({
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
           <button
             type="button"
+            aria-pressed={mode === "url"}
             onClick={() => setMode("url")}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer",
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 cursor-pointer",
               mode === "url"
                 ? "bg-teal-600 text-white"
                 : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
@@ -91,9 +93,10 @@ export function MediaUploader({
           </button>
           <button
             type="button"
+            aria-pressed={mode === "upload"}
             onClick={() => setMode("upload")}
             className={cn(
-              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer",
+              "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 cursor-pointer",
               mode === "upload"
                 ? "bg-teal-600 text-white"
                 : "text-slate-500 hover:text-slate-900 dark:text-slate-400"
@@ -108,6 +111,7 @@ export function MediaUploader({
         <Input
           value={value}
           onChange={(e) => {
+            if (value.startsWith("blob:")) URL.revokeObjectURL(value);
             setMeta(null);
             onChange(e.target.value);
           }}
@@ -122,26 +126,29 @@ export function MediaUploader({
           className="h-9 text-xs bg-white dark:bg-slate-900"
         />
       ) : (
-        <div
-          onClick={() => inputRef.current?.click()}
-          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-teal-400/60 bg-white px-4 py-4 text-center hover:bg-teal-50/40 dark:bg-slate-900 dark:hover:bg-teal-950/20 cursor-pointer transition-colors"
-        >
+        <div className="relative">
           <input
             ref={inputRef}
             type="file"
             accept={acceptMap[kind]}
-            className="hidden"
+            className="sr-only"
             onChange={(e) => handleFile(e.target.files?.[0])}
           />
-          <UploadCloud className="h-6 w-6 text-teal-600 mb-1" />
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            {uploading
-              ? "Preparing preview..."
-              : `Click to upload ${labelMap[kind]}`}
-          </p>
-          <p className="text-[10px] text-slate-400 mt-0.5">
-            Local preview active · Vercel Blob adapter ready
-          </p>
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-teal-400/60 bg-white px-4 py-4 text-center hover:bg-teal-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:bg-slate-900 dark:hover:bg-teal-950/20 cursor-pointer transition-colors"
+          >
+            <UploadCloud className="h-6 w-6 text-teal-600 mb-1" />
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {uploading
+                ? "Preparing preview..."
+                : `Click to upload ${labelMap[kind]}`}
+            </p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Local preview active · Vercel Blob adapter ready
+            </p>
+          </button>
         </div>
       )}
 
@@ -149,10 +156,10 @@ export function MediaUploader({
       {value && (
         <div className="relative flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
-            {kind === "image" ? (
+            {kind === "image" && safeUrl(value, { allowBlob: true, allowRelative: true }) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={value}
+                src={safeUrl(value, { allowBlob: true, allowRelative: true })}
                 alt={label}
                 className="h-12 w-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
               />
@@ -190,6 +197,7 @@ export function MediaUploader({
             size="sm"
             variant="ghost"
             onClick={() => {
+              if (value.startsWith("blob:")) URL.revokeObjectURL(value);
               setMeta(null);
               onChange("");
             }}

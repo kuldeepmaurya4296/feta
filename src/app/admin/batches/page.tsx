@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { Batch } from "@/data";
+import { Batch, getCourseFormat, toISODate } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -39,31 +39,31 @@ export default function AdminBatchesPage() {
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Batch | null>(null);
 
-  const [form, setForm] = useState({
-    name: "",
-    code: "",
-    startDate: "2027-01-10",
-    endDate: "2027-02-24",
-    timing: "11:00 AM – 01:30 PM IST",
-    instructor: "",
-    facultyIds: [] as string[],
-    capacity: 30,
-    status: "upcoming" as "active" | "upcoming" | "completed",
-  });
+  // New batches start next week and run three months by default.
+  const blankForm = () => {
+    const start = new Date();
+    start.setDate(start.getDate() + 7);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 90);
+    return {
+      name: "",
+      code: "",
+      startDate: toISODate(start),
+      endDate: toISODate(end),
+      timing: "11:00 AM – 01:30 PM IST",
+      instructor: "",
+      facultyIds: [] as string[],
+      assignedCourseIds: [] as string[],
+      mode: "offline" as "offline" | "live",
+      capacity: 30,
+      status: "upcoming" as "active" | "upcoming" | "completed",
+    };
+  };
+  const [form, setForm] = useState(blankForm);
 
   const openCreate = () => {
     setEditingBatch(null);
-    setForm({
-      name: "",
-      code: "",
-      startDate: "2027-01-10",
-      endDate: "2027-02-24",
-      timing: "11:00 AM – 01:30 PM IST",
-      instructor: "",
-      facultyIds: [],
-      capacity: 30,
-      status: "upcoming",
-    });
+    setForm(blankForm());
     setOpen(true);
   };
 
@@ -77,6 +77,8 @@ export default function AdminBatchesPage() {
       timing: b.timing,
       instructor: b.instructor,
       facultyIds: b.facultyIds ?? [],
+      assignedCourseIds: b.assignedCourseIds ?? [],
+      mode: b.mode ?? "offline",
       capacity: b.capacity,
       status: b.status,
     });
@@ -87,6 +89,11 @@ export default function AdminBatchesPage() {
     e.preventDefault();
     if (!form.name.trim() || !form.code.trim()) {
       toast.error("Batch name and code are required.");
+      return;
+    }
+    const normalizedCode = form.code.trim().toLowerCase();
+    if (batches.some((b) => b.code.toLowerCase() === normalizedCode && b._id !== editingBatch?._id)) {
+      toast.error("A batch with this code already exists.");
       return;
     }
     if (form.endDate < form.startDate) {
@@ -301,12 +308,44 @@ export default function AdminBatchesPage() {
                 onChange={(ids) => setForm({ ...form, facultyIds: ids })}
                 limitToIds={(() => {
                   // A batch offers the trainers of its courses first; none assigned → everyone.
-                  const ids = (editingBatch?.assignedCourseIds ?? []).flatMap(
+                  const ids = form.assignedCourseIds.flatMap(
                     (cid) => courses.find((c) => c._id === cid)?.facultyIds ?? []
                   );
                   return ids.length ? [...new Set([...ids, ...form.facultyIds])] : undefined;
                 })()}
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Courses taught in this batch</label>
+              <div className="mt-1 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                {courses
+                  .filter((c) => getCourseFormat(c) !== "recorded")
+                  .map((c) => {
+                    const on = form.assignedCourseIds.includes(c._id);
+                    return (
+                      <button
+                        key={c._id}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            assignedCourseIds: on
+                              ? form.assignedCourseIds.filter((id) => id !== c._id)
+                              : [...form.assignedCourseIds, c._id],
+                          })
+                        }
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                          on
+                            ? "border-teal-500 bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200"
+                            : "border-slate-200 text-slate-500 dark:border-slate-800"
+                        }`}
+                      >
+                        {c.title}
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -316,6 +355,16 @@ export default function AdminBatchesPage() {
                   value={form.capacity}
                   onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
                 />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Class mode</label>
+                <Select
+                  value={form.mode}
+                  onChange={(e) => setForm({ ...form, mode: e.target.value as "offline" | "live" })}
+                >
+                  <option value="offline">Offline classroom</option>
+                  <option value="live">Live online (Zoom/Meet)</option>
+                </Select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">

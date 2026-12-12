@@ -5,7 +5,8 @@ import { Radio, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
-import { LIVE_PRESENT_THRESHOLD, liveSessionState, liveWatchedPercent } from "@/data";
+import { liveSessionState, liveWatchedPercent } from "@/data";
+import { safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 function formatTime(iso: string) {
@@ -23,7 +24,7 @@ function formatTime(iso: string) {
  * attendance is automatic (≥ 50% of the live window watched → present).
  */
 export function LiveClassCard({ courseId }: { courseId: string }) {
-  const { activeStudent, liveSessions, liveWatchLogs, joinLiveSession, leaveLiveSession } = useLMS();
+  const { activeStudent, academy, liveSessions, liveWatchLogs, joinLiveSession, leaveLiveSession } = useLMS();
   const [now, setNow] = useState(() => new Date());
 
   // Refresh the watch % and live/ended state every 30 seconds.
@@ -61,7 +62,7 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
           </div>
           <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">{session.title}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            Attendance is automatic: watch at least {LIVE_PRESENT_THRESHOLD}% of the class live.
+            Attendance is automatic: watch at least {academy.livePresentPercent}% of the class live.
             {(state === "live" || myLogs.length > 0) && ` You've watched ${watched}% so far.`}
           </p>
         </div>
@@ -82,8 +83,13 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
             disabled={state === "upcoming"}
             title={state === "upcoming" ? "Opens 15 minutes before the class" : undefined}
             onClick={() => {
+              const target = safeUrl(session.joinUrl, { allowRelative: false });
+              if (!target) {
+                toast.error("Invalid live class link. Please contact your mentor.");
+                return;
+              }
               joinLiveSession(session._id, activeStudent._id);
-              window.open(session.joinUrl, "_blank", "noopener,noreferrer");
+              window.open(target, "_blank", "noopener,noreferrer");
               toast.success("Joined — your watch time is being counted.");
             }}
           >

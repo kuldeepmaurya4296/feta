@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { getSyllabus } from "@/data";
 import { validateIndianPhone, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
@@ -29,6 +28,7 @@ function StudentProfileInner() {
     updateStudentProfile,
     updateStudent,
     togglePortfolioItem,
+    getSyllabus,
   } = useLMS();
 
   const batch = batches.find((b) => b._id === activeStudent.batchId);

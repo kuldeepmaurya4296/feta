@@ -9,7 +9,7 @@ import { Course } from "@/data";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { CategoryChips } from "@/components/shared/FilterBar";
 import {
@@ -82,7 +82,7 @@ export default function CoursesCatalogPage() {
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <CategoryChips items={chipItems} value={category} onChange={setCategory} total={published.length} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Select value={format} onChange={(e) => setFormat(e.target.value)} aria-label="Format" className="w-auto text-xs">
               <option value="">All formats</option>
               {FORMAT_OPTIONS.map((f) => (
@@ -161,7 +161,7 @@ export default function CoursesCatalogPage() {
                       <span className="text-2xl font-extrabold text-teal-600">
                         {formatINR(course.offerPrice)}
                       </span>
-                      <span className="text-xs line-through text-slate-400">
+                      <span className="text-xs line-through text-slate-500 dark:text-slate-400">
                         {formatINR(course.price)}
                       </span>
                     </div>
@@ -169,20 +169,25 @@ export default function CoursesCatalogPage() {
                 </div>
 
                 <div className="flex gap-2 border-t border-slate-100 p-4 dark:border-slate-800">
-                  <Link href={`/courses/${course._id}`} className="flex-1">
-                    <Button variant="outline" className="w-full">
-                      View Details
-                    </Button>
+                  <Link
+                    href={`/courses/${course._id}`}
+                    className={`${buttonVariants({ variant: "outline" })} flex-1`}
+                  >
+                    View Details
                   </Link>
                   {isEnrolled ? (
-                    <Link href={`/student/learn/${course._id}`} className="flex-1">
-                      <Button variant="mint" className="w-full">
-                        Open Course
-                      </Button>
+                    <Link
+                      href={`/student/learn/${course._id}`}
+                      className={`${buttonVariants({ variant: "mint" })} flex-1`}
+                    >
+                      Open Course
                     </Link>
                   ) : course.deliveryMode === "offline" ? (
-                    <Link href={`/register?program=${course._id}`} className="flex-1">
-                      <Button className="w-full">Register (₹0 Fee)</Button>
+                    <Link
+                      href={`/register?program=${course._id}`}
+                      className={`${buttonVariants()} flex-1`}
+                    >
+                      Register (₹0 Fee)
                     </Link>
                   ) : (
                     <Button

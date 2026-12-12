@@ -33,7 +33,7 @@ import { useLMS } from "@/context/LMSContext";
 import type { CertificateCheck } from "@/context/LMSContext";
 import { Course, getBatchDayNumber, getCourseFormat, LessonResource, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatINR, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 
@@ -73,7 +73,9 @@ function CourseDetailContent({ course }: { course: Course }) {
     getCertificateStatus,
     isModuleUnlockedForStudent,
     issueCertificate,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab", "rq", "rtype"] as const);
   const [certOpen, setCertOpen] = useState(false);
 
@@ -182,7 +184,7 @@ function CourseDetailContent({ course }: { course: Course }) {
                 icon={CalendarCheck}
                 label="Attendance"
                 value={attRate === null ? "—" : `${attRate}%`}
-                detail={batch ? `${batch.name}${classDay ? ` · Day ${classDay}` : ""}` : "75%+ needed"}
+                detail={batch ? `${batch.name}${classDay ? ` · Day ${classDay}` : ""}` : `${attNeed}%+ needed`}
                 href={`/student/courses/${course._id}?tab=attendance`}
               />
             ) : (
@@ -329,12 +331,17 @@ function CourseDetailContent({ course }: { course: Course }) {
                   <Badge variant="secondary" className="text-[10px] uppercase">
                     {r.type}
                   </Badge>
-                  {r.locked ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                  {r.locked || !safeUrl(r.url, { allowBlob: true, allowRelative: true }) ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                       <Lock className="h-3.5 w-3.5" aria-hidden /> Locked
                     </span>
                   ) : (
-                    <a href={r.url} target="_blank" rel="noreferrer" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                    <a
+                      href={safeUrl(r.url, { allowBlob: true, allowRelative: true })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ size: "sm", variant: "outline" })}
+                    >
                       Open <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
@@ -460,7 +467,7 @@ function CourseDetailContent({ course }: { course: Course }) {
         <div className="space-y-4">
           {format === "live" && <LiveClassCard courseId={course._id} />}
           <div className="grid gap-4 sm:grid-cols-4">
-            <SummaryTile icon={CalendarCheck} label="Attendance" value={attRate === null ? "—" : `${attRate}%`} detail="75%+ needed for certificate" warn={attRate !== null && attRate < 75} />
+            <SummaryTile icon={CalendarCheck} label="Attendance" value={attRate === null ? "—" : `${attRate}%`} detail={`${attNeed}%+ needed for certificate`} warn={attRate !== null && attRate < attNeed} />
             <SummaryTile icon={CheckCircle2} label="Present" value={String(attRecords.filter((a) => a.status === "present").length)} detail="classes" />
             <SummaryTile icon={ClipboardCheck} label="Late" value={String(attRecords.filter((a) => a.status === "late").length)} detail="counted as present" />
             <SummaryTile icon={Circle} label="Absent" value={String(attRecords.filter((a) => a.status === "absent").length)} detail="classes" />

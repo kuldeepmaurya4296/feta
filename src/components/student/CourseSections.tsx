@@ -8,7 +8,7 @@ import { CategoryChip, FormatBadge } from "@/components/shared/CourseCard";
 import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Course, CourseCategory, CourseSyllabus, getCourseFormat } from "@/data";
 import { findCategory } from "@/lib/courseFilters";
-import { cn } from "@/lib/utils";
+import { cn, safeUrl } from "@/lib/utils";
 
 /** Course banner shared by the enrolled course page and the Explore preview. */
 export function CourseHero({
@@ -124,12 +124,12 @@ export function CourseOverview({ course, syllabus }: { course: Course; syllabus?
               <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" aria-hidden /> {syllabus.eligibilityNote}
             </p>
           )}
-          {syllabus?.syllabusPdfUrl && (
+          {syllabus?.syllabusPdfUrl && safeUrl(syllabus.syllabusPdfUrl, { allowRelative: true }) && (
             <a
-              href={syllabus.syllabusPdfUrl}
+              href={safeUrl(syllabus.syllabusPdfUrl, { allowRelative: true })}
               target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-semibold text-teal-700 hover:underline dark:text-teal-300"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded font-semibold text-teal-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:text-teal-300"
             >
               <Download className="h-3.5 w-3.5" aria-hidden /> Download official syllabus (PDF)
             </a>

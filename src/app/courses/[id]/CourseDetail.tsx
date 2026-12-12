@@ -12,8 +12,8 @@ import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { formatINR } from "@/lib/utils";
-import { formatDayRange, getModuleCurriculum, getSyllabus } from "@/data/lookup";
+import { formatINR, safeUrl } from "@/lib/utils";
+import { formatDayRange } from "@/data/lookup";
 
 function CourseDetailContent() {
   const params = useParams<{ id: string }>();
@@ -22,11 +22,12 @@ function CourseDetailContent() {
     courses,
     modules,
     lessons,
-    syllabi,
     isStudentEnrolledInCourse,
     activeStudent,
     role,
     hydrated,
+    getSyllabus,
+    getModuleCurriculum,
   } = useLMS();
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -35,7 +36,15 @@ function CourseDetailContent() {
   const found = courses.find((c) => c._id === params.id || c.slug === params.id);
   // Courses added in Course Studio live in saved browser data: wait for it before giving up.
   if (!found && !hydrated) {
-    return <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950" />;
+    return (
+      <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950" aria-busy="true">
+        <PublicNavbar />
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 space-y-6">
+          <div className="h-8 w-64 rounded-xl bg-slate-200/80 animate-pulse motion-reduce:animate-none dark:bg-slate-800" />
+          <div className="h-48 w-full rounded-2xl bg-slate-200/60 animate-pulse motion-reduce:animate-none dark:bg-slate-800/70" />
+        </div>
+      </div>
+    );
   }
   if (!found) notFound();
   const course = found;
@@ -45,7 +54,7 @@ function CourseDetailContent() {
   const courseLessons = lessons.filter((l) => l.courseId === course._id && l.status !== "draft");
   const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
   const isEnrolled = role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
-  const syllabus = syllabi.find((s) => s.courseId === course._id) || getSyllabus(course._id);
+  const syllabus = getSyllabus(course._id);
 
 
   return (
@@ -261,27 +270,29 @@ function CourseDetailContent() {
               </div>
 
               <div className="mt-6 space-y-2.5">
-                {syllabus && (
+                {syllabus && safeUrl(syllabus.syllabusPdfUrl, { allowRelative: true }) && (
                   <a
-                    href={syllabus.syllabusPdfUrl}
+                    href={safeUrl(syllabus.syllabusPdfUrl, { allowRelative: true })}
                     target="_blank"
-                    rel="noreferrer"
-                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
                     <FileDown className="h-4 w-4 text-teal-600" /> Download Official Syllabus (PDF)
                   </a>
                 )}
                 {isEnrolled ? (
-                  <Link href={`/student/learn/${course._id}`}>
-                    <Button size="lg" className="w-full">
-                      Go to Course Workspace
-                    </Button>
+                  <Link
+                    href={`/student/learn/${course._id}`}
+                    className={`${buttonVariants({ size: "lg" })} w-full`}
+                  >
+                    Go to Course Workspace
                   </Link>
                 ) : course.deliveryMode === "offline" ? (
-                  <Link href={`/register?program=${course._id}`}>
-                    <Button size="lg" className="w-full">
-                      Register with ₹0 Fee
-                    </Button>
+                  <Link
+                    href={`/register?program=${course._id}`}
+                    className={`${buttonVariants({ size: "lg" })} w-full`}
+                  >
+                    Register with ₹0 Fee
                   </Link>
                 ) : (
                   <Button

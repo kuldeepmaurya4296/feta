@@ -283,11 +283,11 @@ export function AppShell({
               >
                 <Download className="h-3 w-3" /> Backup
               </Button>
-              <label className="flex-1">
+              <label className="flex-1 rounded-xl focus-within:ring-2 focus-within:ring-teal-500/60">
                 <input
                   type="file"
                   accept="application/json,.json"
-                  className="hidden"
+                  className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
@@ -427,7 +427,7 @@ export function AppShell({
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold",
+                "relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-1 text-[10px] font-semibold",
                 active ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
               )}
             >
@@ -442,7 +442,7 @@ export function AppShell({
             type="button"
             onClick={() => setMoreOpen(true)}
             className={cn(
-              "flex min-w-0 flex-1 flex-col items-center gap-1 px-1 py-1 text-[10px] font-semibold cursor-pointer",
+              "flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-1 text-[10px] font-semibold cursor-pointer",
               moreActive ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
             )}
           >

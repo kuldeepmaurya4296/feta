@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
 import { Reel } from "@/data";
-import { parseVideoUrl } from "@/lib/utils";
+import { parseVideoUrl, safeUrl } from "@/lib/utils";
 
 export function ReelsCarousel() {
-  const { reels } = useLMS();
+  const { reels, landing } = useLMS();
   const publishedReels = reels.filter((r) => r.published);
   const seamlessReels =
     publishedReels.length > 0 ? [...publishedReels, ...publishedReels] : [];
@@ -23,6 +23,7 @@ export function ReelsCarousel() {
   useEffect(() => {
     const el = trackRef.current;
     if (!el || seamlessReels.length === 0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     let rafId = 0;
     const speed = 0.65;
@@ -57,13 +58,13 @@ export function ReelsCarousel() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Badge>
-            <Film className="h-3 w-3" /> FETA Reels & Shorts
+            <Film className="h-3 w-3" /> {landing.reelsBadge}
           </Badge>
           <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
-            Quick Skill Shots & Student Wins
+            {landing.reelsTitle}
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Hover any reel to preview, or click to watch with sound.
+            {landing.reelsText}
           </p>
         </div>
 
@@ -108,9 +109,10 @@ export function ReelsCarousel() {
             const cardKey = `${reel._id}-${idx}`;
             const isHovered = hoveredKey === cardKey;
             const parsedHover = parseVideoUrl(reel.videoUrl);
+            const hoverSep = parsedHover.embedUrl.includes("?") ? "&" : "?";
             const hoverEmbed =
-              isHovered && parsedHover.provider !== "mp4"
-                ? `${parsedHover.embedUrl}&autoplay=1&mute=1&controls=0`
+              isHovered && parsedHover.provider !== "mp4" && parsedHover.embedUrl
+                ? `${parsedHover.embedUrl}${hoverSep}autoplay=1&mute=1&controls=0`
                 : "";
 
             return (
@@ -125,10 +127,10 @@ export function ReelsCarousel() {
                 <div
                   className={`absolute inset-0 bg-gradient-to-b ${reel.gradient} opacity-95`}
                 />
-                {reel.thumbnailUrl && (
+                {reel.thumbnailUrl && safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true }) && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={reel.thumbnailUrl}
+                    src={safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true })}
                     alt={reel.title}
                     className="absolute inset-0 h-full w-full object-cover"
                   />
@@ -194,7 +196,7 @@ export function ReelsCarousel() {
             </DialogTitle>
           </DialogHeader>
           {parsed?.embedUrl && (
-            <div className="aspect-[9/16] w-full overflow-hidden rounded-2xl bg-slate-950">
+            <div className="aspect-[9/16] max-h-[75vh] w-auto max-w-full mx-auto overflow-hidden rounded-2xl bg-slate-950">
               {parsed.provider === "mp4" ? (
                 <video
                   src={parsed.embedUrl}
@@ -204,9 +206,10 @@ export function ReelsCarousel() {
                 />
               ) : (
                 <iframe
-                  src={`${parsed.embedUrl}&autoplay=1`}
+                  src={`${parsed.embedUrl}${parsed.embedUrl.includes("?") ? "&" : "?"}autoplay=1`}
                   title={activeReel?.title}
                   className="h-full w-full"
+                  sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />

@@ -5,8 +5,8 @@ import { CourseSyllabus } from "./types";
  * (public/syllabus/*.pdf). Day numbers are program days (Day 1 … Day N); for
  * Course 01 the PDF numbers Phase 2 as its own Day 1–23, which is Day 8–30 here.
  *
- * Static, read-only reference data: it is not stored in localStorage, so it is
- * always fresh and costs nothing to hydrate. Look it up through ./lookup.ts.
+ * This is the starting data: the store copies it and admins edit it from
+ * Courses → Syllabus. Read it through useLMS() (getSyllabus, getCurriculumDay).
  */
 const classroomSyllabi: CourseSyllabus[] = [
   // ==========================================================================
@@ -19,14 +19,10 @@ const classroomSyllabi: CourseSyllabus[] = [
       "Learn the basics. Explore products. Start your online business — with a full 23 days of hands-on Amazon marketplace practice.",
     syllabusPdfUrl: "/syllabus/feta-course-01-amazon-business-launchpad.pdf",
     format: "Offline Classroom + Guided Practical",
-    durationLabel: "1 Month · 4 Weeks",
     totalDays: 30,
     theoryDays: 7,
     practicalDays: 23,
     supportDays: 0,
-    mrp: 18125,
-    offerPrice: 14500,
-    discountPercent: 20,
     outcomes: [
       "Understand GST, trademark & business models",
       "Navigate Amazon Seller Central with confidence",
@@ -77,14 +73,10 @@ const classroomSyllabi: CourseSyllabus[] = [
       "Master computer skills, design with Canva & AI, and learn to run an Amazon business — with 42 days of hands-on practical.",
     syllabusPdfUrl: "/syllabus/feta-course-02-amazon-professional.pdf",
     format: "Offline Classroom + Guided Practical",
-    durationLabel: "60 Days · 2 Months",
     totalDays: 60,
     theoryDays: 18,
     practicalDays: 42,
     supportDays: 0,
-    mrp: 25000,
-    offerPrice: 17500,
-    discountPercent: 30,
     outcomes: [],
     portfolio: [],
     eligibilityNote:
@@ -146,14 +138,10 @@ const classroomSyllabi: CourseSyllabus[] = [
       "Computers, Canva & AI, in-depth Amazon marketplace mastery, digital marketing and entrepreneurship — build, launch and grow your digital business.",
     syllabusPdfUrl: "/syllabus/feta-course-03-digital-commerce-expert.pdf",
     format: "Offline Classroom + Intensive Practical",
-    durationLabel: "90 Days · 12 Weeks",
     totalDays: 90,
     theoryDays: 24,
     practicalDays: 58,
     supportDays: 8,
-    mrp: 32500,
-    offerPrice: 19500,
-    discountPercent: 40,
     outcomes: [
       "Use Word, Excel & email for business",
       "Design creatives, A+ & infographics in Canva with AI",
@@ -268,17 +256,9 @@ export const courseSyllabi: CourseSyllabus[] = [
   ...classroomSyllabi,
   editionOf("course_02_professional", "course_02_professional_live", "mod_c2_", "mod_c2l_", {
     format: "Live Online Classes",
-    durationLabel: "60 Days · Live evening classes",
-    mrp: 25000,
-    offerPrice: 15999,
-    discountPercent: 36,
   }),
   editionOf("course_03_expert", "course_03_expert_online", "mod_c3_", "mod_c3o_", {
     format: "Online Recorded · Self-paced",
-    durationLabel: "Self-paced · 90-day curriculum",
-    mrp: 24999,
-    offerPrice: 12999,
-    discountPercent: 48,
   }),
 ];
 

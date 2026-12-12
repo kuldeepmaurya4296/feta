@@ -29,7 +29,9 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { formatINR } from "@/lib/utils";
+import { paymentStatus } from "@/data";
+import { formatINR, safeUrl } from "@/lib/utils";
+import { validateUrl } from "@/lib/validation";
 import { toast } from "sonner";
 
 export default function AdminDashboardPage() {
@@ -46,7 +48,9 @@ export default function AdminDashboardPage() {
     getStudentAttendanceRate,
     reviewSubmission,
     addAnnouncement,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: the dashboard covers only this trainer's batches and their students.
   const batches = activeFaculty
@@ -72,7 +76,15 @@ export default function AdminDashboardPage() {
   } | null>(null);
   const [reviewFeedback, setReviewFeedback] = useState("");
 
-  const totalCollected = fees.reduce((s, f) => s + f.amount, 0);
+  const scopedAttendance = activeFaculty
+    ? attendance.filter((a) => batchIdSet.has(a.batchId))
+    : attendance;
+  const scopedAnnouncements = activeFaculty
+    ? announcements.filter((a) => a.batchId === "all" || batchIdSet.has(a.batchId))
+    : announcements;
+  const totalCollected = fees
+    .filter((f) => paymentStatus(f) === "success")
+    .reduce((s, f) => s + f.amount, 0);
   const totalExpected = students.reduce((s, st) => sumExpected(s, st), 0);
   function sumExpected(acc: number, st: { totalFee: number }) {
     return acc + st.totalFee;
@@ -96,9 +108,9 @@ export default function AdminDashboardPage() {
   });
 
   // Attendance trend grouped by date
-  const uniqueDates = Array.from(new Set(attendance.map((a) => a.date))).sort();
+  const uniqueDates = Array.from(new Set(scopedAttendance.map((a) => a.date))).sort();
   const attendanceTrend = uniqueDates.map((d) => {
-    const dayRecs = attendance.filter((a) => a.date === d);
+    const dayRecs = scopedAttendance.filter((a) => a.date === d);
     const present = dayRecs.filter(
       (a) => a.status === "present" || a.status === "late"
     ).length;
@@ -117,8 +129,23 @@ export default function AdminDashboardPage() {
 
   const handleAddAnnouncement = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!annForm.title) return;
-    addAnnouncement(annForm);
+    if (!annForm.title.trim()) {
+      toast.error("Announcement title is required.");
+      return;
+    }
+    if (annForm.liveLink.trim()) {
+      const urlErr = validateUrl(annForm.liveLink, false);
+      if (urlErr) {
+        toast.error(urlErr);
+        return;
+      }
+    }
+    addAnnouncement({
+      ...annForm,
+      title: annForm.title.trim(),
+      message: annForm.message.trim(),
+      liveLink: annForm.liveLink.trim(),
+    });
     setAnnOpen(false);
     setAnnForm({
       title: "",
@@ -195,7 +222,7 @@ export default function AdminDashboardPage() {
             index={2}
             title="Avg Attendance"
             value={`${avgAttendance}%`}
-            subtitle="75%+ required for certificate"
+            subtitle={`${attNeed}%+ required for certificate`}
             icon={CalendarCheck}
             accent="navy"
           />
@@ -327,14 +354,18 @@ export default function AdminDashboardPage() {
                     </div>
                     <p className="mt-1 text-slate-500">{sub.notes}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <a
-                        href={sub.projectUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-semibold text-teal-600 hover:underline truncate max-w-[180px]"
-                      >
-                        View Project Link
-                      </a>
+                      {safeUrl(sub.projectUrl, { allowRelative: false }) ? (
+                        <a
+                          href={safeUrl(sub.projectUrl, { allowRelative: false })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-teal-600 hover:underline truncate max-w-[180px]"
+                        >
+                          View Project Link
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">Invalid URL</span>
+                      )}
                       {sub.status === "pending" && (
                         <div className="flex items-center gap-1.5">
                           <Button
@@ -373,13 +404,13 @@ export default function AdminDashboardPage() {
                 );
               })}
 
-              {announcements[0] && (
+              {scopedAnnouncements[0] && (
                 <div className="rounded-xl bg-teal-50/70 p-3 text-xs dark:bg-teal-950/40">
                   <p className="font-bold text-teal-800 dark:text-teal-200">
-                    Latest Notice: {announcements[0].title}
+                    Latest Notice: {scopedAnnouncements[0].title}
                   </p>
                   <p className="mt-1 text-slate-600 dark:text-slate-300">
-                    {announcements[0].message}
+                    {scopedAnnouncements[0].message}
                   </p>
                 </div>
               )}

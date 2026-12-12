@@ -11,7 +11,7 @@ import { Avatar } from "@/components/shared/Avatar";
 import { CategoryChip } from "@/components/shared/CourseCard";
 import { FacultyForm, EMPLOYMENT_LABEL, FACULTY_STATUS_LABEL, STATUS_VARIANT } from "@/components/admin/FacultyForm";
 import { DeleteFacultyDialog } from "@/components/admin/DeleteFacultyDialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { useLMS } from "@/context/LMSContext";
@@ -207,7 +207,7 @@ function FacultyContent() {
                 ))}
               </div>
               <p className="mt-2 line-clamp-1 text-xs text-slate-500">{f.skills.join(" · ")}</p>
-              <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2 text-center text-xs dark:bg-slate-800/50">
+              <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl bg-slate-50 p-2 text-center text-xs sm:grid-cols-3 dark:bg-slate-800/50">
                 <div>
                   <p className="font-bold">{getFacultyCourses(f._id).length}</p>
                   <p className="text-slate-500">Courses</p>
@@ -222,10 +222,11 @@ function FacultyContent() {
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-2">
-                <Link href={`/admin/faculty/${f._id}`} className="flex-1">
-                  <Button size="sm" variant="outline" className="w-full">
-                    View profile
-                  </Button>
+                <Link
+                  href={`/admin/faculty/${f._id}`}
+                  className={`${buttonVariants({ size: "sm", variant: "outline" })} flex-1`}
+                >
+                  View profile
                 </Link>
                 {isAdmin && (
                   <>

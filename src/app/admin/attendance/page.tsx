@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Student, getBatchDayNumber, getCurriculumDay, getSyllabus, toISODate } from "@/data";
+import { Student, getBatchDayNumber, toISODate } from "@/data";
 import { downloadCsv, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -26,20 +26,25 @@ export default function AdminAttendancePage() {
     setAttendanceStatus,
     markAllPresent,
     getStudentAttendanceRate,
+    getSyllabus,
+    getCurriculumDay,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   // Faculty view: a trainer marks attendance for their own batches only.
   const batches = activeFaculty
     ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
     : allBatches;
 
   const [viewMode, setViewMode] = useState<"daily" | "register">("daily");
-  const [batchId, setBatchId] = useState(batches[0]?._id || "batch_feta_01");
+  const [rawBatchId, setBatchId] = useState(batches[0]?._id || "batch_feta_01");
   const [date, setDate] = useState(() => toISODate(new Date()));
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
 
   // Switching "Viewing as" can leave a batch selected that this trainer doesn't run.
-  if (batches.length > 0 && !batches.some((b) => b._id === batchId)) setBatchId(batches[0]._id);
+  const batchId =
+    batches.some((b) => b._id === rawBatchId) ? rawBatchId : (batches[0]?._id ?? rawBatchId);
   const selectedBatch = batches.find((b) => b._id === batchId);
   const primaryCourseId = selectedBatch?.assignedCourseIds?.[0] ?? "";
   const syllabus = getSyllabus(primaryCourseId);
@@ -211,7 +216,7 @@ export default function AdminAttendancePage() {
                 <Select
                   value={batchId}
                   onChange={(e) => setBatchId(e.target.value)}
-                  className="w-60"
+                  className="w-full sm:w-60"
                 >
                   {batches.map((b) => (
                     <option key={b._id} value={b._id}>
@@ -228,7 +233,7 @@ export default function AdminAttendancePage() {
                     const v = e.target.value;
                     if (v && v <= toISODate(new Date())) setDate(v);
                   }}
-                  className="w-44"
+                  className="w-full sm:w-44"
                 />
               </div>
             </CardHeader>
@@ -258,7 +263,7 @@ export default function AdminAttendancePage() {
                           <div className="flex items-center gap-2 text-xs text-slate-500">
                             <span className="font-mono">{s.rollNo}</span>
                             <span>·</span>
-                            <Badge variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"}>
+                            <Badge variant={rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"}>
                               {rate === null ? "No classes yet" : `Overall: ${rate}%`}
                             </Badge>
                           </div>
@@ -302,7 +307,7 @@ export default function AdminAttendancePage() {
               <Select
                 value={batchId}
                 onChange={(e) => setBatchId(e.target.value)}
-                className="w-64"
+                className="w-full sm:w-64"
               >
                 {batches.map((b) => (
                   <option key={b._id} value={b._id}>
@@ -392,7 +397,7 @@ export default function AdminAttendancePage() {
                             <span className="text-rose-600 font-bold">{a}</span>
                           </td>
                           <td className="pl-3 py-3 text-right">
-                            <Badge variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"}>
+                            <Badge variant={rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"}>
                               {rate === null ? "—" : `${rate}%`}
                             </Badge>
                           </td>

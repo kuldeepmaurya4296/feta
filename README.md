@@ -10,7 +10,7 @@ Built around FETA's three classroom programs — **Amazon Business Launchpad (30
 
 - **Framework:** Next.js 16 (App Router, TypeScript)
 - **Styling & UI:** Tailwind CSS v4 + Radix UI (`shadcn/ui` primitives) + `next-themes` (Light/Dark Mode)
-- **Animations & 3D:** Framer Motion, `canvas-confetti`, Three.js (`Hero3DCanvas` lazy-loaded via `next/dynamic`)
+- **Animations & 3D:** Framer Motion, `canvas-confetti`, Three.js (`Hero3DCanvas` on the login page, lazy-loaded via `next/dynamic`)
 - **Analytics & UX:** Recharts, `lucide-react`, `sonner` toasts, `cmdk` (`⌘K` quick search), `vaul` mobile drawers
 
 ---
@@ -18,7 +18,7 @@ Built around FETA's three classroom programs — **Amazon Business Launchpad (30
 ## Key Features
 
 ### 1. Public Portal (`/`, `/courses`, `/register`, `/login`)
-- **Animated Landing Page (`/`):** Interactive Three.js 3D emblem, theory/practical methodology showcase, program roadmap, and instant Admin/Student portal access.
+- **Animated Landing Page (`/`):** Theory/practical methodology showcase, reels, program roadmap, and instant Admin/Student portal access.
 - **Multi-Course Catalog (`/courses`, `/courses/[id]`):** Filterable catalog of **Offline** and **Online** courses, syllabus accordion, free preview video, coupon checkout (`FETA20` / `FAKHRI10`), and instant unlock celebration.
 - **Detailed Student Registration (`/register`):**
   - **Offline Classroom Programs:** Supports **`₹0` registration fee (Pay Course Fee Later when batch starts)** or optional seat booking/installment + Free Bag Pack benefit.
@@ -43,7 +43,7 @@ Built around FETA's three classroom programs — **Amazon Business Launchpad (30
 - **Module Roadmap (`/student/courses`):** Locked vs Unlocked module cards with animated padlock shake and clear unlock rules.
 - **Dynamic Sub-Sidebar Lesson Viewer (`/student/learn/[courseId]`):**
   - Nested `Module → Lesson → Dynamic Resource Sub-Sidebar` rendering only the resources Admin added (`Pre-Quiz`, `Video`, `PDF`, `Reading & Resources`, `Practical Task`).
-  - Strict step-by-step locking when **Sequential Mode** is enabled, rich markdown notes renderer, local `/feta-syllabus.pdf` viewer, and practical project submission.
+  - Strict step-by-step locking when **Sequential Mode** is enabled, rich markdown notes renderer, official syllabus PDFs (`public/syllabus/`), and practical project submission.
 - **Timed Quiz Arena (`/student/quiz/[moduleId]`):** Live countdown timer, question-by-question answer review with explanations, and **Confetti + Next Module Unlocked!** celebration.
 - **Attendance & Fees (`/student/attendance`, `/student/fees`):** Attendance log, **"Pay Course Fee Now"** for pay-later students, and printable receipts.
 
@@ -53,22 +53,37 @@ Built around FETA's three classroom programs — **Amazon Business Launchpad (30
 
 | Route | Purpose |
 | :--- | :--- |
-| `/` | Animated FETA Landing Page |
-| `/courses`, `/courses/[id]` | Public Course Catalog, Syllabus & Checkout |
-| `/register` | Detailed Student Registration (Offline ₹0 Pay-Later / Online Full Fee) |
-| `/login` | FETA Portal Sign-In (Student & Admin) |
-| `/admin` | Admin Analytics Dashboard |
-| `/admin/batches`, `/admin/batches/[id]` | Batch Management & Batch Content Workspace |
-| `/admin/students`, `/admin/students/[id]` | Student Directory & 360° Profile |
-| `/admin/attendance` | Daily Attendance Toggle Matrix |
-| `/admin/fees` | Fee Receipts & Pending Dues |
-| `/admin/courses` | Course, Module, Lesson & Quiz Studio |
-| `/admin/website` | Website Content CMS (Reels, Hero, FAQs, Roadmap) |
-| `/student` | Student Dashboard & Certificate |
-| `/student/courses`, `/student/explore` | Module Roadmap & Course Catalog |
-| `/student/learn/[courseId]` | Dynamic Sub-Sidebar Lesson Workspace |
-| `/student/quiz/[moduleId]` | Timed Module Quiz Arena |
-| `/student/attendance`, `/student/fees` | Personal Attendance & Pay-Later Fee Portal |
+| `/` | Landing page |
+| `/courses`, `/courses/[id]` | Public course catalog, syllabus & checkout |
+| `/register` | Student registration (offline ₹0 reserve seat / online full fee) |
+| `/login` | Portal sign-in (Student & Admin) |
+| `/admin` | Admin dashboard (trainers see their own version via "Viewing as") |
+| `/admin/batches`, `/admin/batches/[id]` | Batches & batch workspace (students, attendance, holidays, notices) |
+| `/admin/students`, `/admin/students/[id]` | Student directory & Student 360 |
+| `/admin/attendance` | Daily attendance register; schedule live classes for live batches |
+| `/admin/fees` | Payments, pending dues & reminders |
+| `/admin/courses` | Course, module, lesson & quiz studio, day-by-day syllabus editor (categories & levels) |
+| `/admin/faculty`, `/admin/faculty/[id]` | Trainers: profiles, courses, batches, workload |
+| `/admin/assessments` | Create practical assessments and grade them with a rubric |
+| `/admin/guest-lectures` | Guest lectures & support tickets |
+| `/admin/website` | Website CMS (reels, hero, FAQs, roadmap per course) and academy details & rules |
+| `/student` | Student home (today's plan, live class, notices) |
+| `/student/courses`, `/student/courses/[courseId]` | My courses & course detail |
+| `/student/explore`, `/student/explore/[courseId]` | Course catalog & preview |
+| `/student/learn/[courseId]` | Lesson player |
+| `/student/quiz/[moduleId]` | Timed module quiz |
+| `/student/library` | Bookmarks, notes & files |
+| `/student/progress`, `/student/certificates` | Progress & certificates |
+| `/student/attendance`, `/student/fees` | Attendance log & fee payments |
+| `/student/profile`, `/student/support` | Profile & doubt/support tickets |
+
+---
+
+## Demo Data
+
+- All data lives in `src/data/` and is dated around **December 2026** (batches started Nov 18 – Dec 8, 2026).
+- Classroom attendance is written as a roster in `src/data/attendance.ts`; day numbers and topics are worked out from the batch calendar and curriculum, so they always match the admin Attendance page.
+- The browser keeps your changes in `localStorage`. When anything in `src/data/` changes, the saved state is replaced with the new seed automatically. The **Reset** button in the admin sidebar does the same by hand.
 
 ---
 

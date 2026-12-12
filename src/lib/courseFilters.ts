@@ -62,7 +62,7 @@ export function categoriesWithCounts(categories: CourseCategory[], courses: Cour
     .filter((x) => x.count > 0);
 }
 
-export interface CourseFilterValues {
+interface CourseFilterValues {
   q?: string;
   cat?: string;
   format?: string;

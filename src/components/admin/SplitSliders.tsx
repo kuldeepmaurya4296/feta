@@ -15,7 +15,7 @@ const BAR: Record<Key, string> = { theory: "bg-sky-500", practical: "bg-teal-600
  * Moves one share and spreads the difference over the other active shares so the
  * total stays 100. Recorded courses have no live share.
  */
-export function rebalance(split: Split, key: Key, value: number, keys: Key[]): Split {
+function rebalance(split: Split, key: Key, value: number, keys: Key[]): Split {
   const v = Math.max(0, Math.min(100, Math.round(value)));
   const others = keys.filter((k) => k !== key);
   const rest = 100 - v;
@@ -88,7 +88,7 @@ export function SplitSliders({
       </div>
 
       {keys.map((k) => (
-        <div key={k} className="grid grid-cols-[130px_1fr_64px] items-center gap-3">
+        <div key={k} className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[130px_1fr_64px] sm:gap-3">
           <label htmlFor={`split-${k}`} className="flex items-center gap-1.5 text-xs font-semibold">
             <span className={`h-2.5 w-2.5 rounded-full ${BAR[k]}`} aria-hidden /> {LABEL[k]}
           </label>

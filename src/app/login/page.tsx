@@ -21,14 +21,23 @@ export default function LoginPage() {
   const { students, setActiveStudentId, setRole, setAdminViewerId } = useLMS();
   const [identifier, setIdentifier] = useState(students[0]?.rollNo || "");
   const [error, setError] = useState("");
-  const [password, setPassword] = useState("feta2027");
+  const [password, setPassword] = useState("");
   const [mode, setMode] = useState<"student" | "admin">("student");
   const [lookupOpen, setLookupOpen] = useState(false);
   const [lookupQuery, setLookupQuery] = useState("");
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!password.trim()) {
+      setError("Enter your password to sign in.");
+      return;
+    }
     if (mode === "admin") {
+      if (!identifier.trim()) {
+        setError("Enter your admin ID or email.");
+        return;
+      }
+      setError("");
       setRole("admin");
       // A fresh admin sign-in starts as FETA Admin, not a trainer left in "Viewing as".
       setAdminViewerId("admin");

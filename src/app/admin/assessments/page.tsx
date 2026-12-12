@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, ClipboardCheck } from "lucide-react";
+import { CheckCircle2, ClipboardCheck, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FieldError } from "@/components/shared/FieldError";
@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { Assessment } from "@/data";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
@@ -25,6 +25,10 @@ export default function AdminAssessmentsPage() {
     assessmentResults,
     gradeAssessment,
     getStudentCourseIds,
+    modules,
+    addAssessment,
+    updateAssessment,
+    deleteAssessment,
   } = useLMS();
 
   // Viewing as a trainer: only their batches' students and those batches' courses.
@@ -57,6 +61,51 @@ export default function AdminAssessmentsPage() {
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
 
+  // Create / edit an assessment (rubric = one checklist item per line).
+  const formCourses = activeFaculty ? courses.filter((c) => myCourseIds.has(c._id)) : courses;
+  const [asmtOpen, setAsmtOpen] = useState(false);
+  const [editingAsmt, setEditingAsmt] = useState<Assessment | null>(null);
+  const [deleteAsmt, setDeleteAsmt] = useState<Assessment | null>(null);
+  const [asmtForm, setAsmtForm] = useState({ courseId: "", moduleId: "", dayNumber: 1, title: "", rubricText: "", passingScore: 70 });
+  const asmtModules = modules.filter((m) => m.courseId === asmtForm.courseId).sort((a, b) => a.order - b.order);
+  const openAsmt = (a: Assessment | null) => {
+    const courseId = a?.courseId ?? formCourses[0]?._id ?? "";
+    setEditingAsmt(a);
+    setAsmtForm({
+      courseId,
+      moduleId: a?.moduleId ?? modules.find((m) => m.courseId === courseId)?._id ?? "",
+      dayNumber: a?.dayNumber ?? 1,
+      title: a?.title ?? "",
+      rubricText: (a?.rubricItems ?? []).join("\n"),
+      passingScore: a?.passingScore ?? 70,
+    });
+    setAsmtOpen(true);
+  };
+  const saveAsmt = (e: React.FormEvent) => {
+    e.preventDefault();
+    const rubricItems = asmtForm.rubricText.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!asmtForm.title.trim()) return toast.error("Add a title.");
+    if (!asmtForm.courseId || !asmtForm.moduleId) return toast.error("Pick a course and module.");
+    if (rubricItems.length === 0) return toast.error("Add at least one rubric item.");
+    const data = {
+      courseId: asmtForm.courseId,
+      moduleId: asmtForm.moduleId,
+      dayNumber: Math.max(1, Number(asmtForm.dayNumber) || 1),
+      title: asmtForm.title.trim(),
+      rubricItems,
+      passingScore: Math.min(100, Math.max(0, Number(asmtForm.passingScore) || 0)),
+    };
+    if (editingAsmt) {
+      updateAssessment(editingAsmt._id, data);
+      toast.success("Assessment updated");
+    } else {
+      const created = addAssessment(data);
+      setSelectedAssessmentId(created._id);
+      toast.success("Assessment added");
+    }
+    setAsmtOpen(false);
+  };
+
   const openGrader = (studentId: string) => {
     if (!selectedAssessment) return;
     const existing = assessmentResults.find(
@@ -88,14 +137,24 @@ export default function AdminAssessmentsPage() {
   return (
     <AppShell portal="admin">
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">
-            FETA Practical Assessments &amp; Rubrics
-          </h1>
-          <p className="text-sm text-slate-500">
-            Evaluate Listing Assessment, Live Ads Practical Assessment, and Project Presentations.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">
+              Practical Assessments &amp; Rubrics
+            </h1>
+            <p className="text-sm text-slate-500">
+              Create assessments with a rubric checklist, then evaluate each student.
+            </p>
+          </div>
+          <Button onClick={() => openAsmt(null)} disabled={formCourses.length === 0}>
+            <Plus className="h-4 w-4" /> Add Assessment
+          </Button>
         </div>
+        {assessments.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+            No assessments yet. Add one to start grading.
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {assessments.map((a) => {
@@ -124,10 +183,29 @@ export default function AdminAssessmentsPage() {
         {selectedAssessment && (
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ClipboardCheck className="h-4 w-4 text-teal-600" />
-                {selectedAssessment.title} — Student Evaluations ({eligibleStudents.length})
-              </CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ClipboardCheck className="h-4 w-4 text-teal-600" />
+                  {selectedAssessment.title} — Student Evaluations ({eligibleStudents.length})
+                </CardTitle>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="outline" onClick={() => openAsmt(selectedAssessment)}>
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-rose-500"
+                    aria-label="Delete assessment"
+                    onClick={() => setDeleteAsmt(selectedAssessment)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+              <p className="text-xs text-slate-500">
+                Rubric: {selectedAssessment.rubricItems.join(" · ")}
+              </p>
             </CardHeader>
             <CardContent className="space-y-3">
               {eligibleStudents.map((s) => {
@@ -260,6 +338,95 @@ export default function AdminAssessmentsPage() {
           setConfirmOpen(false);
           setGradingStudentId(null);
           toast.success("Assessment grade saved!");
+        }}
+      />
+      <Dialog open={asmtOpen} onOpenChange={setAsmtOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingAsmt ? "Edit Assessment" : "Add Assessment"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={saveAsmt} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold">Title *</label>
+              <Input value={asmtForm.title} onChange={(e) => setAsmtForm({ ...asmtForm, title: e.target.value })} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold">Course</label>
+                <Select
+                  value={asmtForm.courseId}
+                  onChange={(e) =>
+                    setAsmtForm({
+                      ...asmtForm,
+                      courseId: e.target.value,
+                      moduleId: modules.find((m) => m.courseId === e.target.value)?._id ?? "",
+                    })
+                  }
+                >
+                  {formCourses.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Module</label>
+                <Select value={asmtForm.moduleId} onChange={(e) => setAsmtForm({ ...asmtForm, moduleId: e.target.value })}>
+                  {asmtModules.length === 0 && <option value="">No modules</option>}
+                  {asmtModules.map((m) => (
+                    <option key={m._id} value={m._id}>
+                      {m.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Program day</label>
+                <Input
+                  type="number"
+                  min={1}
+                  value={asmtForm.dayNumber}
+                  onChange={(e) => setAsmtForm({ ...asmtForm, dayNumber: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold">Pass mark (%)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={asmtForm.passingScore}
+                  onChange={(e) => setAsmtForm({ ...asmtForm, passingScore: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-semibold">Rubric checklist (one item per line) *</label>
+              <Textarea
+                rows={5}
+                value={asmtForm.rubricText}
+                onChange={(e) => setAsmtForm({ ...asmtForm, rubricText: e.target.value })}
+              />
+            </div>
+            <Button type="submit" className="w-full">
+              {editingAsmt ? "Save Changes" : "Add Assessment"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteAsmt}
+        onOpenChange={(v) => !v && setDeleteAsmt(null)}
+        title={`Delete "${deleteAsmt?.title}"?`}
+        description="The assessment and every grade given for it will be removed."
+        confirmLabel="Delete Assessment"
+        destructive
+        onConfirm={() => {
+          if (deleteAsmt) deleteAssessment(deleteAsmt._id);
+          setDeleteAsmt(null);
+          toast.success("Assessment deleted");
         }}
       />
     </AppShell>

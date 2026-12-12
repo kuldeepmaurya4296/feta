@@ -19,7 +19,8 @@ import { formatDate } from "@/lib/utils";
 
 /** Attendance exists only for classroom (offline) and live courses; recorded courses have none. */
 function AttendanceContent() {
-  const { activeStudent, attendance, batches, courses, getStudentCourseIds, getStudentAttendanceRate } = useLMS();
+  const { academy, activeStudent, attendance, batches, courses, getStudentCourseIds, getStudentAttendanceRate } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["course", "month", "status"] as const);
 
   const tracked = courses.filter(
@@ -62,9 +63,9 @@ function AttendanceContent() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">My Attendance</h1>
-          <p className="text-sm text-slate-500">75%+ attendance is needed for the FETA certificate.</p>
+          <p className="text-sm text-slate-500">{attNeed}%+ attendance is needed for the certificate.</p>
         </div>
-        <Badge variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"} className="px-4 py-1.5 text-sm">
+        <Badge variant={rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"} className="px-4 py-1.5 text-sm">
           {rate === null ? "No classes marked yet" : `${rate}% attendance`}
         </Badge>
       </div>
@@ -81,7 +82,7 @@ function AttendanceContent() {
       {getCourseFormat(course) === "live" && <LiveClassCard courseId={course._id} />}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard index={0} title="Attendance" value={rate === null ? "—" : `${rate}%`} subtitle={course.title} icon={CalendarCheck} accent={rate !== null && rate < 75 ? "amber" : "teal"} />
+        <StatCard index={0} title="Attendance" value={rate === null ? "—" : `${rate}%`} subtitle={course.title} icon={CalendarCheck} accent={rate !== null && rate < attNeed ? "amber" : "teal"} />
         <StatCard index={1} title="Present" value={countOf("present")} subtitle="classes" icon={CheckCircle2} accent="emerald" />
         <StatCard index={2} title="Late" value={countOf("late")} subtitle="counted as present" icon={Clock} accent="amber" />
         <StatCard index={3} title="Absent" value={countOf("absent")} subtitle="classes" icon={CalendarX} accent="navy" />
@@ -90,7 +91,7 @@ function AttendanceContent() {
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>Class log</CardTitle>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Select value={values.month} onChange={(e) => setValues({ month: e.target.value })} aria-label="Month" className="w-auto text-xs">
               <option value="">All months</option>
               {months.map((m) => (

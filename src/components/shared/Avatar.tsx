@@ -9,7 +9,7 @@ const SIZE = {
   xl: "h-24 w-24 text-2xl",
 } as const;
 
-export function initialsOf(name: string) {
+function initialsOf(name: string) {
   return name
     .split(" ")
     .filter(Boolean)

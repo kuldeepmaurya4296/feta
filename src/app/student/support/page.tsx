@@ -103,6 +103,7 @@ function StudentSupportContent() {
                       value={form.courseId}
                       onChange={(e) => setForm({ ...form, courseId: e.target.value, lessonId: "" })}
                     >
+                      {myCourses.length === 0 && <option value="">General / No course</option>}
                       {myCourses.map((c) => (
                         <option key={c._id} value={c._id}>
                           {c.title}

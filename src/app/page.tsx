@@ -5,18 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
-import {
-  ArrowRight,
-  Award,
-  BookOpen,
-  CalendarCheck,
-  CreditCard,
-  Lock,
-  PlayCircle,
-  Unlock,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, PlayCircle } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
-import { Course, courseSyllabi } from "@/data";
+import { Course } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -24,6 +15,7 @@ import { toast } from "sonner";
 import { LenisWrapper } from "@/components/landing/LenisWrapper";
 import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
 import { AcademyBanner } from "@/components/landing/AcademyBanner";
+import { LANDING_ICONS } from "@/components/landing/landingIcons";
 import {
   InteractiveFaqSection,
   InteractiveMethodologySection,
@@ -37,33 +29,6 @@ import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn, formatINR } from "@/lib/utils";
 
-const roadmapSteps = [
-  {
-    day: "Days 1 – 11",
-    title: "Computer Basics & Excel",
-    desc: "Windows, file management, cloud storage, MS Word, MS Excel formulas, and business email.",
-    tag: "4T + 7P",
-  },
-  {
-    day: "Days 12 – 16",
-    title: "Canva Designing with AI",
-    desc: "Social media creatives, product infographics, A+ Content & Brand Story banners, and Brand Kits.",
-    tag: "1T + 4P",
-  },
-  {
-    day: "Days 17 – 72",
-    title: "Amazon Marketplace In-Depth",
-    desc: "GST, Seller Account, single/bulk/mapping listings, APOB & FBA, Sponsored Ads, POA & Live Project.",
-    tag: "12T + 44P",
-  },
-  {
-    day: "Days 73 – 90",
-    title: "Digital Marketing, PD & Extended Support",
-    desc: "Meta Ads basics, 4 Guest Lectures, freelancing/scaling, 8-Day Extended Support & Certification.",
-    tag: "8 Extended Days",
-  },
-];
-
 export default function LandingPage() {
   const router = useRouter();
   const {
@@ -73,17 +38,27 @@ export default function LandingPage() {
     students,
     heroConfig,
     roadmap,
+    academy,
+    landing,
+    getSyllabus,
     registerStudent,
     isStudentEnrolledInCourse,
     activeStudent,
     setActiveStudentId,
     role,
   } = useLMS();
-  const [roadmapCourseId, setRoadmapCourseId] = useState("course_03_expert");
+  const [roadmapCourseId, setRoadmapCourseId] = useState("");
   const [confirmEnrollOpen, setConfirmEnrollOpen] = useState(false);
   const publishedCourses = courses.filter((c) => c.published);
+  const fillLanding = (text: string) =>
+    text.replaceAll("{count}", String(publishedCourses.length)).replaceAll("{academy}", academy.shortName);
+  // Roadmap shows the picked course, else the flagship, else the first published course.
+  const roadmapCourse =
+    publishedCourses.find((c) => c._id === roadmapCourseId) ??
+    publishedCourses.find((c) => c.isFlagship) ??
+    publishedCourses[0];
   const prefersReducedMotion = useReducedMotion();
-  const brandTitle = "Fakhri e-Commerce Training Academy";
+  const brandTitle = heroConfig.badgeText || academy.name;
   const brandWords = brandTitle.split(" ");
   const taglineWords = (
     heroConfig.tagline || "Learn Practically. Build Your E-Commerce Future."
@@ -225,6 +200,11 @@ export default function LandingPage() {
         />
 
         <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pt-24 pb-16 text-center text-white sm:px-6">
+          {heroConfig.enrollmentBenefitTitle && (
+            <span className="mb-5 rounded-full border border-white/25 bg-white/15 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-teal-200 backdrop-blur-md">
+              {heroConfig.enrollmentBenefitTitle}
+            </span>
+          )}
           <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl leading-[1.12] drop-shadow-sm">
             {brandWords.map((word, idx) => (
               <motion.span
@@ -238,7 +218,7 @@ export default function LandingPage() {
                 }}
                 className={cn(
                   "inline-block mr-[0.26em] last:mr-0",
-                  word === "e-Commerce" && "text-teal-300"
+                  /commerce/i.test(word) && "text-teal-300"
                 )}
               >
                 {word}
@@ -264,6 +244,14 @@ export default function LandingPage() {
             ))}
           </p>
 
+          {(heroConfig.headlinePrefix || heroConfig.headlineHighlight1) && (
+            <p className="mt-4 max-w-2xl text-base font-semibold text-white/85 sm:text-lg">
+              {heroConfig.headlinePrefix}{" "}
+              <span className="text-teal-300">{heroConfig.headlineHighlight1}</span>
+              {heroConfig.headlineHighlight2 && <> · {heroConfig.headlineHighlight2}</>}
+            </p>
+          )}
+
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -281,7 +269,7 @@ export default function LandingPage() {
                 "shadow-lg shadow-teal-950/40"
               )}
             >
-              Register Now (₹0 Fee) <ArrowRight className="h-4 w-4" />
+              {landing.heroPrimaryCta} <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href="/student"
@@ -290,9 +278,17 @@ export default function LandingPage() {
                 "border border-white/30 bg-white/20 text-white backdrop-blur-md hover:bg-white/30 hover:text-white shadow-lg shadow-black/20"
               )}
             >
-              <PlayCircle className="h-4 w-4 text-teal-300" /> Launch Student LMS
+              <PlayCircle className="h-4 w-4 text-teal-300" /> {landing.heroSecondaryCta}
             </Link>
           </motion.div>
+          {academy.helpline && (
+            <a
+              href={`tel:${academy.helpline.replace(/[^\d+]/g, "")}`}
+              className="mt-5 text-sm font-medium text-white/80 hover:text-white"
+            >
+              Admissions helpline: <span className="font-bold">{academy.helpline}</span>
+            </a>
+          )}
         </div>
       </section>
 
@@ -303,13 +299,25 @@ export default function LandingPage() {
           <div>
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <Badge>3 Official FETA Programs</Badge>
+              <Badge>{fillLanding(landing.programsBadge)}</Badge>
               <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
-                Explore FETA Programs
+                {fillLanding(landing.programsTitle)}
               </h2>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-                Choose from our 30-Day Launchpad, 60-Day Amazon Professional, or 90-Day Digital Commerce &amp; Entrepreneurship Expert track.
-              </p>
+              {heroConfig.subheadline && (
+                <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-400">{heroConfig.subheadline}</p>
+              )}
+              {heroConfig.highlights.length > 0 && (
+                <ul className="mt-3 flex max-w-4xl flex-wrap gap-2">
+                  {heroConfig.highlights.map((h) => (
+                    <li
+                      key={h}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 dark:border-teal-900 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-teal-600" /> {h}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             <Link
               href="/courses"
@@ -396,7 +404,7 @@ export default function LandingPage() {
                           href={`/register?program=${course._id}`}
                           className={`${buttonVariants({ size: "sm" })} flex-1`}
                         >
-                          Register (₹0 Fee)
+                          {landing.offlineCardCta}
                         </Link>
                       ) : (
                         <Button
@@ -426,53 +434,21 @@ export default function LandingPage() {
       <section id="features" className="py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
-            <Badge>Industry-Level LMS</Badge>
+            <Badge>{landing.features.badge}</Badge>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
-              Built for Both Admin & Students
+              {landing.features.title}
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Complete student lifecycle, one-click attendance toggles, fee receipts,
-              multi-format lessons, and quiz-gated module unlocks.
+              {landing.features.text}
             </p>
           </div>
 
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {[
-              {
-                icon: CalendarCheck,
-                title: "One-Click Attendance Toggles",
-                desc: "Batch-wise Present / Late / Absent animated switches with auto-calculated certification eligibility.",
-              },
-              {
-                icon: Lock,
-                title: "Quiz-Gated Module Unlocking",
-                desc: "Modules stay locked until students pass the checkpoint quiz — triggering confetti & instant unlock!",
-              },
-              {
-                icon: BookOpen,
-                title: "Video, PDF & Notes Viewer",
-                desc: "Universal YouTube/Drive/Loom player, embedded PDF workbook viewer, and practical task submission.",
-              },
-              {
-                icon: CreditCard,
-                title: "Fees Ledger & Instant Receipts",
-                desc: "Track installments, pending dues, course purchases, coupons, and print official FETA receipts.",
-              },
-              {
-                icon: Unlock,
-                title: "Admin Overrides & CMS",
-                desc: "Add unlimited courses, modules, lessons, and manually lock/unlock modules per student.",
-              },
-              {
-                icon: Award,
-                title: "360° Student Profiles",
-                desc: "View every student's attendance %, fee balance, quiz scores, and certificate readiness in one view.",
-              },
-            ].map((f, idx) => {
-              const Icon = f.icon;
+            {landing.features.items.map((f, idx) => {
+              const Icon = LANDING_ICONS[f.icon]?.icon ?? LANDING_ICONS.sparkles.icon;
               return (
                 <motion.div
-                  key={f.title}
+                  key={`${idx}-${f.title}`}
                   initial={{ opacity: 0, y: 16 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
@@ -486,7 +462,7 @@ export default function LandingPage() {
                     {f.title}
                   </h3>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    {f.desc}
+                    {f.text}
                   </p>
                 </motion.div>
               );
@@ -500,10 +476,10 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="rounded-full bg-teal-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-300">
-                30 / 60 / 90-Day Journey
+                {landing.roadmapBadge}
               </span>
               <h2 className="mt-3 text-3xl font-extrabold tracking-tight">
-                From Beginner to Digital Commerce Expert
+                {landing.roadmapTitle}
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -513,7 +489,7 @@ export default function LandingPage() {
                   type="button"
                   onClick={() => setRoadmapCourseId(c._id)}
                   className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
-                    roadmapCourseId === c._id
+                    roadmapCourse?._id === c._id
                       ? "bg-teal-500 text-slate-950 shadow-sm"
                       : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                   }`}
@@ -522,38 +498,29 @@ export default function LandingPage() {
                 </button>
               ))}
               <Button onClick={() => setEnrollOpen(true)}>
-                Start Your FETA Journey <ArrowRight className="h-4 w-4" />
+                {landing.roadmapCta} <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
 
           <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {(() => {
-              const selectedSyllabus = courseSyllabi.find((s) => s.courseId === roadmapCourseId);
+              const courseId = roadmapCourse?._id ?? "";
+              const selectedSyllabus = getSyllabus(courseId);
+              const cmsSteps = liveRoadmap.filter((r) => r.courseId === courseId);
               const courseMods = modules
-                .filter((m) => m.courseId === roadmapCourseId)
+                .filter((m) => m.courseId === courseId)
                 .sort((a, b) => a.order - b.order);
-              const items =
-                roadmapCourseId === "course_03_expert" && liveRoadmap.length
-                  ? liveRoadmap
-                  : courseMods.length
-                  ? courseMods.map((m) => ({
-                      _id: m._id,
-                      dayRange: m.dayRange,
-                      title: m.title.replace(/^(Module \d+|Phase \d+):\s*/i, ""),
-                      description: m.description,
-                      tag: selectedSyllabus
-                        ? `${selectedSyllabus.totalDays}-Day Track`
-                        : "Official Track",
-                    }))
-                  : roadmapSteps.map((s, i) => ({
-                      _id: `fallback_${i}`,
-                      dayRange: s.day,
-                      title: s.title,
-                      description: s.desc,
-                      tag: s.tag,
-                    }));
-              return items;
+              // Website CMS steps for this course win; otherwise its modules are the roadmap.
+              return cmsSteps.length
+                ? cmsSteps
+                : courseMods.map((m) => ({
+                    _id: m._id,
+                    dayRange: m.dayRange,
+                    title: m.title.replace(/^(Module \d+|Phase \d+):\s*/i, ""),
+                    description: m.description,
+                    tag: selectedSyllabus ? `${selectedSyllabus.totalDays}-Day Track` : "Official Track",
+                  }));
             })().map((step, i) => (
               <motion.div
                 key={step._id}
@@ -582,9 +549,9 @@ export default function LandingPage() {
       <section className="py-16 bg-slate-50/70 dark:bg-slate-900/40">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="text-center mb-8">
-            <Badge>Got Questions?</Badge>
+            <Badge>{landing.faqBadge}</Badge>
             <h2 className="mt-2 text-3xl font-extrabold tracking-tight">
-              Frequently Asked Questions
+              {landing.faqTitle}
             </h2>
           </div>
           <InteractiveFaqSection />
@@ -597,7 +564,8 @@ export default function LandingPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <FetaLogo size="sm" />
           <p className="text-xs text-slate-500">
-            Fakhri eCommerce Training Academy (FETA) · An Initiative by Fakhri IT Services · Bhopal
+            {academy.name} ({academy.shortName}){landing.footerNote ? ` · ${landing.footerNote}` : ""} · {academy.city}
+            {academy.helpline ? ` · ${academy.helpline}` : ""}
           </p>
         </div>
       </footer>
@@ -605,9 +573,10 @@ export default function LandingPage() {
       <Dialog open={enrollOpen} onOpenChange={setEnrollOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Enroll in FETA Program</DialogTitle>
+            <DialogTitle>Enroll in {academy.shortName} Program</DialogTitle>
             <DialogDescription>
-              Complete registration to generate your Roll Number &amp; reserve your classroom seat.
+              {heroConfig.enrollmentBenefitText ||
+                "Complete registration to generate your Roll Number & reserve your classroom seat."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleRegister} className="space-y-3.5">

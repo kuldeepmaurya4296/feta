@@ -28,6 +28,7 @@ import { LevelManager } from "@/components/admin/LevelManager";
 import { CourseForm } from "@/components/admin/CourseForm";
 import { ModuleForm } from "@/components/admin/ModuleForm";
 import { LessonForm } from "@/components/admin/LessonForm";
+import { SyllabusEditor } from "@/components/admin/SyllabusEditor";
 import { AvatarStack } from "@/components/shared/Avatar";
 import { FormatBadge } from "@/components/shared/CourseCard";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export default function AdminCoursesCMSPage() {
   const [facultyFilter, setFacultyFilter] = useState(activeFaculty?._id ?? "");
   const [levelManagerOpen, setLevelManagerOpen] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState(
-    courses[0]?._id || "course_03_expert"
+    courses[0]?._id ?? ""
   );
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
 
@@ -83,6 +84,7 @@ export default function AdminCoursesCMSPage() {
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
 
   const [moduleModal, setModuleModal] = useState(false);
+  const [syllabusOpen, setSyllabusOpen] = useState(false);
   const [editingModule, setEditingModule] = useState<CourseModule | null>(null);
 
   const [lessonModal, setLessonModal] = useState(false);
@@ -119,9 +121,11 @@ export default function AdminCoursesCMSPage() {
   const activeCourse =
     courses.find((c) => c._id === selectedCourseId) || filteredCourses[0] || courses[0];
 
-  const courseModules = modules
-    .filter((m) => m.courseId === activeCourse._id)
-    .sort((a, b) => a.order - b.order);
+  const courseModules = activeCourse
+    ? modules
+        .filter((m) => m.courseId === activeCourse._id)
+        .sort((a, b) => a.order - b.order)
+    : [];
   const trainersOf = (c: Course) => faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
 
   const openCreateCourse = () => {
@@ -422,6 +426,9 @@ export default function AdminCoursesCMSPage() {
                     >
                       <Pencil className="h-3.5 w-3.5" /> Edit
                     </Button>
+                    <Button variant="outline" size="sm" onClick={() => setSyllabusOpen(true)}>
+                      <FileText className="h-3.5 w-3.5" /> Syllabus
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -440,6 +447,7 @@ export default function AdminCoursesCMSPage() {
                       <Button
                         variant="destructive"
                         size="sm"
+                        aria-label={`Delete ${activeCourse.title}`}
                         onClick={() =>
                           setConfirmState({
                             open: true,
@@ -774,25 +782,63 @@ export default function AdminCoursesCMSPage() {
           </DialogHeader>
 
           {managedQuiz && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-teal-50/70 p-3 text-xs dark:bg-teal-950/40">
-              <span>
-                Passing Score: <strong>{managedQuiz.passingScore}%</strong> · Time Limit:{" "}
-                <strong>{managedQuiz.timeLimitMinutes} mins</strong>
-              </span>
-              <div className="flex items-center gap-2">
+            <div className="mb-4 grid gap-3 rounded-xl bg-teal-50/70 p-3 text-xs sm:grid-cols-4 dark:bg-teal-950/40">
+              <div className="sm:col-span-4">
+                <label className="text-[11px] font-semibold">Quiz title</label>
+                <Input
+                  className="h-8 text-xs"
+                  value={managedQuiz.title}
+                  onChange={(e) => updateQuizSettings(managedQuiz._id, { title: e.target.value })}
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <label className="text-[11px] font-semibold">Instructions (shown before the quiz)</label>
+                <Input
+                  className="h-8 text-xs"
+                  value={managedQuiz.description}
+                  onChange={(e) => updateQuizSettings(managedQuiz._id, { description: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold">Pass mark (%)</label>
                 <Input
                   type="number"
-                  className="w-20 h-7 text-xs"
+                  min={0}
+                  max={100}
+                  className="h-8 text-xs"
                   value={managedQuiz.passingScore}
                   onChange={(e) =>
-                    updateQuizSettings(
-                      managedQuiz._id,
-                      Number(e.target.value),
-                      managedQuiz.timeLimitMinutes
-                    )
+                    updateQuizSettings(managedQuiz._id, {
+                      passingScore: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                    })
                   }
                 />
-                <span className="text-[11px] text-slate-500">% to pass</span>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold">Time limit (min)</label>
+                <Input
+                  type="number"
+                  min={1}
+                  className="h-8 text-xs"
+                  value={managedQuiz.timeLimitMinutes}
+                  onChange={(e) =>
+                    updateQuizSettings(managedQuiz._id, { timeLimitMinutes: Math.max(1, Number(e.target.value) || 1) })
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-semibold">Max attempts (0 = unlimited)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  className="h-8 text-xs"
+                  value={managedQuiz.maxAttempts ?? 0}
+                  onChange={(e) =>
+                    updateQuizSettings(managedQuiz._id, {
+                      maxAttempts: Math.max(0, Number(e.target.value) || 0) || undefined,
+                    })
+                  }
+                />
               </div>
             </div>
           )}
@@ -865,20 +911,28 @@ export default function AdminCoursesCMSPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!quizManagerModId || !quizForm.question || !quizForm.opt0 || !quizForm.opt1)
+              if (!quizManagerModId || !activeCourse) return;
+              const qText = quizForm.question.trim();
+              const rawOpts = [quizForm.opt0, quizForm.opt1, quizForm.opt2, quizForm.opt3].map((o) => o.trim());
+              const nonEmptyEntries = rawOpts
+                .map((text, idx) => ({ text, idx }))
+                .filter((item) => Boolean(item.text));
+              if (!qText || nonEmptyEntries.length < 2) {
+                toast.error("Enter a question and at least 2 answer options.");
                 return;
-              const options = [
-                quizForm.opt0,
-                quizForm.opt1,
-                quizForm.opt2,
-                quizForm.opt3,
-              ].filter(Boolean);
+              }
+              const options = nonEmptyEntries.map((item) => item.text);
+              const mappedCorrect = nonEmptyEntries.findIndex(
+                (item) => item.idx === Number(quizForm.correctIndex)
+              );
+              const safeCorrectIndex = mappedCorrect >= 0 ? mappedCorrect : 0;
+              const safeExplanation = quizForm.explanation.trim() || "Verified by FETA Mentor.";
               if (editingQuestionId && managedQuiz) {
                 updateQuizQuestion(managedQuiz._id, editingQuestionId, {
-                  question: quizForm.question,
+                  question: qText,
                   options,
-                  correctIndex: Number(quizForm.correctIndex),
-                  explanation: quizForm.explanation || "Verified by FETA Mentor.",
+                  correctIndex: safeCorrectIndex,
+                  explanation: safeExplanation,
                 });
                 setEditingQuestionId(null);
                 toast.success("MCQ Question updated!");
@@ -886,10 +940,10 @@ export default function AdminCoursesCMSPage() {
                 addQuizQuestion({
                   courseId: activeCourse._id,
                   moduleId: quizManagerModId,
-                  question: quizForm.question,
+                  question: qText,
                   options,
-                  correctIndex: Number(quizForm.correctIndex),
-                  explanation: quizForm.explanation || "Verified by FETA Mentor.",
+                  correctIndex: safeCorrectIndex,
+                  explanation: safeExplanation,
                 });
                 toast.success("MCQ Question added!");
               }
@@ -1001,6 +1055,7 @@ export default function AdminCoursesCMSPage() {
         course={editingCourse}
         onSaved={(c) => setSelectedCourseId(c._id)}
       />
+      <SyllabusEditor open={syllabusOpen} onOpenChange={setSyllabusOpen} course={activeCourse} />
       <ModuleForm
         open={moduleModal}
         onOpenChange={setModuleModal}

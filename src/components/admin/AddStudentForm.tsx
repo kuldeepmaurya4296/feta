@@ -170,7 +170,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
               <DialogTitle>Add a student</DialogTitle>
               <DialogDescription>Roll number is generated. Fees are collected from Fees & Receipts after admission.</DialogDescription>
             </DialogHeader>
-            <ol className="mb-4 grid grid-cols-4 gap-1.5 text-[11px] font-semibold">
+            <ol className="mb-4 grid grid-cols-2 gap-1.5 text-[11px] font-semibold sm:grid-cols-4">
               {STEPS.map((s, i) => (
                 <li key={s}>
                   <button

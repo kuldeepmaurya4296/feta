@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { CategoryIcon } from "@/components/shared/CategoryIcon";
 import { useLMS } from "@/context/LMSContext";
 import { CATEGORY_COLORS, CATEGORY_ICONS, CourseCategory } from "@/data";
 import { CATEGORY_DOT } from "@/lib/courseFilters";
@@ -46,7 +47,10 @@ export function CategoryManager({ open, onOpenChange }: { open: boolean; onOpenC
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const name = form.name.trim();
-    if (!name) return;
+    if (!name) {
+      toast.error("Category name is required.");
+      return;
+    }
     if (categories.some((c) => c.name.toLowerCase() === name.toLowerCase() && c._id !== editing?._id)) {
       toast.error("A category with this name already exists.");
       return;
@@ -75,7 +79,7 @@ export function CategoryManager({ open, onOpenChange }: { open: boolean; onOpenC
           <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
             {sorted.map((cat, i) => (
               <li key={cat._id} className="flex items-center gap-3 px-3 py-2.5 text-sm">
-                <span className={cn("h-3 w-3 shrink-0 rounded-full", CATEGORY_DOT[cat.color] ?? CATEGORY_DOT.slate)} aria-hidden />
+                <CategoryIcon category={cat} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{cat.name}</p>
                   <p className="truncate text-xs text-slate-500">
@@ -125,13 +129,28 @@ export function CategoryManager({ open, onOpenChange }: { open: boolean; onOpenC
                 <label htmlFor="cat-desc" className="text-xs font-semibold">Description</label>
                 <Textarea id="cat-desc" className="min-h-[60px]" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </div>
-              <div>
-                <label htmlFor="cat-icon" className="text-xs font-semibold">Icon</label>
-                <Select id="cat-icon" value={form.icon} onChange={(e) => setForm({ ...form, icon: e.target.value })}>
+              <div className="sm:col-span-3">
+                <span className="text-xs font-semibold">Icon</span>
+                {/* Each option shows in the chosen colour, so this doubles as the preview. */}
+                <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Icon">
                   {CATEGORY_ICONS.map((ic) => (
-                    <option key={ic} value={ic}>{ic}</option>
+                    <button
+                      key={ic}
+                      type="button"
+                      role="radio"
+                      aria-checked={form.icon === ic}
+                      aria-label={ic}
+                      title={ic}
+                      onClick={() => setForm({ ...form, icon: ic })}
+                      className={cn(
+                        "cursor-pointer rounded-lg",
+                        form.icon === ic && "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900"
+                      )}
+                    >
+                      <CategoryIcon category={{ icon: ic, color: form.color }} />
+                    </button>
                   ))}
-                </Select>
+                </div>
               </div>
               <div>
                 <span className="text-xs font-semibold">Colour</span>

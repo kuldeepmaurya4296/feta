@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { triggerCelebrationConfetti } from "@/components/shared/CelebrationModal";
 import { Certificate, Course, Student } from "@/data";
-import type { CertificateCheck } from "@/context/LMSContext";
+import { useLMS, type CertificateCheck } from "@/context/LMSContext";
 
 export function CertificateModal({
   open,
@@ -28,7 +28,8 @@ export function CertificateModal({
   /** The issued certificate record (number, verify code, dates, grade). */
   certificate?: Certificate;
 }) {
-  const courseTitle = course?.title ?? "FETA Program";
+  const { academy } = useLMS();
+  const courseTitle = course?.title ?? `${academy.shortName} Program`;
   useEffect(() => {
     if (open && eligible) {
       triggerCelebrationConfetti();
@@ -39,7 +40,7 @@ export function CertificateModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{eligible ? "Official FETA Certificate" : "Certificate Preview"}</DialogTitle>
+          <DialogTitle>{eligible ? `Official ${academy.shortName} Certificate` : "Certificate Preview"}</DialogTitle>
         </DialogHeader>
 
         {checks.length > 0 && (
@@ -63,7 +64,7 @@ export function CertificateModal({
           </ul>
         )}
 
-        <div className="print-target relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
+        <div className="print-target relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-4 sm:p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
           {!eligible && (
             <span
               aria-hidden
@@ -81,7 +82,7 @@ export function CertificateModal({
           </p>
           <p className="mt-3 text-xs text-slate-500">This is proudly presented to</p>
 
-          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
             {student.name}
           </h2>
           <p className="mt-1 font-mono text-xs font-semibold text-slate-500">
@@ -96,7 +97,7 @@ export function CertificateModal({
             {course && parseInt(course.duration)
               ? `, a ${parseInt(course.duration)}-day ${
                   course.format === "recorded" ? "self-paced recorded" : course.format === "live" ? "live online" : "classroom"
-                } program at FETA, Bhopal.`
+                } program at ${academy.shortName}, ${academy.city}.`
               : "."}
             {certificate?.grade && (
               <span className="mt-1 block font-semibold text-teal-700 dark:text-teal-300">
@@ -108,10 +109,10 @@ export function CertificateModal({
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 text-xs dark:border-slate-800">
             <div className="text-left">
               <p className="font-bold text-slate-900 dark:text-white">
-                Abdul Quadir
+                {academy.signatoryName}
               </p>
               <p className="text-[11px] text-slate-500">
-                Founder, Fakhri IT Services & FETA
+                {academy.signatoryTitle}
               </p>
             </div>
             <div className="text-center font-mono text-[10px] text-slate-500">
@@ -123,7 +124,7 @@ export function CertificateModal({
               {certificate && <p>Verify code: {certificate.verifyCode}</p>}
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">
-              <Award className="h-3.5 w-3.5" /> Verified FETA Graduate
+              <Award className="h-3.5 w-3.5" /> Verified {academy.shortName} Graduate
             </div>
           </div>
         </div>

@@ -10,7 +10,7 @@ import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Avatar } from "@/components/shared/Avatar";
 import { useLMS } from "@/context/LMSContext";
 import { EmploymentType, Faculty, FacultyStatus, toISODate } from "@/data";
-import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
+import { validateEmail, validateIndianPhone, validateRequired, validateUrl } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
 export const EMPLOYMENT_LABEL: Record<EmploymentType, string> = {
@@ -106,7 +106,8 @@ export function FacultyForm({
     if (i === 2) {
       const phoneErr = validateIndianPhone(form.phone);
       const emailErr = validateEmail(form.email, true);
-      if (phoneErr || emailErr) return phoneErr || emailErr;
+      const linkErr = (form.linkedinUrl || "").trim() ? validateUrl(form.linkedinUrl || "", false) : null;
+      if (phoneErr || emailErr || linkErr) return phoneErr || emailErr || linkErr;
       const dup = allFaculty.find(
         (f) => f._id !== faculty?._id && f.email.toLowerCase() === form.email.trim().toLowerCase()
       );
@@ -307,7 +308,7 @@ export function FacultyForm({
               )}
               <div className="space-y-2">
                 {form.qualifications.map((q, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_1fr_80px_auto] gap-2">
+                  <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_80px_auto]">
                     <Input
                       aria-label="Qualification"
                       value={q.title}

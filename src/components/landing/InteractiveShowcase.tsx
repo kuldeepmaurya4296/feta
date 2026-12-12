@@ -21,68 +21,31 @@ import { Badge } from "@/components/ui/badge";
 import { useLMS } from "@/context/LMSContext";
 import { cn } from "@/lib/utils";
 
-const methodologyPillars = [
-  {
-    id: "theory",
-    pct: "Phase 1",
-    label: "Theory Foundation",
-    title: "Structured eCommerce, GST & Marketplace Foundations",
-    desc: "Build rock-solid fundamentals across business models, GST & Trademark compliance, product research, SEO, and Amazon pricing & ad rules.",
-    points: [
-      "Online vs Offline Models & Amazon Ecosystem",
-      "GSTIN, HSN Codes & Trademark / Brand Protection",
-      "Product Research, SEO, Policies & Pricing Formulas",
-    ],
-  },
-  {
-    id: "practical",
-    pct: "Phase 2",
-    label: "Hands-On Practical",
-    title: "Computer Basics, Canva + AI & Amazon Seller Central Labs",
-    desc: "Work directly on MS Excel, Canva AI Brand Kits, and real Amazon Seller Central accounts — listings, Sponsored Ads, APOB, FBA & POA.",
-    points: [
-      "Canva Designing with AI: Product Infographics & A+ Content",
-      "Single, Bulk Flat-File & ASIN Mapping Listings",
-      "Sponsored Products/Brands/Display Ads, APOB & FBA Shipments",
-    ],
-  },
-  {
-    id: "live",
-    pct: "Phase 3",
-    label: "Marketing & Support",
-    title: "Digital Marketing, Guest Lectures & 8-Day Extended Support",
-    desc: "Go beyond marketplaces with Meta Ads, 4 personality & communication guest lectures, freelancing/scaling SOPs, and 8 days of 1-on-1 extended support.",
-    points: [
-      "Digital Marketing Workshop & Meta Ads Basics",
-      "4 Guest Lectures on Communication & Entrepreneurship",
-      "8-Day Extended Mentor Support & FETA Certification",
-    ],
-  },
-];
-
 export function InteractiveMethodologySection() {
-  const [activeId, setActiveId] = useState("theory");
-  const active =
-    methodologyPillars.find((p) => p.id === activeId) || methodologyPillars[0];
+  const { methodology } = useLMS().landing;
+  const [activeIdx, setActiveIdx] = useState(0);
+  const pillars = methodology.pillars;
+  const active = pillars[activeIdx] ?? pillars[0];
+  if (!active) return null;
 
   return (
     <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Badge>Interactive 30 / 40 / 30 Model</Badge>
+          <Badge>{methodology.badge}</Badge>
           <h2 className="mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl">
-            Click Each Pillar to Explore How You Learn
+            {methodology.title}
           </h2>
         </div>
 
         <div className="flex flex-wrap gap-2 rounded-2xl bg-slate-100 p-1.5 dark:bg-slate-800">
-          {methodologyPillars.map((p) => {
-            const selected = p.id === activeId;
+          {pillars.map((p, idx) => {
+            const selected = p === active;
             return (
               <button
-                key={p.id}
+                key={`${p.phase}-${idx}`}
                 type="button"
-                onClick={() => setActiveId(p.id)}
+                onClick={() => setActiveIdx(idx)}
                 className={cn(
                   "relative rounded-xl px-4 py-2 text-xs font-bold transition-colors cursor-pointer",
                   selected
@@ -98,7 +61,7 @@ export function InteractiveMethodologySection() {
                   />
                 )}
                 <span className="relative z-10">
-                  {p.pct} {p.label}
+                  {p.phase} {p.label}
                 </span>
               </button>
             );
@@ -108,7 +71,7 @@ export function InteractiveMethodologySection() {
 
       <AnimatePresence mode="wait">
         <motion.div
-          key={active.id}
+          key={activeIdx}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
@@ -117,13 +80,13 @@ export function InteractiveMethodologySection() {
         >
           <div className="lg:col-span-7 space-y-2">
             <span className="text-3xl font-extrabold text-teal-600 dark:text-teal-400">
-              {active.pct} {active.label}
+              {active.phase} {active.label}
             </span>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white">
               {active.title}
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              {active.desc}
+              {active.text}
             </p>
           </div>
           <div className="lg:col-span-5 space-y-2.5">
@@ -143,14 +106,18 @@ export function InteractiveMethodologySection() {
   );
 }
 
+const STUDENT_ICONS = [PlayCircle, Award, CheckCircle2];
+
 export function InteractiveQuizUnlockDemo() {
+  const { demoQuiz, portals } = useLMS().landing;
   const [unlocked, setUnlocked] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
   const [portalTab, setPortalTab] = useState<"student" | "admin">("student");
+  const correct = demoQuiz.correctIndex;
 
   const handleCheck = (idx: number) => {
     setSelected(idx);
-    if (idx === 1 && !unlocked) {
+    if (idx === correct && !unlocked) {
       setUnlocked(true);
       confetti({
         particleCount: 55,
@@ -167,37 +134,33 @@ export function InteractiveQuizUnlockDemo() {
       <div className="lg:col-span-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
         <div className="flex items-center justify-between">
           <Badge>
-            <Sparkles className="h-3 w-3" /> Try Live Unlock Demo
+            <Sparkles className="h-3 w-3" /> {demoQuiz.badge}
           </Badge>
           <Badge variant={unlocked ? "success" : "warning"}>
             {unlocked ? (
-              <><Unlock className="h-3 w-3" /> Module 2 Unlocked!</>
+              <><Unlock className="h-3 w-3" /> Unlocked!</>
             ) : (
-              <><Lock className="h-3 w-3" /> Module 2 Locked</>
+              <><Lock className="h-3 w-3" /> Locked</>
             )}
           </Badge>
         </div>
 
         <h3 className="text-lg font-extrabold">
-          Answer 1 Quick Question to Unlock Module 2
+          {demoQuiz.title}
         </h3>
         <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-          What is the structure of FETA&apos;s 90-Day Flagship Expert Program?
+          {demoQuiz.question}
         </p>
 
         <div className="space-y-2">
-          {[
-            "100% Theory Lectures Only",
-            "24 Theory + 58 Practical + 8 Extended Support Days",
-            "10 Days Self-Study",
-          ].map((opt, idx) => (
+          {demoQuiz.options.map((opt, idx) => (
             <button
-              key={opt}
+              key={`${idx}-${opt}`}
               type="button"
               onClick={() => handleCheck(idx)}
               className={cn(
                 "w-full flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-all cursor-pointer",
-                selected === idx && idx === 1
+                selected === idx && idx === correct
                   ? "border-emerald-500 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200"
                   : selected === idx
                   ? "border-rose-400 bg-rose-50 text-rose-800 dark:bg-rose-950/40"
@@ -205,7 +168,7 @@ export function InteractiveQuizUnlockDemo() {
               )}
             >
               <span>{opt}</span>
-              {selected === idx && idx === 1 && (
+              {selected === idx && idx === correct && (
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               )}
             </button>
@@ -223,7 +186,7 @@ export function InteractiveQuizUnlockDemo() {
         >
           <div className="flex items-center justify-between">
             <span className="font-bold">
-              {unlocked ? "🔓 Module 2: Canva Designing with AI" : "🔒 Module 2: Canva Designing with AI"}
+              {unlocked ? "🔓" : "🔒"} {demoQuiz.moduleName}
             </span>
             {unlocked && (
               <Link
@@ -241,7 +204,7 @@ export function InteractiveQuizUnlockDemo() {
       <div className="lg:col-span-6 rounded-3xl border border-slate-200 bg-slate-900 p-6 text-white shadow-xl dark:border-slate-800 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-teal-400">
-            Dual-Portal Experience
+            {portals.label}
           </span>
           <div className="inline-flex rounded-xl bg-slate-800 p-1">
             <button
@@ -277,24 +240,23 @@ export function InteractiveQuizUnlockDemo() {
               className="space-y-4"
             >
               <h3 className="text-xl font-extrabold">
-                Student Portal: Sequential & Guided
+                {portals.studentTitle}
               </h3>
               <ul className="space-y-2.5 text-xs text-slate-300">
-                <li className="flex items-center gap-2">
-                  <PlayCircle className="h-4 w-4 text-teal-400" /> Dynamic Sub-Sidebar (Pre-Quiz, Video, PDF, Notes, Practical)
-                </li>
-                <li className="flex items-center gap-2">
-                  <Award className="h-4 w-4 text-teal-400" /> Timed Quiz Arena with Answer Explanations & Confetti
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-teal-400" /> Pay-Later Fee Portal, Official Receipts & Printable Certificate
-                </li>
+                {portals.studentPoints.map((pt, i) => {
+                  const Icon = STUDENT_ICONS[i % STUDENT_ICONS.length];
+                  return (
+                    <li key={`${i}-${pt}`} className="flex items-center gap-2">
+                      <Icon className="h-4 w-4 shrink-0 text-teal-400" /> {pt}
+                    </li>
+                  );
+                })}
               </ul>
               <Link
                 href="/student"
                 className={cn(buttonVariants({ size: "lg" }), "mt-1")}
               >
-                Explore Student Portal <ArrowRight className="h-4 w-4" />
+                {portals.studentCta} <ArrowRight className="h-4 w-4" />
               </Link>
             </motion.div>
           ) : (
@@ -306,24 +268,20 @@ export function InteractiveQuizUnlockDemo() {
               className="space-y-4"
             >
               <h3 className="text-xl font-extrabold">
-                Admin Studio: Complete Academy Control
+                {portals.adminTitle}
               </h3>
               <ul className="space-y-2.5 text-xs text-slate-300">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-teal-400" /> 360° Student Profiles, Batch Content Manager & CSV Exports
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-teal-400" /> One-Click Attendance Toggles & Pending Dues Collection
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-teal-400" /> Course Studio: Offline/Online Modes, Quiz Builder & Lock Rules
-                </li>
+                {portals.adminPoints.map((pt, i) => (
+                  <li key={`${i}-${pt}`} className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-400" /> {pt}
+                  </li>
+                ))}
               </ul>
               <Link
                 href="/admin"
                 className={cn(buttonVariants({ size: "lg" }), "mt-1")}
               >
-                Open Admin Panel <ArrowRight className="h-4 w-4" />
+                {portals.adminCta} <ArrowRight className="h-4 w-4" />
               </Link>
             </motion.div>
           )}

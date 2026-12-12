@@ -28,13 +28,13 @@ import { StatCard } from "@/components/shared/StatCard";
 import { FacultyForm, EMPLOYMENT_LABEL, FACULTY_STATUS_LABEL, STATUS_VARIANT } from "@/components/admin/FacultyForm";
 import { DeleteFacultyDialog } from "@/components/admin/DeleteFacultyDialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
 import { getCourseFormat } from "@/data";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, safeUrl } from "@/lib/utils";
 
 const TABS = [
   { key: "", label: "Overview" },
@@ -60,7 +60,9 @@ function FacultyProfileContent() {
     getFacultyBatches,
     getStudentAttendanceRate,
     setFacultyAssignments,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab"] as const);
   const [editOpen, setEditOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -76,10 +78,11 @@ function FacultyProfileContent() {
         title="Trainer not found"
         description="This profile may have been removed."
         action={
-          <Link href="/admin/faculty">
-            <Button size="sm" variant="outline">
-              Back to faculty
-            </Button>
+          <Link
+            href="/admin/faculty"
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Back to faculty
           </Link>
         }
       />
@@ -165,11 +168,11 @@ function FacultyProfileContent() {
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" /> {f.city}
               </span>
-              {f.linkedinUrl && (
+              {f.linkedinUrl && safeUrl(f.linkedinUrl, { allowRelative: false }) && (
                 <a
-                  href={f.linkedinUrl}
+                  href={safeUrl(f.linkedinUrl, { allowRelative: false })}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 hover:text-teal-700"
                 >
                   <Link2 className="h-3.5 w-3.5" /> LinkedIn
@@ -362,15 +365,16 @@ function FacultyProfileContent() {
                       </td>
                       <td className="px-4 py-3 text-xs">{batches.find((b) => b._id === s.batchId)?.code}</td>
                       <td className="px-4 py-3">
-                        <Badge variant={rate === null ? "secondary" : rate >= 75 ? "success" : "warning"}>
+                        <Badge variant={rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"}>
                           {rate === null ? "—" : `${rate}%`}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Link href={`/admin/students/${s._id}`}>
-                          <Button size="sm" variant="outline">
-                            360° view
-                          </Button>
+                        <Link
+                          href={`/admin/students/${s._id}`}
+                          className={buttonVariants({ size: "sm", variant: "outline" })}
+                        >
+                          360° view
                         </Link>
                       </td>
                     </tr>

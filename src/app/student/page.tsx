@@ -23,12 +23,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
-import { formatINR } from "@/lib/utils";
+import { formatINR, safeUrl } from "@/lib/utils";
 import { recommendCourses } from "@/lib/studentSelectors";
 import {
   getBatchDayNumber,
   getCourseFormat,
-  getCurriculumDay,
   learningStreak,
   requiresAttendance,
 } from "@/data";
@@ -51,7 +50,10 @@ export default function StudentHomePage() {
     getStudentFeeSummary,
     getStudentCertificates,
     studentHasAttendance,
+    getCurriculumDay,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
 
   const myCourseIds = getStudentCourseIds(activeStudent._id);
   const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
@@ -174,7 +176,7 @@ export default function StudentHomePage() {
               index={0}
               title="My Attendance"
               value={attRate === null ? "—" : `${attRate}%`}
-              subtitle={attRate === null ? "Starts on day one" : attRate >= 75 ? "On track (75%+ needed)" : "Need 75%+"}
+              subtitle={attRate === null ? "Starts on day one" : attRate >= attNeed ? `On track (${attNeed}%+ needed)` : `Need ${attNeed}%+`}
               icon={CalendarCheck}
               accent="teal"
             />
@@ -245,13 +247,15 @@ export default function StudentHomePage() {
                 <CardTitle>This Week&apos;s Schedule</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                {syllabus.days
-                  .filter((d) => {
-                    const start = classDay ?? 1;
-                    return (d.dayEnd ?? d.day) >= start && d.day <= start + 6;
-                  })
-                  .slice(0, 5)
-                  .map((d) => (
+                {(() => {
+                  const start = classDay ?? 1;
+                  const weekDays = syllabus.days
+                    .filter((d) => (d.dayEnd ?? d.day) >= start && d.day <= start + 6)
+                    .slice(0, 5);
+                  if (weekDays.length === 0) {
+                    return <p className="text-xs text-slate-500">No sessions scheduled this week.</p>;
+                  }
+                  return weekDays.map((d) => (
                     <div
                       key={d.day}
                       className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-800"
@@ -267,7 +271,8 @@ export default function StudentHomePage() {
                         {d.label || d.kind}
                       </Badge>
                     </div>
-                  ))}
+                  ));
+                })()}
               </CardContent>
             </Card>
 
@@ -365,12 +370,12 @@ export default function StudentHomePage() {
                     <div key={n._id} className="rounded-2xl border border-teal-200/70 bg-teal-50/50 p-4 dark:border-teal-900 dark:bg-teal-950/30">
                       <p className="text-sm font-bold text-slate-900 dark:text-white">{n.title}</p>
                       <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{n.message}</p>
-                      {n.liveLink && (
+                      {n.liveLink && safeUrl(n.liveLink, { allowRelative: true }) && (
                         <a
-                          href={n.liveLink}
+                          href={safeUrl(n.liveLink, { allowRelative: true })}
                           target="_blank"
-                          rel="noreferrer"
-                          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
+                          rel="noopener noreferrer"
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60"
                         >
                           <Video className="h-3.5 w-3.5" /> Join Live Class
                         </a>

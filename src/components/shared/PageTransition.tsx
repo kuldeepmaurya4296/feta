@@ -42,9 +42,9 @@ function PageTransitionInner({ children }: { children: React.ReactNode }) {
     <>
       {navigating && (
         <motion.div
-          initial={{ scaleX: 0.15, opacity: 1 }}
+          initial={prefersReduced ? false : { scaleX: 0.15, opacity: 1 }}
           animate={{ scaleX: 0.92, opacity: 1 }}
-          transition={{ duration: 0.45, ease: "easeOut" }}
+          transition={{ duration: prefersReduced ? 0 : 0.45, ease: "easeOut" }}
           className="fixed top-0 left-0 right-0 z-[70] h-[3px] origin-left bg-gradient-to-r from-teal-500 via-emerald-400 to-cyan-400 shadow-sm print:hidden"
         />
       )}

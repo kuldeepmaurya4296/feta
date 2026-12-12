@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, LifeBuoy, Mic2, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, LifeBuoy, Mic2, Pencil, Plus, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FieldError } from "@/components/shared/FieldError";
@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { getSyllabus, toISODate } from "@/data";
+import { toISODate } from "@/data";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
@@ -23,9 +23,11 @@ export default function AdminGuestLecturesPage() {
     supportTickets: allSupportTickets,
     activeFaculty,
     addGuestLecture,
+    updateGuestLecture,
     toggleGuestLectureAttendance,
     deleteGuestLecture,
     updateSupportTicket,
+    getSyllabus,
   } = useLMS();
 
   // Viewing as a trainer: only their batches, those batches' students and their tickets.
@@ -42,16 +44,38 @@ export default function AdminGuestLecturesPage() {
     ? allSupportTickets.filter((t) => studentIds.has(t.studentId))
     : allSupportTickets;
 
-  const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState({
-    courseId: "course_03_expert",
+  const blankForm = () => ({
+    courseId: batches[0]?.assignedCourseIds?.[0] ?? "",
     batchId: batches[0]?._id || "",
-    dayNumber: 76,
+    dayNumber: 1,
     title: "",
     speakerName: "",
     speakerRole: "",
     scheduledDate: toISODate(new Date()),
   });
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState(blankForm);
+  const openCreate = () => {
+    setEditingId(null);
+    setForm(blankForm());
+    setErrors({});
+    setCreateOpen(true);
+  };
+  const openEdit = (gl: (typeof guestLectures)[number]) => {
+    setEditingId(gl._id);
+    setForm({
+      courseId: gl.courseId,
+      batchId: gl.batchId,
+      dayNumber: gl.dayNumber,
+      title: gl.title,
+      speakerName: gl.speakerName,
+      speakerRole: gl.speakerRole,
+      scheduledDate: gl.scheduledDate,
+    });
+    setErrors({});
+    setCreateOpen(true);
+  };
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
@@ -78,25 +102,19 @@ export default function AdminGuestLecturesPage() {
       toast.error("Please fix the highlighted fields.");
       return;
     }
-    addGuestLecture({
+    const payload = {
       ...form,
       courseId: formCourseId,
       dayNumber: Number(form.dayNumber),
       title: form.title.trim(),
       speakerName: form.speakerName.trim(),
       speakerRole: form.speakerRole.trim(),
-    });
+    };
+    if (editingId) updateGuestLecture(editingId, payload);
+    else addGuestLecture(payload);
     setCreateOpen(false);
-    setForm({
-      courseId: "course_03_expert",
-      batchId: batches[0]?._id || "",
-      dayNumber: 76,
-      title: "",
-      speakerName: "",
-      speakerRole: "",
-      scheduledDate: toISODate(new Date()),
-    });
-    toast.success("Guest lecture scheduled!");
+    setForm(blankForm());
+    toast.success(editingId ? "Guest lecture updated" : "Guest lecture scheduled!");
   };
 
   return (
@@ -108,10 +126,10 @@ export default function AdminGuestLecturesPage() {
               Guest Lectures &amp; Extended Support Queue
             </h1>
             <p className="text-sm text-slate-500">
-              Manage Course 03 Personality &amp; Guest Sessions (Days 76–79) and 8-Day Extended Support tickets.
+              Schedule guest sessions for any batch, mark who attended, and answer support &amp; doubt tickets.
             </p>
           </div>
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={openCreate}>
             <Plus className="h-4 w-4" /> Add Guest Lecture
           </Button>
         </div>
@@ -139,14 +157,20 @@ export default function AdminGuestLecturesPage() {
                           {gl.speakerName} ({gl.speakerRole}) · {gl.scheduledDate}
                         </p>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-rose-500"
-                        onClick={() => setDeleteTarget({ id: gl._id, title: gl.title })}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="flex gap-1">
+                        <Button size="sm" variant="ghost" aria-label="Edit lecture" onClick={() => openEdit(gl)}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-500"
+                          aria-label="Delete lecture"
+                          onClick={() => setDeleteTarget({ id: gl._id, title: gl.title })}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
@@ -239,7 +263,7 @@ export default function AdminGuestLecturesPage() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Schedule Guest Lecture</DialogTitle>
+            <DialogTitle>{editingId ? "Edit Guest Lecture" : "Schedule Guest Lecture"}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleAddLecture} className="space-y-3">
             <div>
@@ -311,7 +335,7 @@ export default function AdminGuestLecturesPage() {
                 </Select>
               </div>
             </div>
-            <Button type="submit" className="w-full">Schedule Lecture</Button>
+            <Button type="submit" className="w-full">{editingId ? "Save Changes" : "Schedule Lecture"}</Button>
           </form>
         </DialogContent>
       </Dialog>

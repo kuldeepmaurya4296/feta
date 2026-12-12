@@ -4,7 +4,7 @@ export const initialSubmissions: PracticalSubmission[] = [
   {
     _id: "sub_01",
     studentId: "stu_01",
-    lessonId: "les_c3_1",
+    lessonId: "les_course_03_expert_d8",
     moduleId: "mod_c3_1",
     projectUrl: "https://docs.google.com/spreadsheets/d/demo-margin-sheet-aarav",
     notes: "Created MS Excel SKU pricing & Amazon margin reconciliation sheet.",
@@ -49,5 +49,18 @@ export const initialSubmissions: PracticalSubmission[] = [
     adminFeedback: "Neat folder structure — well done.",
     reviewedAt: "2026-12-07T10:00:00Z",
     submittedAt: "2026-12-06T21:30:00Z",
+  },
+  {
+    _id: "sub_05",
+    studentId: "stu_06",
+    lessonId: "les_course_03_expert_d68",
+    moduleId: "mod_c3_3",
+    projectUrl: "https://docs.google.com/document/d/demo-ananya-live-project",
+    notes: "Live marketplace project: 12-SKU catalog, A+ content and a Sponsored Products launch plan.",
+    status: "approved",
+    attempt: 1,
+    adminFeedback: "Distinction-level project — catalog, A+ and ads all audit-ready.",
+    reviewedAt: "2026-10-12T11:00:00Z",
+    submittedAt: "2026-10-10T18:00:00Z",
   },
 ];

@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { Course, CourseCategory, CourseLevelItem, FORMAT_LABEL, getCourseFormat } from "@/data";
 import { courseDurationDays, findCategory, levelRankMap } from "@/lib/courseFilters";
 
-export interface Recommendation {
+interface Recommendation {
   course: Course;
   score: number;
   reason: string;

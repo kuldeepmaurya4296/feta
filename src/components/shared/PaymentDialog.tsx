@@ -9,7 +9,7 @@ import { Course, FeePayment, PaymentMode } from "@/data";
 import { cn, formatINR } from "@/lib/utils";
 
 /** Students pay online only by these methods, and only the full remaining fee (cash/partial = at the centre). */
-export const ONLINE_PAYMENT_MODES: { mode: PaymentMode; icon: typeof CreditCard; hint: string }[] = [
+const ONLINE_PAYMENT_MODES: { mode: PaymentMode; icon: typeof CreditCard; hint: string }[] = [
   { mode: "UPI", icon: Smartphone, hint: "GPay, PhonePe, Paytm" },
   { mode: "Card", icon: CreditCard, hint: "Debit or credit card" },
   { mode: "Net Banking", icon: Building2, hint: "All major banks" },
@@ -165,7 +165,7 @@ export function PaymentDialog({
 
         {step === "processing" && (
           <div className="flex flex-col items-center gap-3 py-8 text-sm text-slate-600 dark:text-slate-300" aria-live="polite">
-            <Loader2 className="h-8 w-8 animate-spin text-teal-600" aria-hidden />
+            <Loader2 className="h-8 w-8 animate-spin motion-reduce:animate-none text-teal-600" aria-hidden />
             Processing {mode} payment…
           </div>
         )}

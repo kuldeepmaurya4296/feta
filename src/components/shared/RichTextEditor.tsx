@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
+import { safeUrl } from "@/lib/utils";
 import {
   Bold,
   Heading3,
@@ -41,21 +43,23 @@ export function RichTextEditor({
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
-    if (el.innerHTML !== value) {
-      el.innerHTML = value || "";
+    const clean = sanitizeHtml(value || "");
+    if (el.innerHTML !== clean) {
+      el.innerHTML = clean;
     }
   }, [value]);
 
   const exec = (command: string, arg?: string) => {
     editorRef.current?.focus();
     if (command === "__link__") {
-      const url = window.prompt("Enter link URL (https://...):");
-      if (url) document.execCommand("createLink", false, url);
+      const raw = window.prompt("Enter link URL (https://...):");
+      const safe = raw ? safeUrl(raw) : "";
+      if (safe) document.execCommand("createLink", false, safe);
     } else {
       document.execCommand(command, false, arg);
     }
     if (editorRef.current) {
-      onChange(editorRef.current.innerHTML);
+      onChange(sanitizeHtml(editorRef.current.innerHTML));
     }
   };
 
@@ -74,7 +78,7 @@ export function RichTextEditor({
               }}
               title={t.label}
               aria-label={t.label}
-              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+              className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
             >
               <Icon className="h-3.5 w-3.5" />
             </button>
@@ -84,10 +88,13 @@ export function RichTextEditor({
 
       <div
         ref={editorRef}
+        role="textbox"
+        aria-multiline="true"
+        aria-label="Lesson notes editor"
         contentEditable
         suppressContentEditableWarning
         data-placeholder={placeholder}
-        onInput={(e) => onChange(e.currentTarget.innerHTML)}
+        onInput={(e) => onChange(sanitizeHtml(e.currentTarget.innerHTML))}
         className="min-h-[140px] max-h-64 overflow-y-auto px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 focus:outline-none dark:text-slate-100 [&_h3]:text-base [&_h3]:font-extrabold [&_h3]:mt-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-teal-600 [&_a]:underline empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400"
       />
     </div>

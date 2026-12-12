@@ -13,7 +13,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 60,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c1_1_1",
@@ -81,7 +80,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 12,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c1_2_1",
@@ -153,7 +151,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 60,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c2_1_1",
@@ -214,7 +211,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c2_2_1",
@@ -279,7 +275,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 12,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c2_3_1",
@@ -344,7 +339,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 60,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_1_1",
@@ -409,7 +403,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_2_1",
@@ -474,7 +467,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 15,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_3_1",
@@ -546,7 +538,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 70,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_4_1",
@@ -607,7 +598,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 75,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_5_1",
@@ -665,7 +655,6 @@ const classroomQuizzes: Quiz[] = [
     passingScore: 75,
     timeLimitMinutes: 10,
     maxAttempts: 3,
-    cooldownMinutes: 5,
     questions: [
       {
         _id: "q_c3_6_1",

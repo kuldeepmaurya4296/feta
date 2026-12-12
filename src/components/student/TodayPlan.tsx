@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BookOpen, ChevronRight, ClipboardList, HelpCircle, School, Wrench } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLMS } from "@/context/LMSContext";
-import { Course, getCurriculumDay } from "@/data";
+import { Course } from "@/data";
 
 interface Task {
   key: string;
@@ -19,7 +19,7 @@ interface Task {
  * a quiz that is open but not passed, and practicals that need changes.
  */
 export function TodayPlan({ courses, classCourse, classDay }: { courses: Course[]; classCourse?: Course; classDay: number | null }) {
-  const { activeStudent, lessons, quizzes, quizAttempts, submissions, isModuleUnlockedForStudent } = useLMS();
+  const { activeStudent, getCurriculumDay, lessons, quizzes, quizAttempts, submissions, isModuleUnlockedForStudent } = useLMS();
   const done = new Set(activeStudent.completedLessonIds);
   const tasks: Task[] = [];
 

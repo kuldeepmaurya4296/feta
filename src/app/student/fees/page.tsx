@@ -176,7 +176,7 @@ function FeesContent() {
                 </div>
                 <p className="mt-1 font-bold text-slate-900 dark:text-white">{course.title}</p>
               </div>
-              <dl className="grid grid-cols-3 gap-4 text-xs">
+              <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3 sm:gap-4">
                 <div>
                   <dt className="text-slate-500">Fee</dt>
                   <dd className="font-semibold">{formatINR(fee.netFee)}</dd>
@@ -284,7 +284,7 @@ function FeesContent() {
             <EmptyState icon={Receipt} title="No payments match" description="Try another tab or clear the filters." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left text-sm">
+              <table className="w-full text-left text-sm">
                 <thead className="text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>
                     <th className="py-2 pr-3 font-bold">Date</th>

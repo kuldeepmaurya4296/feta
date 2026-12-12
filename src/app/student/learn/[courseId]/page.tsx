@@ -26,13 +26,14 @@ import { PdfViewer } from "@/components/shared/PdfViewer";
 import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { LessonTools } from "@/components/student/LessonTools";
+import { FieldError } from "@/components/shared/FieldError";
 import { validateUrl } from "@/lib/validation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType, Quiz } from "@/data";
-import { cn, DynamicLessonStep, getLessonSteps } from "@/lib/utils";
+import { cn, DynamicLessonStep, getLessonSteps, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 const stepIconMap: Record<LessonStepType, typeof PlayCircle> = {
@@ -91,7 +92,7 @@ function DynamicCurriculumSidebar({
         const modLessons = courseLessons
           .filter((l) => l.moduleId === mod._id)
           .sort((a, b) => a.order - b.order);
-        const modQuiz = quizzes.find((q) => q.moduleId === mod._id);
+        const modQuiz = quizzes.find((q) => q.moduleId === mod._id && q.questions.length > 0);
         const allModLessonsDone = modLessons.every((l) =>
           completedLessonIds.includes(l._id)
         );
@@ -99,15 +100,17 @@ function DynamicCurriculumSidebar({
 
         return (
           <div key={mod._id} className="space-y-1.5">
-            <div className="flex items-center justify-between px-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-teal-600">
+            <div className="px-2 space-y-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                  {mod.title}
+                </p>
+                {!lockState.unlocked && <Lock className="h-3.5 w-3.5 shrink-0 text-amber-500" />}
+              </div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {mod.dayRange}
               </span>
-              {!lockState.unlocked && <Lock className="h-3.5 w-3.5 text-amber-500" />}
             </div>
-            <p className="px-2 text-xs font-bold text-slate-900 dark:text-white">
-              {mod.title}
-            </p>
 
             <div className="space-y-1.5">
               {modLessons.map((les) => {
@@ -395,8 +398,8 @@ function LessonViewerInner({ course }: { course: Course }) {
       return { lessonId: saved[0], step: saved[1].step ?? "video" };
     }
     return {
-      lessonId: firstIncomplete?.lesson._id || courseLessons[0]?._id || "",
-      step: firstIncomplete?.step.type || ("notes" as LessonStepType),
+      lessonId: firstIncomplete?.lesson._id || orderedSteps[0]?.lesson._id || "",
+      step: firstIncomplete?.step.type || orderedSteps[0]?.step.type || ("notes" as LessonStepType),
     };
   })();
   const [activeLessonId, setActiveLessonId] = useState(startAt.lessonId);
@@ -416,10 +419,18 @@ function LessonViewerInner({ course }: { course: Course }) {
 
   const [preQuizChoice, setPreQuizChoice] = useState<number | null>(null);
   const [projectUrl, setProjectUrl] = useState("");
+  const [urlError, setUrlError] = useState("");
   const [notes, setNotes] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const unlockedLessonIds = useMemo(
+    () => new Set(orderedSteps.map((o) => o.lesson._id)),
+    [orderedSteps]
+  );
   const currentLesson =
-    courseLessons.find((l) => l._id === activeLessonId) || courseLessons[0];
+    (unlockedLessonIds.has(activeLessonId)
+      ? courseLessons.find((l) => l._id === activeLessonId)
+      : undefined) || orderedSteps[0]?.lesson;
   const currentSteps = useMemo(
     () => (currentLesson ? getLessonSteps(currentLesson) : []),
     [currentLesson]
@@ -484,9 +495,11 @@ function LessonViewerInner({ course }: { course: Course }) {
     if (!currentLesson) return;
     const urlErr = validateUrl(projectUrl, true);
     if (urlErr) {
+      setUrlError(urlErr);
       toast.error(urlErr);
       return;
     }
+    setUrlError("");
     setConfirmPracticalOpen(true);
   };
 
@@ -539,7 +552,7 @@ function LessonViewerInner({ course }: { course: Course }) {
           </div>
 
           <div className="lg:hidden">
-            <Drawer.Root>
+            <Drawer.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
               <Drawer.Trigger asChild>
                 <Button variant="outline" size="sm">
                   <Menu className="h-4 w-4" /> Curriculum
@@ -565,6 +578,7 @@ function LessonViewerInner({ course }: { course: Course }) {
                       setActiveLessonId(lid);
                       setActiveStepType(stype);
                       setPreQuizChoice(null);
+                      setDrawerOpen(false);
                     }}
                   />
                 </Drawer.Content>
@@ -693,15 +707,15 @@ function LessonViewerInner({ course }: { course: Course }) {
                       <RichNotesRenderer content={currentLesson.content} />
                     </div>
                     {currentLesson.resources
-                      .filter((r) => r.label === "Lesson Visual / Image")
-                      .map((imgRes) => (
+                      .filter((r) => r.label === "Lesson Visual / Image" && safeUrl(r.url, { allowBlob: true, allowRelative: true }))
+                      .map((imgRes, idx) => (
                         <div
-                          key={imgRes.url}
+                          key={`${imgRes.url}-${idx}`}
                           className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800"
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={imgRes.url}
+                            src={safeUrl(imgRes.url, { allowBlob: true, allowRelative: true })}
                             alt={currentLesson.title}
                             className="w-full max-h-72 object-cover"
                           />
@@ -709,22 +723,26 @@ function LessonViewerInner({ course }: { course: Course }) {
                       ))}
                     {currentLesson.resources.length > 0 && (
                       <div className="space-y-2">
-                        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                           Attached Resources
                         </p>
                         <div className="grid gap-2 sm:grid-cols-2">
-                          {currentLesson.resources.map((res) => (
-                            <a
-                              key={res.label}
-                              href={res.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs font-semibold hover:border-teal-500 dark:border-slate-800"
-                            >
-                              <span>{res.label}</span>
-                              <ExternalLink className="h-3.5 w-3.5 text-teal-600" />
-                            </a>
-                          ))}
+                          {currentLesson.resources.map((res, idx) => {
+                            const href = safeUrl(res.url, { allowBlob: true, allowRelative: true });
+                            if (!href) return null;
+                            return (
+                              <a
+                                key={`${res.label}-${idx}`}
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs font-semibold hover:border-teal-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:border-slate-800"
+                              >
+                                <span>{res.label}</span>
+                                <ExternalLink className="h-3.5 w-3.5 text-teal-600" />
+                              </a>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -779,31 +797,40 @@ function LessonViewerInner({ course }: { course: Course }) {
                       </div>
                     )}
 
-                    <form onSubmit={handlePracticalSubmit} className="space-y-3">
-                      <div>
-                        <label className="text-xs font-semibold">
-                          Project / Canva / Website URL *
-                        </label>
-                        <Input
-                          required
-                          type="url"
-                          placeholder="https://..."
-                          value={projectUrl}
-                          onChange={(e) => setProjectUrl(e.target.value)}
-                        />
-                      </div>
-                      <div>
-                        <label className="text-xs font-semibold">Notes</label>
-                        <Textarea
-                          placeholder="Describe what you built..."
-                          value={notes}
-                          onChange={(e) => setNotes(e.target.value)}
-                        />
-                      </div>
-                      <Button type="submit">
-                        <Send className="h-4 w-4" /> Submit & Complete Step
-                      </Button>
-                    </form>
+                    {(!existingSub || existingSub.status === "needs_revision") && (
+                      <form onSubmit={handlePracticalSubmit} className="space-y-3">
+                        <div>
+                          <label htmlFor="practical-url" className="text-xs font-semibold">
+                            Project / Canva / Website URL *
+                          </label>
+                          <Input
+                            id="practical-url"
+                            required
+                            type="url"
+                            placeholder="https://..."
+                            value={projectUrl}
+                            aria-invalid={urlError ? true : undefined}
+                            onChange={(e) => {
+                              setProjectUrl(e.target.value);
+                              if (urlError) setUrlError("");
+                            }}
+                          />
+                          <FieldError message={urlError} />
+                        </div>
+                        <div>
+                          <label htmlFor="practical-notes" className="text-xs font-semibold">Notes</label>
+                          <Textarea
+                            id="practical-notes"
+                            placeholder="Describe what you built..."
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                          />
+                        </div>
+                        <Button type="submit">
+                          <Send className="h-4 w-4" /> Submit & Complete Step
+                        </Button>
+                      </form>
+                    )}
                   </div>
                 )}
 

@@ -46,8 +46,8 @@ export function UniversalVideoPlayer({
             <a
               href={parsed.originalUrl}
               target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
             >
               Open Video <ExternalLink className="h-4 w-4" />
             </a>
@@ -57,6 +57,7 @@ export function UniversalVideoPlayer({
             src={parsed.embedUrl}
             title={title}
             className="h-full w-full"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
           />
@@ -70,14 +71,16 @@ export function UniversalVideoPlayer({
           </Badge>
           <span className="truncate max-w-[260px] sm:max-w-md">{title}</span>
         </div>
-        <a
-          href={parsed.originalUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 font-semibold text-teal-600 hover:underline dark:text-teal-400"
-        >
-          Open Original Link <ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        {parsed.originalUrl && (
+          <a
+            href={parsed.originalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded font-semibold text-teal-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:text-teal-400"
+          >
+            Open Original Link <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        )}
       </div>
     </div>
   );

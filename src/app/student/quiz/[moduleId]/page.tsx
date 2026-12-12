@@ -144,10 +144,10 @@ function ModuleQuizArenaContent() {
           <h1 className="text-xl font-extrabold">{mod.title}</h1>
           <p className="text-xs text-slate-500">{moduleLock?.reason}</p>
           <Link
-            href={`/student/learn/${mod.courseId}`}
+            href={`/student/courses/${mod.courseId}?tab=path`}
             className={buttonVariants({ size: "sm", variant: "outline" })}
           >
-            Back to Course
+            Back to Roadmap
           </Link>
         </div>
       </AppShell>
@@ -168,10 +168,10 @@ function ModuleQuizArenaContent() {
               Request Mentor Support
             </Link>
             <Link
-              href={`/student/learn/${quiz.courseId}`}
+              href={`/student/courses/${quiz.courseId}?tab=path`}
               className={buttonVariants({ size: "sm", variant: "outline" })}
             >
-              Back to Course
+              Back to Roadmap
             </Link>
           </div>
         </div>
@@ -203,7 +203,7 @@ function ModuleQuizArenaContent() {
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Link
-            href="/student/courses"
+            href={`/student/courses/${mod.courseId}?tab=path`}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             <ArrowLeft className="h-4 w-4" /> Back to Roadmap
@@ -363,7 +363,7 @@ function ModuleQuizArenaContent() {
                     <RotateCcw className="h-4 w-4" /> Retry Quiz
                   </Button>
                 )}
-                <Link href="/student/courses" className={buttonVariants()}>
+                <Link href={`/student/courses/${mod.courseId}?tab=path`} className={buttonVariants()}>
                   Go to Module Roadmap
                 </Link>
               </div>

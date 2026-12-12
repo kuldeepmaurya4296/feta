@@ -57,7 +57,9 @@ function MyCoursesContent() {
     getStudentAttendanceRate,
     getStudentCertificates,
     studentHasAttendance,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
 
   const myCourseIds = getStudentCourseIds(activeStudent._id);
@@ -172,9 +174,9 @@ function MyCoursesContent() {
             index={4}
             title="Attendance"
             value={overallAttendance === null ? "—" : `${overallAttendance}%`}
-            subtitle="Classroom & live classes (75%+ needed)"
+            subtitle={`Classroom & live classes (${attNeed}%+ needed)`}
             icon={CalendarCheck}
-            accent={overallAttendance !== null && overallAttendance < 75 ? "amber" : "teal"}
+            accent={overallAttendance !== null && overallAttendance < attNeed ? "amber" : "teal"}
           />
         )}
       </div>

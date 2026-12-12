@@ -20,6 +20,7 @@ import {
   Phone,
   Receipt,
   StickyNote,
+  Plus,
   Trash2,
   Unlock,
   UserPlus,
@@ -42,7 +43,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
 import { FeePayment, getCourseFormat, paymentCategory, paymentStatus, requiresAttendance, Student } from "@/data";
-import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
+import { cn, downloadCsv, formatDate, formatINR, safeUrl } from "@/lib/utils";
 import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 
 const TABS = [
@@ -75,6 +76,9 @@ type EditForm = Pick<
   | "guardianPhone"
   | "careerGoal"
   | "photoUrl"
+  | "dob"
+  | "gender"
+  | "currentRole"
 >;
 
 function Student360Content() {
@@ -108,9 +112,14 @@ function Student360Content() {
     updateStudent,
     deleteStudent,
     issueCertificate,
+    updateCertificate,
+    revokeCertificate,
+    enrollStudent,
     reviewSubmission,
     addStudentNote,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab", "course", "month"] as const);
   const [certCourseId, setCertCourseId] = useState<string | null>(null);
   const [issueCourseId, setIssueCourseId] = useState<string | null>(null);
@@ -120,6 +129,9 @@ function Student360Content() {
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<Record<string, string>>({});
   const [editForm, setEditForm] = useState<EditForm | null>(null);
+  const [enrollCourseId, setEnrollCourseId] = useState("");
+  const [enrollFee, setEnrollFee] = useState<number | null>(null);
+  const [revokeCert, setRevokeCert] = useState<{ id: string; no: string } | null>(null);
 
   const student = students.find((s) => s._id === params.id);
   if (!student) {
@@ -228,6 +240,9 @@ function Student360Content() {
       guardianPhone: student.guardianPhone ?? "",
       careerGoal: student.careerGoal ?? "",
       photoUrl: student.photoUrl ?? "",
+      dob: student.dob ?? "",
+      gender: student.gender ?? "",
+      currentRole: student.currentRole ?? "",
     });
     setEditOpen(true);
   };
@@ -323,7 +338,7 @@ function Student360Content() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <Kpi label="Courses" value={String(myCourses.length)} />
             <Kpi label="Avg progress" value={`${avgProgress}%`} />
-            <Kpi label="Attendance" value={attRate === null ? "—" : `${attRate}%`} tone={attRate !== null && attRate < 75 ? "text-rose-500" : "text-teal-600"} />
+            <Kpi label="Attendance" value={attRate === null ? "—" : `${attRate}%`} tone={attRate !== null && attRate < attNeed ? "text-rose-500" : "text-teal-600"} />
             <Kpi label="Paid / due" value={`${formatINR(feeSummary.paidFee)}`} sub={`Due ${formatINR(feeSummary.pendingDue)}`} />
             <Kpi label="Certificates" value={String(certs.length)} />
             <Kpi label="Quiz average" value={quizAvg === null ? "—" : `${quizAvg}%`} />
@@ -381,6 +396,66 @@ function Student360Content() {
       {/* Courses & batches */}
       {tab === "courses" && (
         <div className="space-y-4">
+          {isAdmin && (() => {
+            const options = courses.filter((c) => !courseIds.includes(c._id));
+            const picked = options.find((c) => c._id === enrollCourseId) ?? options[0];
+            if (!picked) return null;
+            const fee = enrollFee ?? picked.offerPrice;
+            return (
+              <Card>
+                <CardContent className="flex flex-wrap items-end gap-3 p-4">
+                  <div className="min-w-56 flex-1">
+                    <label className="text-xs font-semibold" htmlFor="enroll-course">
+                      Add to another course
+                    </label>
+                    <Select
+                      id="enroll-course"
+                      value={picked._id}
+                      onChange={(e) => {
+                        setEnrollCourseId(e.target.value);
+                        setEnrollFee(null);
+                      }}
+                    >
+                      {options.map((c) => (
+                        <option key={c._id} value={c._id}>
+                          {c.title} · {formatINR(c.offerPrice)}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="w-32">
+                    <label className="text-xs font-semibold" htmlFor="enroll-fee">
+                      Fee to charge (₹)
+                    </label>
+                    <Input
+                      id="enroll-fee"
+                      type="number"
+                      min={0}
+                      value={fee}
+                      onChange={(e) => setEnrollFee(Math.max(0, Number(e.target.value) || 0))}
+                    />
+                  </div>
+                  <Button
+                    onClick={() => {
+                      const enr = enrollStudent(student._id, picked._id, fee);
+                      if (!enr) return toast.error("Already enrolled in this course.");
+                      setEnrollCourseId("");
+                      setEnrollFee(null);
+                      toast.success(`${student.name} added to ${picked.title}. Collect the fee from Fees & Receipts.`);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" /> Enroll
+                  </Button>
+                  {requiresAttendance(picked) && !(batch?.assignedCourseIds ?? []).includes(picked._id) && (
+                    <p className="w-full text-[11px] text-amber-600">
+                      This is a classroom / live course: also move the student to a batch that teaches it (Edit → Batch) for
+                      attendance.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
           {myCourses.length === 0 && <EmptyState icon={BookOpen} title="No courses yet" />}
           {myCourses.map((c) => {
             const p = progressOf(c._id);
@@ -570,7 +645,7 @@ function Student360Content() {
                         {f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : f.netFee === 0 ? "Free" : "Unpaid"}
                       </Badge>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="grid grid-cols-1 gap-2 text-center text-xs sm:grid-cols-3">
                       <div>
                         <p className="text-slate-500">Fee</p>
                         <p className="font-bold">{formatINR(f.netFee)}</p>
@@ -657,6 +732,47 @@ function Student360Content() {
                       {st.certificate.certificateNo} · issued {formatDate(st.certificate.issuedAt)}
                     </p>
                   )}
+                  {st.certificate && isAdmin && (() => {
+                    const cert = st.certificate;
+                    return (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[11px] font-semibold" htmlFor={`grade-${cert._id}`}>
+                            Grade
+                          </label>
+                          <Select
+                            id={`grade-${cert._id}`}
+                            className="h-8 text-xs"
+                            value={cert.grade ?? ""}
+                            onChange={(e) =>
+                              updateCertificate(cert._id, {
+                                grade: (e.target.value || undefined) as typeof cert.grade,
+                              })
+                            }
+                          >
+                            <option value="">No grade</option>
+                            <option value="Distinction">Distinction</option>
+                            <option value="Merit">Merit</option>
+                            <option value="Pass">Pass</option>
+                          </Select>
+                        </div>
+                        {requiresAttendance(c) && (
+                          <div>
+                            <label className="text-[11px] font-semibold" htmlFor={`ceremony-${cert._id}`}>
+                              Ceremony date
+                            </label>
+                            <Input
+                              id={`ceremony-${cert._id}`}
+                              type="date"
+                              className="h-8 text-xs"
+                              value={cert.ceremonyDate ?? ""}
+                              onChange={(e) => updateCertificate(cert._id, { ceremonyDate: e.target.value || undefined })}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   <div className="flex gap-2">
                     <Button size="sm" variant="outline" onClick={() => setCertCourseId(c._id)}>
                       <FileText className="h-3.5 w-3.5" /> {st.certificate ? "View" : "Preview"}
@@ -668,6 +784,16 @@ function Student360Content() {
                     )}
                     {selfIssued && !st.certificate && (
                       <span className="self-center text-[11px] text-slate-500">Student downloads it after finishing.</span>
+                    )}
+                    {isAdmin && st.certificate && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-rose-500"
+                        onClick={() => setRevokeCert({ id: st.certificate!._id, no: st.certificate!.certificateNo })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Revoke
+                      </Button>
                     )}
                   </div>
                 </CardContent>
@@ -716,9 +842,18 @@ function Student360Content() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-semibold">{lessons.find((l) => l._id === s.lessonId)?.title ?? "Practical"}</p>
-                      <a href={s.projectUrl} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline dark:text-teal-300">
-                        Open submission
-                      </a>
+                      {safeUrl(s.projectUrl, { allowRelative: false }) ? (
+                        <a
+                          href={safeUrl(s.projectUrl, { allowRelative: false })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-teal-700 hover:underline dark:text-teal-300"
+                        >
+                          Open submission
+                        </a>
+                      ) : (
+                        <span className="text-slate-400">Invalid URL</span>
+                      )}
                       <p className="text-slate-500">Submitted {formatDate(s.submittedAt)}</p>
                     </div>
                     <Badge variant={s.status === "approved" ? "success" : s.status === "pending" ? "warning" : "destructive"}>
@@ -854,6 +989,20 @@ function Student360Content() {
           toast.success(`Issued certificate ${certNo}`);
         }}
       />
+      <ConfirmDialog
+        open={!!revokeCert}
+        onOpenChange={(v) => !v && setRevokeCert(null)}
+        title={`Revoke certificate ${revokeCert?.no}?`}
+        description="The certificate is removed and its verify code stops working. You can issue a new one later."
+        confirmLabel="Revoke"
+        destructive
+        onConfirm={() => {
+          if (revokeCert) revokeCertificate(revokeCert.id);
+          setRevokeCert(null);
+          toast.success("Certificate revoked");
+        }}
+      />
+
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -908,6 +1057,7 @@ function Student360Content() {
                     ["city", "City"],
                     ["education", "Education"],
                     ["careerGoal", "Career goal"],
+                    ["currentRole", "Current role"],
                     ["guardianName", "Guardian name"],
                     ["guardianPhone", "Guardian phone"],
                   ] as const
@@ -923,6 +1073,32 @@ function Student360Content() {
                     />
                   </div>
                 ))}
+                <div>
+                  <label className="text-xs font-semibold" htmlFor="edit-dob">
+                    Date of birth
+                  </label>
+                  <Input
+                    id="edit-dob"
+                    type="date"
+                    value={editForm.dob ?? ""}
+                    onChange={(e) => setEditForm({ ...editForm, dob: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold" htmlFor="edit-gender">
+                    Gender
+                  </label>
+                  <Select
+                    id="edit-gender"
+                    value={editForm.gender ?? ""}
+                    onChange={(e) => setEditForm({ ...editForm, gender: e.target.value })}
+                  >
+                    <option value="">Prefer not to say</option>
+                    <option value="Female">Female</option>
+                    <option value="Male">Male</option>
+                    <option value="Other">Other</option>
+                  </Select>
+                </div>
                 <div>
                   <label className="text-xs font-semibold" htmlFor="edit-status">
                     Status
@@ -997,7 +1173,8 @@ function MonthGrid({
   const lead = (first.getDay() + 6) % 7;
   const byDay = new Map(records.map((r) => [Number(r.date.slice(8, 10)), r]));
   return (
-    <div>
+    <div className="overflow-x-auto">
+      <div className="min-w-[260px]">
       <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
           <span key={d}>{d}</span>
@@ -1023,6 +1200,7 @@ function MonthGrid({
             </span>
           );
         })}
+      </div>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, FileText, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { safeUrl } from "@/lib/utils";
 
 export function PdfViewer({
   url,
@@ -14,7 +15,9 @@ export function PdfViewer({
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
 
-  if (!url) {
+  const safePdfUrl = safeUrl(url || "", { allowBlob: true, allowRelative: true });
+
+  if (!safePdfUrl) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center dark:border-slate-700 dark:bg-slate-900/60">
         <FileText className="mb-3 h-10 w-10 text-slate-400" />
@@ -69,10 +72,10 @@ export function PdfViewer({
             {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </Button>
           <a
-            href={url}
+            href={safePdfUrl}
             target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-teal-600 px-3 text-xs font-semibold text-white hover:bg-teal-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60"
           >
             <Download className="h-3.5 w-3.5" /> Download
           </a>
@@ -85,8 +88,9 @@ export function PdfViewer({
         }`}
       >
         <iframe
-          src={`${url}#toolbar=0`}
+          src={`${safePdfUrl}#toolbar=0`}
           title={title}
+          sandbox="allow-same-origin allow-scripts"
           className="h-full w-full origin-top-left transition-transform"
           style={{
             transform: `scale(${zoom / 100})`,

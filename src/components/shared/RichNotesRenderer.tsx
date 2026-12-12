@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 
 function renderInline(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
@@ -31,10 +32,11 @@ export function RichNotesRenderer({ content }: { content: string }) {
   const isHtml = /<[a-z][\s\S]*>/i.test(trimmed);
 
   if (isHtml) {
+    const safeHtml = sanitizeHtml(trimmed);
     return (
       <div
         className="space-y-2 text-sm leading-relaxed text-slate-700 dark:text-slate-300 [&_h3]:text-base [&_h3]:font-extrabold [&_h3]:text-slate-900 dark:[&_h3]:text-white [&_h3]:pt-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:text-teal-600 [&_a]:underline [&_strong]:font-bold [&_strong]:text-slate-900 dark:[&_strong]:text-white"
-        dangerouslySetInnerHTML={{ __html: trimmed }}
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
       />
     );
   }

@@ -19,7 +19,7 @@ export function FeeReceiptModal({
   payment: FeePayment | null;
   student?: Student;
 }) {
-  const { courses, batches, getStudentCourseIds } = useLMS();
+  const { courses, batches, academy, getStudentCourseIds } = useLMS();
   if (!payment) return null;
   // Older rows have no courseId: they belong to the student's classroom course.
   const course =
@@ -56,7 +56,7 @@ export function FeeReceiptModal({
 
           <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900">
             <p className="text-slate-500">Course</p>
-            <p className="font-bold text-slate-900 dark:text-white">{course?.title ?? "FETA Program"}</p>
+            <p className="font-bold text-slate-900 dark:text-white">{course?.title ?? `${academy.shortName} Program`}</p>
             {course && <p className="text-slate-500">{course.duration} · {course.category}</p>}
           </div>
 
@@ -94,7 +94,7 @@ export function FeeReceiptModal({
             <div>
               <p className="text-slate-500">Paid Via</p>
               <p className="font-semibold text-slate-900 dark:text-white">
-                {paymentChannel(payment) === "online" ? "Online (student portal)" : "FETA centre"}
+                {paymentChannel(payment) === "online" ? "Online (student portal)" : `${academy.shortName} centre`}
               </p>
             </div>
           </div>
@@ -114,7 +114,8 @@ export function FeeReceiptModal({
           </div>
 
           <p className="mt-4 text-[11px] text-slate-500 text-center">
-            Fakhri eCommerce Training Academy (FETA) · Bhopal · Helpline: +91 89826 75004
+            {academy.name} ({academy.shortName}) · {academy.address || academy.city}
+            {academy.helpline ? ` · Helpline: ${academy.helpline}` : ""}
           </p>
         </div>
 

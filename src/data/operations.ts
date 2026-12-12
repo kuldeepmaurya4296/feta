@@ -68,6 +68,31 @@ export const initialAssessmentResults: AssessmentResult[] = [
 ];
 
 export const initialGuestLectures: GuestLecture[] = [
+  // Held for the completed Jul 2026 batch — Ananya (stu_06) attended both.
+  {
+    _id: "gl_00_1",
+    courseId: "course_03_expert",
+    batchId: "batch_feta_00",
+    dayNumber: 76,
+    title: "Business & Client Communication Skills",
+    speakerName: "Abdul Quadir",
+    speakerRole: "Lead eCommerce Mentor, Fakhri IT Services",
+    scheduledDate: "2026-10-17",
+    attendedStudentIds: ["stu_06"],
+    createdAt: "2026-10-01T10:00:00Z",
+  },
+  {
+    _id: "gl_00_2",
+    courseId: "course_03_expert",
+    batchId: "batch_feta_00",
+    dayNumber: 77,
+    title: "Personality Development & Professional Confidence",
+    speakerName: "FETA Guest Faculty",
+    speakerRole: "Corporate Soft Skills Coach",
+    scheduledDate: "2026-10-19",
+    attendedStudentIds: ["stu_06"],
+    createdAt: "2026-10-01T10:00:00Z",
+  },
   {
     _id: "gl_01",
     courseId: "course_03_expert",
@@ -76,8 +101,8 @@ export const initialGuestLectures: GuestLecture[] = [
     title: "Business & Client Communication Skills",
     speakerName: "Abdul Quadir",
     speakerRole: "Lead eCommerce Mentor, Fakhri IT Services",
-    scheduledDate: "2027-02-10",
-    attendedStudentIds: ["stu_06"],
+    scheduledDate: "2027-02-16",
+    attendedStudentIds: [],
     createdAt: "2026-12-01T10:00:00Z",
   },
   {
@@ -88,8 +113,8 @@ export const initialGuestLectures: GuestLecture[] = [
     title: "Personality Development & Professional Confidence",
     speakerName: "FETA Guest Faculty",
     speakerRole: "Corporate Soft Skills Coach",
-    scheduledDate: "2027-02-11",
-    attendedStudentIds: ["stu_06"],
+    scheduledDate: "2027-02-17",
+    attendedStudentIds: [],
     createdAt: "2026-12-01T10:00:00Z",
   },
   {
@@ -100,7 +125,7 @@ export const initialGuestLectures: GuestLecture[] = [
     title: "Professional Presence & Client Pitching",
     speakerName: "Fakhri Senior Strategist",
     speakerRole: "Marketplace Growth Lead",
-    scheduledDate: "2027-02-12",
+    scheduledDate: "2027-02-18",
     attendedStudentIds: [],
     createdAt: "2026-12-01T10:00:00Z",
   },
@@ -112,7 +137,7 @@ export const initialGuestLectures: GuestLecture[] = [
     title: "Career, Agency & Entrepreneurship Roadmap",
     speakerName: "Abdul Quadir",
     speakerRole: "Founder & Mentor",
-    scheduledDate: "2027-02-13",
+    scheduledDate: "2027-02-19",
     attendedStudentIds: [],
     createdAt: "2026-12-01T10:00:00Z",
   },

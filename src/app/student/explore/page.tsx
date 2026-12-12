@@ -11,6 +11,7 @@ import { CourseCard } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { CategoryChips, FilterBar } from "@/components/shared/FilterBar";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CategoryIcon } from "@/components/shared/CategoryIcon";
 import { useLMS } from "@/context/LMSContext";
 import { Course } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
@@ -145,9 +146,12 @@ function ExploreContent() {
             if (list.length === 0) return null;
             return (
               <section key={category._id} aria-label={category.name} className="space-y-3">
-                <div>
-                  <h2 className="text-lg font-extrabold">{category.name}</h2>
-                  {category.description && <p className="text-xs text-slate-500">{category.description}</p>}
+                <div className="flex items-center gap-3">
+                  <CategoryIcon category={category} />
+                  <div>
+                    <h2 className="text-lg font-extrabold">{category.name}</h2>
+                    {category.description && <p className="text-xs text-slate-500">{category.description}</p>}
+                  </div>
                 </div>
                 <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{list.map(renderCard)}</div>
               </section>

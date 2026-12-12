@@ -38,7 +38,9 @@ function ProgressContent() {
     getCourseProgress,
     getStudentAttendanceRate,
     isModuleUnlockedForStudent,
+    academy,
   } = useLMS();
+  const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["course"] as const);
 
   const myCourses = courses.filter((c) => getStudentCourseIds(activeStudent._id).includes(c._id));
@@ -142,7 +144,7 @@ function ProgressContent() {
         <StatCard index={1} title="Quiz average" value={`${myAvg}%`} subtitle={`${passed}/${moduleRows.length} module quizzes passed`} icon={Target} accent="emerald" />
         <StatCard index={2} title="Practicals" value={`${approved}/${subs.length}`} subtitle="approved / submitted" icon={Wrench} accent="amber" />
         {attRate !== undefined ? (
-          <StatCard index={3} title="Attendance" value={attRate === null ? "—" : `${attRate}%`} subtitle="75%+ needed" icon={CalendarCheck} accent="navy" />
+          <StatCard index={3} title="Attendance" value={attRate === null ? "—" : `${attRate}%`} subtitle={`${attNeed}%+ needed`} icon={CalendarCheck} accent="navy" />
         ) : (
           <StatCard index={3} title="Streak" value={`${streak} day${streak === 1 ? "" : "s"}`} subtitle="Days in a row with learning" icon={Flame} accent="navy" />
         )}
