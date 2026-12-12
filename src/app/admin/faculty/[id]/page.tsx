@@ -236,8 +236,8 @@ function FacultyProfileContent() {
                 <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">Skills</p>
                 <div className="flex flex-wrap gap-1.5">
                   {f.skills.length === 0 && <span className="text-xs text-slate-500">None added.</span>}
-                  {f.skills.map((s) => (
-                    <Badge key={s} variant="secondary">
+                  {f.skills.map((s, i) => (
+                    <Badge key={i} variant="secondary">
                       {s}
                     </Badge>
                   ))}

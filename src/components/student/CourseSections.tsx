@@ -68,8 +68,8 @@ export function CourseOverview({ course, syllabus }: { course: Course; syllabus?
         <CardContent className="space-y-4">
           {syllabus?.tagline && <p className="text-sm text-slate-600 dark:text-slate-300">{syllabus.tagline}</p>}
           <ul className="grid gap-2 sm:grid-cols-2">
-            {(syllabus?.outcomes.length ? syllabus.outcomes : course.highlights).map((o) => (
-              <li key={o} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+            {(syllabus?.outcomes.length ? syllabus.outcomes : course.highlights).map((o, i) => (
+              <li key={i} className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" aria-hidden /> {o}
               </li>
             ))}

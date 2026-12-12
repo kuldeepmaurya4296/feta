@@ -11,30 +11,46 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { getSyllabus, toISODate } from "@/data";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
 export default function AdminGuestLecturesPage() {
   const {
-    batches,
-    students,
-    guestLectures,
-    supportTickets,
+    batches: allBatches,
+    students: allStudents,
+    guestLectures: allGuestLectures,
+    supportTickets: allSupportTickets,
+    activeFaculty,
     addGuestLecture,
     toggleGuestLectureAttendance,
     deleteGuestLecture,
     updateSupportTicket,
   } = useLMS();
 
+  // Viewing as a trainer: only their batches, those batches' students and their tickets.
+  const batches = activeFaculty
+    ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
+    : allBatches;
+  const batchIds = new Set(batches.map((b) => b._id));
+  const students = activeFaculty ? allStudents.filter((s) => batchIds.has(s.batchId)) : allStudents;
+  const studentIds = new Set(students.map((s) => s._id));
+  const guestLectures = activeFaculty
+    ? allGuestLectures.filter((g) => batchIds.has(g.batchId))
+    : allGuestLectures;
+  const supportTickets = activeFaculty
+    ? allSupportTickets.filter((t) => studentIds.has(t.studentId))
+    : allSupportTickets;
+
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
     courseId: "course_03_expert",
-    batchId: batches[0]?._id || "batch_feta_01",
+    batchId: batches[0]?._id || "",
     dayNumber: 76,
     title: "",
     speakerName: "",
     speakerRole: "",
-    scheduledDate: new Date().toISOString().slice(0, 10),
+    scheduledDate: toISODate(new Date()),
   });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
@@ -43,13 +59,19 @@ export default function AdminGuestLecturesPage() {
   const [replyText, setReplyText] = useState("");
   const [replyStatus, setReplyStatus] = useState<"scheduled" | "resolved">("resolved");
 
+  // The lecture belongs to the course the chosen batch teaches; its day must fit that course.
+  const formBatch = batches.find((b) => b._id === form.batchId);
+  const formCourseId = formBatch?.assignedCourseIds?.[0] ?? form.courseId;
+  const maxDay = getSyllabus(formCourseId)?.totalDays ?? 90;
+
   const handleAddLecture = (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors = {
       title: validateRequired(form.title, "Lecture title"),
       speakerName: validateRequired(form.speakerName, "Speaker name"),
       speakerRole: validateRequired(form.speakerRole, "Speaker role"),
-      dayNumber: validateNumberRange(Number(form.dayNumber), 1, 90, "Day number"),
+      dayNumber: validateNumberRange(Number(form.dayNumber), 1, maxDay, "Day number"),
+      batchId: formBatch ? null : "Choose a batch",
     };
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) {
@@ -58,6 +80,7 @@ export default function AdminGuestLecturesPage() {
     }
     addGuestLecture({
       ...form,
+      courseId: formCourseId,
       dayNumber: Number(form.dayNumber),
       title: form.title.trim(),
       speakerName: form.speakerName.trim(),
@@ -66,12 +89,12 @@ export default function AdminGuestLecturesPage() {
     setCreateOpen(false);
     setForm({
       courseId: "course_03_expert",
-      batchId: batches[0]?._id || "batch_feta_01",
+      batchId: batches[0]?._id || "",
       dayNumber: 76,
       title: "",
       speakerName: "",
       speakerRole: "",
-      scheduledDate: new Date().toISOString().slice(0, 10),
+      scheduledDate: toISODate(new Date()),
     });
     toast.success("Guest lecture scheduled!");
   };
@@ -263,7 +286,7 @@ export default function AdminGuestLecturesPage() {
                 <Input
                   type="number"
                   min={1}
-                  max={90}
+                  max={maxDay}
                   value={form.dayNumber}
                   onChange={(e) => setForm({ ...form, dayNumber: Number(e.target.value) })}
                 />

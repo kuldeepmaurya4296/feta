@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { Command } from "cmdk";
 import { useLMS } from "@/context/LMSContext";
+import { toISODate } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { Avatar } from "@/components/shared/Avatar";
 import { BrandLoader } from "@/components/shared/BrandLoader";
@@ -274,7 +275,7 @@ export function AppShell({
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement("a");
                   a.href = url;
-                  a.download = `feta-lms-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                  a.download = `feta-lms-backup-${toISODate(new Date())}.json`;
                   a.click();
                   URL.revokeObjectURL(url);
                   toast.success("LMS backup JSON exported!");

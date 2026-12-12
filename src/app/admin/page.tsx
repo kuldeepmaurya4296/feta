@@ -139,7 +139,9 @@ export default function AdminDashboardPage() {
               {activeFaculty ? `Hello, ${activeFaculty.name.split(" ")[0]}` : "FETA Admin Dashboard"}
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Manage students, fees, daily attendance, courses & module unlocks.
+              {activeFaculty
+                ? "Your batches, students, daily attendance and practical reviews."
+                : "Manage students, fees, daily attendance, courses & module unlocks."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -161,7 +163,10 @@ export default function AdminDashboardPage() {
             index={0}
             title="Total Students"
             value={students.length}
-            subtitle={`${batches.filter((b) => b.status === "active").length} active batches`}
+            subtitle={(() => {
+              const n = batches.filter((b) => b.status === "active").length;
+              return `${n} active batch${n === 1 ? "" : "es"}`;
+            })()}
             icon={Users}
             trend="FETA 30/60/90-Day"
             accent="teal"

@@ -267,6 +267,7 @@ function DynamicCurriculumSidebar({
 function LessonViewerContent() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { courses, activeStudent, isStudentEnrolledInCourse, hydrated } = useLMS();
   const course = courses.find((c) => c._id === params.courseId);
   const enrolled = course ? isStudentEnrolledInCourse(activeStudent._id, course._id) : false;
@@ -298,7 +299,13 @@ function LessonViewerContent() {
       </AppShell>
     );
   }
-  return <LessonViewerInner key={`${course._id}-${activeStudent._id}`} course={course} />;
+  // A new ?lesson= link (notification, Today plan) opens that lesson even when this course is already open.
+  return (
+    <LessonViewerInner
+      key={`${course._id}-${activeStudent._id}-${searchParams.get("lesson") ?? ""}`}
+      course={course}
+    />
+  );
 }
 
 function LessonViewerInner({ course }: { course: Course }) {
@@ -374,7 +381,12 @@ function LessonViewerInner({ course }: { course: Course }) {
   // Start at ?lesson= (from course details), else where a recorded lesson was left, else the first open step.
   const startAt = (() => {
     const requested = searchParams.get("lesson");
-    const fromUrl = requested ? orderedSteps.find((o) => o.lesson._id === requested) : undefined;
+    // In sequential courses a link can't skip ahead of the student's first open step.
+    const fromUrl = requested
+      ? orderedSteps.find(
+          (o) => o.lesson._id === requested && (!isSequential || unlockedStepKeys.has(o.step.key))
+        )
+      : undefined;
     if (fromUrl) return { lessonId: fromUrl.lesson._id, step: fromUrl.step.type };
     const saved = Object.entries(activeStudent.lessonProgress ?? {})
       .filter(([id]) => courseLessons.some((l) => l._id === id))
@@ -631,7 +643,7 @@ function LessonViewerInner({ course }: { course: Course }) {
                     <div className="space-y-2">
                       {currentLesson.preQuiz.options.map((opt, idx) => (
                         <button
-                          key={opt}
+                          key={idx}
                           type="button"
                           onClick={() => setPreQuizChoice(idx)}
                           className={cn(

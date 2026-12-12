@@ -13,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Student, getBatchDayNumber, getCurriculumDay, getSyllabus } from "@/data";
+import { Student, getBatchDayNumber, getCurriculumDay, getSyllabus, toISODate } from "@/data";
 import { downloadCsv, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -34,7 +34,7 @@ export default function AdminAttendancePage() {
 
   const [viewMode, setViewMode] = useState<"daily" | "register">("daily");
   const [batchId, setBatchId] = useState(batches[0]?._id || "batch_feta_01");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => toISODate(new Date()));
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
 
@@ -222,7 +222,12 @@ export default function AdminAttendancePage() {
                 <Input
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  max={toISODate(new Date())}
+                  // Attendance is for today or earlier; ignore a cleared or future date.
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v && v <= toISODate(new Date())) setDate(v);
+                  }}
                   className="w-44"
                 />
               </div>

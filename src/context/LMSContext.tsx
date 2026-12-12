@@ -532,7 +532,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const regBatch = state.batches.find((b) => b._id === input.batchId);
     const rollYear = (regBatch?.startDate || new Date().toISOString()).slice(0, 4);
     const rollNo = nextSequence(state.students.map((s) => s.rollNo), `FETA-${rollYear}-`, 0, 3);
-    const id = `stu_${Date.now()}`;
+    const id = timeId("stu");
     const colors = ["bg-teal-600", "bg-emerald-600", "bg-cyan-600", "bg-slate-700"];
     const student: Student = {
       _id: id,
@@ -552,7 +552,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       batchId: input.batchId,
       status: "active",
       totalFee: input.totalFee,
-      joinedAt: new Date().toISOString().slice(0, 10),
+      joinedAt: toISODate(new Date()),
       completedLessonIds: [],
       completedStepIds: [],
       unlockedModuleOverrides: [],
@@ -566,7 +566,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const targetCourseId =
       input.courseId || regBatch?.assignedCourseIds?.[0] || state.courses[0]?._id || "";
     const enrollment: Enrollment = {
-      _id: `enr_${Date.now()}`,
+      _id: timeId("enr"),
       studentId: id,
       courseId: targetCourseId,
       enrolledAt: new Date().toISOString(),
@@ -581,7 +581,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     let newPayment: FeePayment | null = null;
     if (input.initialPayment > 0) {
       newPayment = {
-        _id: `fee_${Date.now()}`,
+        _id: timeId("fee"),
         receiptNo: enrollment.receiptNo,
         studentId: id,
         courseId: targetCourseId,
@@ -593,7 +593,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         mode: input.paymentMode,
         referenceId: `${input.paymentMode.toUpperCase().replace(/\s+/g, "")}-${Math.floor(100000 + Math.random() * 900000)}`,
         note: input.initialPayment >= input.totalFee ? "Full Course Fee (at registration)" : "Admission Registration Fee",
-        paidAt: new Date().toISOString().slice(0, 10),
+        paidAt: toISODate(new Date()),
         createdAt: new Date().toISOString(),
       };
     }
@@ -625,6 +625,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           ...updated[idx],
           source: "manual",
           status,
+          markedBy: viewerTag(prev),
           dayNumber: meta?.dayNumber ?? updated[idx].dayNumber,
           topicTitle: meta?.topicTitle ?? updated[idx].topicTitle,
         };
@@ -982,7 +983,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       feeReminders: [
-        { ...input, _id: `rem_${Date.now()}_${input.studentId}`, sentAt: new Date().toISOString() },
+        { ...input, _id: timeId(`rem_${input.studentId}`), sentAt: new Date().toISOString() },
         ...prev.feeReminders,
       ],
     }));
@@ -1062,7 +1063,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       .replace(/(^-|-$)/g, "");
     const course: Course = {
       ...input,
-      _id: `course_${Date.now()}`,
+      _id: timeId("course"),
       slug,
       createdAt: new Date().toISOString(),
     };
@@ -1212,6 +1213,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }
     if (mod.unlockRule === "quiz_gated" && mod.prerequisiteModuleId) {
       const prereq = state.modules.find((m) => m._id === mod.prerequisiteModuleId);
+      // The prerequisite module (or its quiz) is gone: nothing left to pass.
+      const prereqHasQuiz = state.quizzes.some(
+        (q) => q.moduleId === mod.prerequisiteModuleId && q.questions.length > 0
+      );
+      if (!prereq || !prereqHasQuiz) {
+        return { unlocked: true, reason: "Previous module has no quiz" };
+      }
       const passed = state.quizAttempts.some(
         (qa) =>
           qa.studentId === studentId &&
@@ -1254,10 +1262,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     quiz.questions.forEach((q, idx) => {
       if (answers[idx] === q.correctIndex) score += 1;
     });
-    const percentage = Math.round((score / quiz.questions.length) * 100);
+    const percentage = quiz.questions.length ? Math.round((score / quiz.questions.length) * 100) : 0;
     const passed = percentage >= quiz.passingScore;
     const attempt: QuizAttempt = {
-      _id: `qa_${Date.now()}`,
+      _id: timeId("qa"),
       studentId,
       quizId,
       moduleId: quiz.moduleId,
@@ -1291,7 +1299,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     notes: string;
   }) => {
     const submission: PracticalSubmission = {
-      _id: `sub_${Date.now()}`,
+      _id: timeId("sub"),
       ...input,
       status: "pending",
       submittedAt: new Date().toISOString(),
@@ -1425,7 +1433,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     checkedItems: string[];
   }) => {
     const result: AssessmentResult = {
-      _id: `ares_${Date.now()}`,
+      _id: timeId("ares"),
       ...input,
       gradedAt: new Date().toISOString(),
     };
@@ -1443,7 +1451,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const gl: GuestLecture = {
       ...input,
-      _id: `gl_${Date.now()}`,
+      _id: timeId("gl"),
       attendedStudentIds: [],
       createdAt: new Date().toISOString(),
     };
@@ -1479,7 +1487,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   ) => {
     const ticket: SupportTicket = {
       ...input,
-      _id: `sup_${Date.now()}`,
+      _id: timeId("sup"),
       status: "open",
       createdAt: new Date().toISOString(),
     };
@@ -1508,7 +1516,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   }) => {
     const receiptNo = nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000);
     const enrollment: Enrollment = {
-      _id: `enr_${Date.now()}`,
+      _id: timeId("enr"),
       studentId: input.studentId,
       courseId: input.courseId,
       enrolledAt: new Date().toISOString(),
@@ -1525,7 +1533,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     };
     const course = state.courses.find((c) => c._id === input.courseId);
     const payment: FeePayment = {
-      _id: `fee_${Date.now()}`,
+      _id: timeId("fee"),
       receiptNo,
       studentId: input.studentId,
       courseId: input.courseId,
@@ -1537,7 +1545,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       mode: input.paymentMode,
       referenceId: `${input.paymentMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
       note: `Course Purchase: ${course?.title || input.courseId}`,
-      paidAt: new Date().toISOString().slice(0, 10),
+      paidAt: toISODate(new Date()),
       createdAt: new Date().toISOString(),
     };
 
@@ -1560,7 +1568,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       assignedCourseIds: input.assignedCourseIds?.length
         ? input.assignedCourseIds
         : ["course_03_expert"],
-      _id: `batch_${Date.now()}`,
+      _id: timeId("batch"),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, batches: [batch, ...prev.batches] }));
@@ -1602,7 +1610,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     explanation: string;
   }) => {
     const newQ = {
-      _id: `q_${Date.now()}`,
+      _id: timeId("q"),
       question: input.question,
       options: input.options,
       correctIndex: input.correctIndex,
@@ -1622,7 +1630,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       }
       const mod = prev.modules.find((m) => m._id === input.moduleId);
       const newQuiz: Quiz = {
-        _id: `quiz_${Date.now()}`,
+        _id: timeId("quiz"),
         courseId: input.courseId,
         moduleId: input.moduleId,
         title: `${mod?.title || "Module"} Assessment`,
@@ -1716,12 +1724,22 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteModule = (moduleId: string) => {
-    setState((prev) => ({
+    setState((prev) => {
+      const removed = prev.modules.find((m) => m._id === moduleId);
+      return {
       ...prev,
-      modules: prev.modules.filter((m) => m._id !== moduleId),
+      // Modules gated on the deleted one now follow its own prerequisite.
+      modules: prev.modules
+        .filter((m) => m._id !== moduleId)
+        .map((m) =>
+          m.prerequisiteModuleId === moduleId
+            ? { ...m, prerequisiteModuleId: removed?.prerequisiteModuleId }
+            : m
+        ),
       lessons: prev.lessons.filter((l) => l.moduleId !== moduleId),
       quizzes: prev.quizzes.filter((q) => q.moduleId !== moduleId),
-    }));
+      };
+    });
   };
 
   const updateQuizQuestion = (
@@ -1804,7 +1822,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const addAnnouncement = (input: Omit<Announcement, "_id" | "createdAt">) => {
     const item: Announcement = {
       ...input,
-      _id: `ann_${Date.now()}`,
+      _id: timeId("ann"),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({
@@ -1817,7 +1835,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const addReel = (input: Omit<Reel, "_id" | "createdAt">) => {
     const item: Reel = {
       ...input,
-      _id: `reel_${Date.now()}`,
+      _id: timeId("reel"),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, reels: [item, ...prev.reels] }));
@@ -1860,7 +1878,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const addFaq = (input: Omit<FAQItem, "_id" | "createdAt">) => {
     const item: FAQItem = {
       ...input,
-      _id: `faq_${Date.now()}`,
+      _id: timeId("faq"),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, faqs: [...prev.faqs, item] }));
@@ -1887,7 +1905,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const addRoadmapStep = (input: Omit<RoadmapStep, "_id" | "createdAt">) => {
     const item: RoadmapStep = {
       ...input,
-      _id: `road_${Date.now()}`,
+      _id: timeId("road"),
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, roadmap: [...prev.roadmap, item] }));
@@ -2031,7 +2049,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       netFee,
       paid,
       due,
-      status: due === 0 && netFee > 0 ? "paid" : paid > 0 ? "partial" : "unpaid",
+      // A ₹0 course (free or full scholarship) counts as paid.
+      status: due === 0 ? "paid" : paid > 0 ? "partial" : "unpaid",
       payments,
     };
   };
@@ -2114,6 +2133,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       (x) => x.studentId === studentId && courseModuleIds.has(x.moduleId)
     );
     const openSubs = subs.filter((x) => x.status !== "approved").length;
+    // Courses built without quizzes or practical tasks don't block the certificate on them.
+    const hasPracticals = (lessonsByCourse.get(targetId) || []).some((l) => Boolean(l.practicalPrompt));
 
     const checks: CertificateCheck[] = [
       ...(course && requiresAttendance(course)
@@ -2129,15 +2150,17 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       {
         key: "quizzes",
         label: "All module quizzes passed",
-        met: quizModules.length > 0 && passed === quizModules.length,
-        detail: `${passed} of ${quizModules.length} passed`,
+        met: passed === quizModules.length,
+        detail: quizModules.length === 0 ? "No quizzes in this course" : `${passed} of ${quizModules.length} passed`,
       },
       {
         key: "practicals",
         label: "Practicals completed & approved",
-        met: subs.length > 0 && openSubs === 0,
+        met: hasPracticals ? subs.length > 0 && openSubs === 0 : openSubs === 0,
         detail:
-          subs.length === 0
+          !hasPracticals && subs.length === 0
+            ? "No practicals in this course"
+            : subs.length === 0
             ? "Nothing submitted yet"
             : openSubs === 0
             ? `${subs.length} approved`
@@ -2146,8 +2169,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       {
         key: "fees",
         label: "Course fees cleared",
-        met: fee.netFee > 0 && fee.due === 0,
-        detail: fee.due === 0 ? "All paid" : `₹${fee.due.toLocaleString("en-IN")} pending`,
+        met: fee.due === 0,
+        detail: fee.netFee === 0 ? "No fee for this course" : fee.due === 0 ? "All paid" : `₹${fee.due.toLocaleString("en-IN")} pending`,
       },
     ];
     const metCount = checks.filter((c) => c.met).length;
@@ -2155,7 +2178,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       courseId: targetId || undefined,
       checks,
       // An issued certificate stays valid even if data changes later.
-      eligible: Boolean(certificate) || metCount === checks.length,
+      // Without an enrolled course there is nothing to certify.
+      eligible:
+        Boolean(certificate) ||
+        (Boolean(course) && isStudentEnrolledInCourse(studentId, targetId) && metCount === checks.length),
       metCount,
       certificate,
     };

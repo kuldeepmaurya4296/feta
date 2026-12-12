@@ -9,7 +9,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Avatar } from "@/components/shared/Avatar";
 import { useLMS } from "@/context/LMSContext";
-import { EmploymentType, Faculty, FacultyStatus } from "@/data";
+import { EmploymentType, Faculty, FacultyStatus, toISODate } from "@/data";
 import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +53,7 @@ const emptyForm = (): FormState => ({
   linkedinUrl: "",
   employmentType: "full_time",
   status: "active",
-  joinedAt: new Date().toISOString().slice(0, 10),
+  joinedAt: toISODate(new Date()),
   weeklyHours: undefined,
 });
 

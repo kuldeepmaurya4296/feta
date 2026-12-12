@@ -45,16 +45,21 @@ export default function AdminStudentsPage() {
 
   const filtered = students.filter((s) => {
     const matchBatch = batchFilter === "all" || s.batchId === batchFilter;
-    const q = debouncedQuery.toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     const matchQ =
-      s.name.toLowerCase().includes(q) || s.rollNo.toLowerCase().includes(q) || s.phone.includes(debouncedQuery);
+      s.name.toLowerCase().includes(q) ||
+      s.rollNo.toLowerCase().includes(q) ||
+      s.email.toLowerCase().includes(q) ||
+      s.phone.replace(/\s/g, "").includes(q.replace(/\s/g, ""));
     const flags = getStudentRiskFlags(s._id);
     const matchFlag =
       flagFilter === "all" || (flagFilter === "any" ? flags.length > 0 : flags.some((f) => f.key === flagFilter));
     return matchBatch && matchQ && matchFlag;
   });
   const pageSize = 10;
-  const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
+  // Deleting the last row of the last page must not leave an empty page.
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <AppShell portal="admin">
@@ -239,7 +244,7 @@ export default function AdminStudentsPage() {
             </tbody>
           </table>
         </div>
-        <PaginationBar page={page} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
+        <PaginationBar page={currentPage} totalItems={filtered.length} pageSize={pageSize} onPageChange={setPage} />
       </div>
 
       <AddStudentForm open={regOpen} onOpenChange={setRegOpen} />

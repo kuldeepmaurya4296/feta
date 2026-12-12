@@ -43,6 +43,7 @@ import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
 import { FeePayment, getCourseFormat, paymentCategory, paymentStatus, requiresAttendance, Student } from "@/data";
 import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
+import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 
 const TABS = [
   { key: "", label: "Overview" },
@@ -862,8 +863,31 @@ function Student360Content() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!editForm.name.trim()) return toast.error("Name is required.");
-                updateStudent(student._id, { ...editForm, photoUrl: editForm.photoUrl || undefined });
+                const err =
+                  validateRequired(editForm.name, "Name") ||
+                  validateIndianPhone(editForm.phone) ||
+                  validateEmail(editForm.email, false) ||
+                  (editForm.guardianPhone?.trim() ? validateIndianPhone(editForm.guardianPhone) : null);
+                if (err) return toast.error(err);
+                const digits = editForm.phone.replace(/\D/g, "").slice(-10);
+                const email = editForm.email.trim().toLowerCase();
+                const dup = students.find(
+                  (s) =>
+                    s._id !== student._id &&
+                    (s.phone.replace(/\D/g, "").slice(-10) === digits || (email && s.email.toLowerCase() === email))
+                );
+                if (dup) return toast.error(`That phone or email belongs to ${dup.name} (${dup.rollNo}).`);
+                if (editForm.batchId && editForm.batchId !== student.batchId) {
+                  const target = batches.find((b) => b._id === editForm.batchId);
+                  const taken = students.filter((s) => s.batchId === editForm.batchId).length;
+                  if (target && taken >= target.capacity) return toast.error(`${target.name} is full (${target.capacity} seats).`);
+                }
+                updateStudent(student._id, {
+                  ...editForm,
+                  name: editForm.name.trim(),
+                  email: editForm.email.trim(),
+                  photoUrl: editForm.photoUrl || undefined,
+                });
                 setEditOpen(false);
                 toast.success("Student profile updated");
               }}

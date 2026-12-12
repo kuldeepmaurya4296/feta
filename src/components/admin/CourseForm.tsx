@@ -618,7 +618,7 @@ export function CourseForm({
 
             <aside className="hidden space-y-2 lg:block">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Card preview</p>
-              <div className="pointer-events-none">
+              <div className="pointer-events-none" inert>
                 <CourseCard course={preview} categories={categories} href="#" showPrice statusLabel={form.published ? undefined : "Draft"} />
               </div>
               {trainers.length > 0 && (

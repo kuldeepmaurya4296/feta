@@ -26,9 +26,11 @@ export function CheckoutModal({
   course: Course | null;
   onSuccess?: (receiptNo: string) => void;
 }) {
-  const { activeStudent, purchaseCourse } = useLMS();
+  const { activeStudent, purchaseCourse, isStudentEnrolledInCourse } = useLMS();
   const [coupon, setCoupon] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(0);
+  // The code that was actually applied (the text box may be edited afterwards).
+  const [appliedCode, setAppliedCode] = useState("");
   const [mode, setMode] = useState<PaymentMode>("UPI");
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -42,24 +44,41 @@ export function CheckoutModal({
     const code = coupon.trim().toUpperCase();
     if (code === "FETA20") {
       setAppliedDiscount(20);
+      setAppliedCode(code);
       toast.success("Coupon FETA20 applied! 20% instant discount.");
     } else if (code === "FAKHRI10") {
       setAppliedDiscount(10);
+      setAppliedCode(code);
       toast.success("Coupon FAKHRI10 applied! 10% instant discount.");
     } else {
       setAppliedDiscount(0);
+      setAppliedCode("");
       toast.error("Try demo coupon: FETA20 or FAKHRI10");
     }
   };
 
+  const resetForm = () => {
+    setCoupon("");
+    setAppliedDiscount(0);
+    setAppliedCode("");
+    setConfirmOpen(false);
+  };
+
   const handleCheckout = () => {
+    if (isStudentEnrolledInCourse(activeStudent._id, course._id)) {
+      toast.info(`${activeStudent.name} is already enrolled in ${course.title}.`);
+      resetForm();
+      onOpenChange(false);
+      return;
+    }
     const { payment } = purchaseCourse({
       studentId: activeStudent._id,
       courseId: course._id,
       amount: finalAmount,
       paymentMode: mode,
-      couponUsed: appliedDiscount > 0 ? coupon.toUpperCase() : undefined,
+      couponUsed: appliedDiscount > 0 ? appliedCode : undefined,
     });
+    resetForm();
     onOpenChange(false);
     onSuccess?.(payment.receiptNo);
   };
@@ -68,11 +87,7 @@ export function CheckoutModal({
     <Dialog
       open={open}
       onOpenChange={(v) => {
-        if (!v) {
-          setCoupon("");
-          setAppliedDiscount(0);
-          setConfirmOpen(false);
-        }
+        if (!v) resetForm();
         onOpenChange(v);
       }}
     >

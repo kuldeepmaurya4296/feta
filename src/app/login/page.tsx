@@ -18,7 +18,7 @@ import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { students, setActiveStudentId, setRole } = useLMS();
+  const { students, setActiveStudentId, setRole, setAdminViewerId } = useLMS();
   const [identifier, setIdentifier] = useState(students[0]?.rollNo || "");
   const [error, setError] = useState("");
   const [password, setPassword] = useState("feta2027");
@@ -30,6 +30,8 @@ export default function LoginPage() {
     e.preventDefault();
     if (mode === "admin") {
       setRole("admin");
+      // A fresh admin sign-in starts as FETA Admin, not a trainer left in "Viewing as".
+      setAdminViewerId("admin");
       toast.success("Signed in as FETA Admin");
       router.push("/admin");
       return;

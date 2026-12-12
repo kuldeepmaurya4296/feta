@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -18,10 +18,20 @@ import { cn } from "@/lib/utils";
 function ModuleQuizArenaContent() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt, isStudentEnrolledInCourse, hydrated } = useLMS();
+  const {
+    quizzes,
+    modules,
+    quizAttempts,
+    activeStudent,
+    submitQuizAttempt,
+    isStudentEnrolledInCourse,
+    isModuleUnlockedForStudent,
+    hydrated,
+  } = useLMS();
   const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
 
-  const quiz = quizzes.find((q) => q.moduleId === params.moduleId);
+  // A quiz whose questions were all deleted counts as "no quiz yet".
+  const quiz = quizzes.find((q) => q.moduleId === params.moduleId && q.questions.length > 0);
   const mod = modules.find((m) => m._id === params.moduleId);
   const enrolled = mod ? isStudentEnrolledInCourse(activeStudent._id, mod.courseId) : false;
 
@@ -52,8 +62,17 @@ function ModuleQuizArenaContent() {
   const [secondsLeft, setSecondsLeft] = useState(
     (quiz?.timeLimitMinutes || 10) * 60
   );
+  // Saved data loads after the first render: restart the clock once the real quiz settings are known.
+  const timerKey = hydrated && quiz ? `${quiz._id}:${quiz.timeLimitMinutes}` : null;
+  const [prevTimerKey, setPrevTimerKey] = useState<string | null>(null);
+  if (timerKey !== prevTimerKey) {
+    setPrevTimerKey(timerKey);
+    setSecondsLeft((quiz?.timeLimitMinutes || 10) * 60);
+  }
+  const moduleLock = mod ? isModuleUnlockedForStudent(mod._id, activeStudent._id) : undefined;
+  const locked = Boolean(moduleLock && !moduleLock.unlocked);
 
-  const handleFinish = useCallback(() => {
+  const handleFinish = () => {
     if (!quiz) return;
     const { attempt, unlockedNextModule } = submitQuizAttempt(
       activeStudent._id,
@@ -73,22 +92,28 @@ function ModuleQuizArenaContent() {
     } else {
       toast.warning(`Scored ${attempt.percentage}%. Need ${quiz.passingScore}% to pass.`);
     }
-  }, [quiz, submitQuizAttempt, activeStudent._id, answers]);
+  };
 
+  const timerRunning = Boolean(hydrated && quiz && enrolled && !locked && !attemptsExhausted && !result);
+  const finishRef = useRef(handleFinish);
   useEffect(() => {
-    if (!quiz || result || !enrolled) return;
-    const timer = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          handleFinish();
-          return 0;
-        }
-        return prev - 1;
-      });
+    finishRef.current = handleFinish;
+  });
+  // One tick per second. Time up submits once, from the timeout (never inside a state updater,
+  // which React may run twice).
+  useEffect(() => {
+    if (!timerRunning) return;
+    const t = setTimeout(() => {
+      if (secondsLeft <= 1) {
+        setSecondsLeft(0);
+        setConfirmQuizOpen(false);
+        finishRef.current();
+      } else {
+        setSecondsLeft(secondsLeft - 1);
+      }
     }, 1000);
-    return () => clearInterval(timer);
-  }, [quiz, result, handleFinish, enrolled]);
+    return () => clearTimeout(t);
+  }, [timerRunning, secondsLeft]);
 
   if (!quiz || !mod) {
     return (
@@ -107,6 +132,24 @@ function ModuleQuizArenaContent() {
     return (
       <AppShell portal="student">
         <p className="p-8 text-sm text-slate-500">Opening course preview…</p>
+      </AppShell>
+    );
+  }
+
+  if (locked && !result) {
+    return (
+      <AppShell portal="student">
+        <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center space-y-4 dark:border-amber-900/60 dark:bg-slate-900">
+          <Badge variant="warning">Module locked</Badge>
+          <h1 className="text-xl font-extrabold">{mod.title}</h1>
+          <p className="text-xs text-slate-500">{moduleLock?.reason}</p>
+          <Link
+            href={`/student/learn/${mod.courseId}`}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Back to Course
+          </Link>
+        </div>
       </AppShell>
     );
   }
@@ -211,7 +254,7 @@ function ModuleQuizArenaContent() {
                     const selected = answers[step] === idx;
                     return (
                       <button
-                        key={opt}
+                        key={idx}
                         type="button"
                         onClick={() => selectOption(idx)}
                         className={cn(

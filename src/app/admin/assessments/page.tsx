@@ -18,12 +18,25 @@ import { toast } from "sonner";
 export default function AdminAssessmentsPage() {
   const {
     courses,
-    students,
-    assessments,
+    students: allStudents,
+    batches,
+    activeFaculty,
+    assessments: allAssessments,
     assessmentResults,
     gradeAssessment,
     getStudentCourseIds,
   } = useLMS();
+
+  // Viewing as a trainer: only their batches' students and those batches' courses.
+  const myBatches = activeFaculty
+    ? batches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
+    : batches;
+  const myBatchIds = new Set(myBatches.map((b) => b._id));
+  const myCourseIds = new Set(myBatches.flatMap((b) => b.assignedCourseIds ?? []));
+  const students = activeFaculty ? allStudents.filter((s) => myBatchIds.has(s.batchId)) : allStudents;
+  const assessments = activeFaculty
+    ? allAssessments.filter((a) => myCourseIds.has(a.courseId))
+    : allAssessments;
 
   const [selectedAssessmentId, setSelectedAssessmentId] = useState(
     assessments[0]?._id || ""
