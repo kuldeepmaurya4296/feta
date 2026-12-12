@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   BookOpen,
   CalendarCheck,
@@ -88,6 +89,7 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const prefersReduced = useReducedMotion();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const {
@@ -403,7 +405,14 @@ export function AppShell({
                 </Button>
               </div>
             ) : (
-              children
+              <motion.div
+                key={pathname}
+                initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: prefersReduced ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {children}
+              </motion.div>
             )
           ) : (
             <div aria-busy="true" aria-label="Loading">
