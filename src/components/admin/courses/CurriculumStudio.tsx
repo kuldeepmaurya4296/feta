@@ -1,0 +1,468 @@
+"use client";
+
+import { useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FileText,
+  HelpCircle,
+  Layers,
+  Lock,
+  Pencil,
+  Plus,
+  Trash2,
+  Unlock,
+  Video,
+} from "lucide-react";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { ModuleForm } from "@/components/admin/ModuleForm";
+import { LessonForm } from "@/components/admin/LessonForm";
+import { QuizManagerDialog } from "@/components/admin/courses/QuizManagerDialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Select } from "@/components/ui/input";
+import { useLMS } from "@/context/LMSContext";
+import { Course, CourseModule, Lesson, UnlockRule } from "@/data";
+import { getLessonSteps } from "@/lib/utils";
+
+export function CurriculumStudio({
+  course,
+  canEdit,
+  initialQuizModuleId = null,
+}: {
+  course: Course;
+  canEdit: boolean;
+  initialQuizModuleId?: string | null;
+}) {
+  const {
+    modules,
+    lessons,
+    quizzes,
+    addModule,
+    deleteModule,
+    updateModule,
+    updateModuleRule,
+    addLesson,
+    updateLesson,
+    deleteLesson,
+  } = useLMS();
+
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+  const [moduleModal, setModuleModal] = useState(false);
+  const [editingModule, setEditingModule] = useState<CourseModule | null>(null);
+  const [lessonModal, setLessonModal] = useState(false);
+  const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  const [lessonModuleId, setLessonModuleId] = useState("");
+  const [quizManagerModId, setQuizManagerModId] = useState<string | null>(initialQuizModuleId);
+  const [confirmState, setConfirmState] = useState<{
+    open: boolean;
+    title: string;
+    description: string;
+    onConfirm: () => void;
+  }>({ open: false, title: "", description: "", onConfirm: () => {} });
+
+  const courseModules = modules
+    .filter((m) => m.courseId === course._id)
+    .sort((a, b) => a.order - b.order);
+
+  const openCreateModule = () => {
+    setEditingModule(null);
+    setModuleModal(true);
+  };
+  const openEditModule = (m: CourseModule) => {
+    setEditingModule(m);
+    setModuleModal(true);
+  };
+  const openCreateLesson = (modId?: string) => {
+    const targetModId = modId || courseModules[0]?._id || "";
+    if (!targetModId) {
+      toast.error("Please add a module first.");
+      return;
+    }
+    setEditingLesson(null);
+    setLessonModuleId(targetModId);
+    setLessonModal(true);
+  };
+  const openEditLesson = (l: Lesson) => {
+    setEditingLesson(l);
+    setLessonModuleId(l.moduleId);
+    setLessonModal(true);
+  };
+
+  const moveModule = (index: number, dir: -1 | 1) => {
+    const a = courseModules[index];
+    const b = courseModules[index + dir];
+    if (!a || !b) return;
+    updateModule(a._id, { order: b.order });
+    updateModule(b._id, { order: a.order });
+  };
+  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => {
+    const a = list[index];
+    const b = list[index + dir];
+    if (!a || !b) return;
+    updateLesson(a._id, { order: b.order });
+    updateLesson(b._id, { order: a.order });
+  };
+  const duplicateModule = (m: CourseModule) => {
+    const modLessons = lessons
+      .filter((l) => l.moduleId === m._id)
+      .sort((a, b) => a.order - b.order);
+    const created = addModule({
+      courseId: m.courseId,
+      title: `${m.title} (copy)`,
+      dayRange: m.dayRange,
+      description: m.description,
+      order: courseModules.length + 1,
+      unlockRule: m.unlockRule,
+      passingScore: m.passingScore,
+      prerequisiteModuleId: m.prerequisiteModuleId,
+    });
+    modLessons.forEach((l, i) => {
+      const { _id, createdAt, ...rest } = l;
+      void _id;
+      void createdAt;
+      addLesson({
+        ...rest,
+        moduleId: created._id,
+        order: i + 1,
+        status: "draft",
+      });
+    });
+    toast.success(`Module copied with ${modLessons.length} draft lesson(s)`);
+  };
+  const duplicateLesson = (l: Lesson, count: number) => {
+    const { _id, createdAt, ...rest } = l;
+    void _id;
+    void createdAt;
+    addLesson({ ...rest, title: `${l.title} (copy)`, order: count + 1, status: "draft" });
+    toast.success("Lesson copied as a draft");
+  };
+
+  const allExpanded =
+    courseModules.length > 0 &&
+    courseModules.every((m, idx) => expandedModules[m._id] ?? idx === 0);
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="border-b border-slate-100 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {canEdit ? (
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={openCreateModule}>
+                  <Layers className="h-3.5 w-3.5" /> + Add Module
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => openCreateLesson()}>
+                  <Video className="h-3.5 w-3.5 text-teal-600" /> + Add Lesson
+                </Button>
+              </div>
+            ) : (
+              <Badge variant="secondary">Read-only · only FETA Admin edits curriculum</Badge>
+            )}
+            {courseModules.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  const next: Record<string, boolean> = { ...expandedModules };
+                  courseModules.forEach((m) => {
+                    next[m._id] = !allExpanded;
+                  });
+                  setExpandedModules(next);
+                }}
+              >
+                {allExpanded ? "Collapse All" : "Expand All"}
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+
+        <CardContent className="p-4 sm:p-5 space-y-4">
+          {courseModules.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-xs text-slate-500 dark:border-slate-800">
+              No modules yet. Click <strong>+ Add Module</strong> above to start.
+            </div>
+          ) : (
+            courseModules.map((mod, modIdx) => {
+              const modLessons = lessons
+                .filter((l) => l.moduleId === mod._id)
+                .sort((a, b) => a.order - b.order);
+              const qCount = quizzes.find((q) => q.moduleId === mod._id)?.questions.length || 0;
+              const isExpanded = expandedModules[mod._id] ?? modIdx === 0;
+
+              return (
+                <div
+                  key={mod._id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                >
+                  {/* Spacious two-part module header so title never squishes */}
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedModules((prev) => ({
+                          ...prev,
+                          [mod._id]: !isExpanded,
+                        }))
+                      }
+                      className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer group"
+                    >
+                      <span className="mt-0.5 rounded-md p-1 text-slate-500 group-hover:bg-slate-200/70 group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:bg-slate-800">
+                        {isExpanded ? (
+                          <ChevronDown className="h-4 w-4" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-extrabold text-sm sm:text-base text-slate-900 dark:text-white leading-snug">
+                          {mod.title}
+                        </h3>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800 dark:bg-teal-950 dark:text-teal-300">
+                            {mod.dayRange}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {modLessons.length} Lessons · {qCount} Quiz Qs
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+
+                    {canEdit ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={modIdx === 0}
+                          onClick={() => moveModule(modIdx, -1)}
+                          aria-label={`Move ${mod.title} up`}
+                          className="rounded-lg p-2 sm:p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={modIdx === courseModules.length - 1}
+                          onClick={() => moveModule(modIdx, 1)}
+                          aria-label={`Move ${mod.title} down`}
+                          className="rounded-lg p-2 sm:p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        {mod.unlockRule === "open" ? (
+                          <Unlock className="h-4 w-4 text-emerald-600" aria-hidden />
+                        ) : (
+                          <Lock className="h-4 w-4 text-amber-500" aria-hidden />
+                        )}
+                        <Select
+                          aria-label={`Unlock rule for ${mod.title}`}
+                          value={mod.unlockRule}
+                          onChange={(e) => {
+                            updateModuleRule(mod._id, e.target.value as UnlockRule);
+                            toast.success(`Updated unlock rule for ${mod.title}`);
+                          }}
+                          className="w-40 h-8 text-xs"
+                        >
+                          <option value="open">Open Access</option>
+                          <option value="quiz_gated">Quiz Gated ({mod.passingScore}%+)</option>
+                          <option value="completion_gated">Complete Prev Module</option>
+                          <option value="manual_locked">Manual Lock (Admin)</option>
+                        </Select>
+                        <Button size="sm" variant="ghost" onClick={() => openCreateLesson(mod._id)}>
+                          <Plus className="h-3.5 w-3.5" /> Lesson
+                        </Button>
+                        <Button size="sm" variant="mint" onClick={() => setQuizManagerModId(mod._id)}>
+                          <HelpCircle className="h-3.5 w-3.5" /> Quiz ({qCount})
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateModule(mod)}
+                          aria-label={`Duplicate ${mod.title}`}
+                          className="rounded-lg p-2 sm:p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditModule(mod)}
+                          aria-label={`Edit ${mod.title}`}
+                          className="rounded-lg p-2 sm:p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmState({
+                              open: true,
+                              title: `Delete "${mod.title}"?`,
+                              description:
+                                "All lessons and quiz questions in this module will be deleted.",
+                              onConfirm: () => {
+                                deleteModule(mod._id);
+                                toast.success("Module deleted");
+                              },
+                            })
+                          }
+                          aria-label={`Delete ${mod.title}`}
+                          className="rounded-lg p-2 sm:p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <Badge variant="outline">{mod.unlockRule.replace("_", " ")}</Badge>
+                    )}
+                  </div>
+
+                  {isExpanded && (
+                    <div className="mt-3 space-y-2 border-t border-slate-200/70 pt-3 dark:border-slate-800">
+                      {modLessons.length === 0 ? (
+                        <p className="text-xs text-slate-500 italic px-1">
+                          No lessons in this module yet.
+                        </p>
+                      ) : (
+                        modLessons.map((les, lesIdx) => (
+                          <div
+                            key={les._id}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white px-3.5 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <BookOpen className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                              <span className="font-semibold truncate">
+                                Day {les.dayNumber}: {les.title}
+                              </span>
+                              <span className="hidden md:inline-flex shrink-0 items-center rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                {getLessonSteps(les).length} steps
+                              </span>
+                              {les.isFreePreview && (
+                                <Badge variant="success" className="shrink-0 text-[9px] px-1.5 py-0">
+                                  FREE
+                                </Badge>
+                              )}
+                              {les.status === "draft" && (
+                                <Badge variant="warning" className="shrink-0 text-[9px] px-1.5 py-0">
+                                  DRAFT
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {les.videoUrl && (
+                                <Video className="hidden sm:block h-3.5 w-3.5 text-slate-400" />
+                              )}
+                              {les.pdfUrl && (
+                                <FileText className="hidden sm:block h-3.5 w-3.5 text-slate-400" />
+                              )}
+                              <Badge variant="default" className="uppercase text-[10px]">
+                                {les.methodologyTag}
+                              </Badge>
+                              <span className="w-8 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                {les.durationMinutes}m
+                              </span>
+                              {canEdit && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={lesIdx === 0}
+                                    onClick={() => moveLesson(modLessons, lesIdx, -1)}
+                                    aria-label={`Move ${les.title} up`}
+                                    className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={lesIdx === modLessons.length - 1}
+                                    onClick={() => moveLesson(modLessons, lesIdx, 1)}
+                                    aria-label={`Move ${les.title} down`}
+                                    className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => duplicateLesson(les, modLessons.length)}
+                                    aria-label={`Duplicate ${les.title}`}
+                                    className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <Copy className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditLesson(les)}
+                                    aria-label={`Edit ${les.title}`}
+                                    className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setConfirmState({
+                                        open: true,
+                                        title: `Delete lesson "${les.title}"?`,
+                                        description: "This lesson will be removed from the module.",
+                                        onConfirm: () => {
+                                          deleteLesson(les._id);
+                                          toast.info("Lesson deleted");
+                                        },
+                                      })
+                                    }
+                                    aria-label={`Delete ${les.title}`}
+                                    className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-950/40 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </CardContent>
+      </Card>
+
+      <QuizManagerDialog
+        courseId={course._id}
+        moduleId={quizManagerModId}
+        onClose={() => setQuizManagerModId(null)}
+      />
+
+      <ConfirmDialog
+        open={confirmState.open}
+        onOpenChange={(v) => setConfirmState((s) => ({ ...s, open: v }))}
+        title={confirmState.title}
+        description={confirmState.description}
+        confirmLabel="Delete"
+        onConfirm={confirmState.onConfirm}
+      />
+
+      <ModuleForm
+        open={moduleModal}
+        onOpenChange={setModuleModal}
+        courseId={course._id}
+        module={editingModule}
+      />
+
+      <LessonForm
+        open={lessonModal}
+        onOpenChange={setLessonModal}
+        courseId={course._id}
+        lesson={editingLesson}
+        defaultModuleId={lessonModuleId}
+      />
+    </>
+  );
+}

@@ -569,7 +569,7 @@ function BatchContentManager() {
                             <Pencil className="h-3.5 w-3.5" /> Edit Course
                           </Button>
                           <Link
-                            href="/admin/courses"
+                            href={`/admin/courses/${course._id}`}
                             className={buttonVariants({ size: "sm", variant: "ghost" })}
                           >
                             Studio <ExternalLink className="h-3 w-3" />
