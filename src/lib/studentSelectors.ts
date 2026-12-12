@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
-import { Course, CourseCategory, FORMAT_LABEL, getCourseFormat } from "@/data";
-import { LEVEL_RANK, courseDurationDays, findCategory } from "@/lib/courseFilters";
+import { Course, CourseCategory, CourseLevelItem, FORMAT_LABEL, getCourseFormat } from "@/data";
+import { courseDurationDays, findCategory, levelRankMap } from "@/lib/courseFilters";
 
 export interface Recommendation {
   course: Course;
@@ -18,10 +18,12 @@ export function recommendCourses({
   categories,
   ownedCourseIds,
   completedCourseIds,
+  levels,
   limit = 3,
 }: {
   courses: Course[];
   categories: CourseCategory[];
+  levels: CourseLevelItem[];
   ownedCourseIds: string[];
   completedCourseIds: string[];
   limit?: number;
@@ -29,6 +31,7 @@ export function recommendCourses({
   const owned = courses.filter((c) => ownedCourseIds.includes(c._id));
   const completed = courses.filter((c) => completedCourseIds.includes(c._id));
   const ownedTags = new Set(owned.flatMap((c) => c.tags ?? []));
+  const LEVEL_RANK = levelRankMap(levels);
 
   return courses
     .filter((c) => c.published && !ownedCourseIds.includes(c._id))
@@ -101,13 +104,18 @@ export interface StudentNavItem {
 
 /** The student menu adapts to the student: Attendance only when a course tracks it. */
 export function buildStudentNav(
-  icons: Record<"home" | "courses" | "explore" | "attendance" | "fees" | "certificates" | "support" | "profile", LucideIcon>,
+  icons: Record<
+    "home" | "courses" | "explore" | "attendance" | "fees" | "certificates" | "library" | "progress" | "support" | "profile",
+    LucideIcon
+  >,
   opts: { hasAttendance: boolean; issuedCertificates: number; feeDue: boolean }
 ): StudentNavItem[] {
   return [
     { href: "/student", label: "Home", short: "Home", icon: icons.home, primary: true },
     { href: "/student/courses", label: "My Courses", short: "Courses", icon: icons.courses, primary: true },
     { href: "/student/explore", label: "Explore Courses", short: "Explore", icon: icons.explore, primary: true },
+    { href: "/student/progress", label: "My Progress", short: "Progress", icon: icons.progress },
+    { href: "/student/library", label: "My Library", short: "Library", icon: icons.library },
     ...(opts.hasAttendance
       ? [{ href: "/student/attendance", label: "Attendance", short: "Attend.", icon: icons.attendance }]
       : []),

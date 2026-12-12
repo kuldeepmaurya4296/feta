@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { CreditCard, Download, Plus, Receipt, Trash2 } from "lucide-react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { BellRing, CreditCard, Download, MessageCircle, Plus, Receipt, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -22,11 +23,40 @@ const STATUS_VARIANT = { success: "success", pending: "warning", failed: "destru
 const STATUS_LABEL = { success: "Paid", pending: "Pending", failed: "Failed", refunded: "Refunded" } as const;
 const PAGE_SIZE = 10;
 
-export default function AdminFeesPage() {
-  const { students, courses, fees, addFeePayment, deleteFeePayment, getStudentCourseIds, getCourseFeeSummary } = useLMS();
+/** Days between an ISO date and now (module-level so render stays pure). */
+const daysAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+const AGE_BUCKETS = [
+  { value: "0_30", label: "0–30 days", test: (d: number) => d <= 30 },
+  { value: "31_60", label: "31–60 days", test: (d: number) => d > 30 && d <= 60 },
+  { value: "60_plus", label: "60+ days", test: (d: number) => d > 60 },
+];
+
+const reminderText = (name: string, course: string, due: number) =>
+  `Namaste ${name}, this is a reminder from FETA Academy: ${formatINR(due)} is due for ${course}. ` +
+  `Pay online from the student portal (Fees) or at the centre. Thank you!`;
+const waLink = (phone: string, text: string) =>
+  `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}?text=${encodeURIComponent(text)}`;
+
+function AdminFeesContent() {
+  const {
+    students,
+    courses,
+    batches,
+    fees,
+    enrollments,
+    feeReminders,
+    addFeePayment,
+    deleteFeePayment,
+    getStudentCourseIds,
+    getCourseFeeSummary,
+    logFeeReminder,
+  } = useLMS();
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<"receipts" | "dues">("receipts");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [handledCollect, setHandledCollect] = useState("");
   const [rf, setRf] = useState<Record<string, string>>({ q: "", course: "", mode: "", channel: "", status: "", sort: "" });
-  const [df, setDf] = useState<Record<string, string>>({ q: "", course: "", state: "", sort: "" });
+  const [df, setDf] = useState<Record<string, string>>({ q: "", course: "", batch: "", age: "", state: "", sort: "" });
   const [page, setPage] = useState(1);
   const [duePage, setDuePage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
@@ -52,7 +82,12 @@ export default function AdminFeesPage() {
       const last = fee.payments
         .filter((p) => paymentStatus(p) === "success")
         .sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
-      return { student: s, courseId, fee, last };
+      const enrolledAt =
+        enrollments.find((e) => e.studentId === s._id && e.courseId === courseId)?.enrolledAt ?? s.joinedAt;
+      // Aging counts from the last payment, or from enrolment when nothing is paid.
+      const age = daysAgo(last?.paidAt ?? enrolledAt);
+      const reminded = feeReminders.find((r) => r.studentId === s._id && r.courseId === courseId);
+      return { key: `${s._id}-${courseId}`, student: s, courseId, fee, last, age, reminded };
     })
   );
   const dueRowsAll = allDueRows.filter((r) => r.fee.due > 0);
@@ -88,12 +123,13 @@ export default function AdminFeesPage() {
   const dueRows = dueRowsAll
     .filter((r) => !df.course || r.courseId === df.course)
     .filter((r) => !df.state || r.fee.status === df.state)
+    .filter((r) => !df.batch || r.student.batchId === df.batch)
+    .filter((r) => !df.age || AGE_BUCKETS.find((b) => b.value === df.age)?.test(r.age))
     .filter((r) => !dq || `${r.student.name} ${r.student.rollNo} ${r.student.phone}`.toLowerCase().includes(dq))
     .sort((a, b) => {
       if (df.sort === "due_asc") return a.fee.due - b.fee.due;
       if (df.sort === "name") return a.student.name.localeCompare(b.student.name);
-      if (df.sort === "oldest_payment")
-        return (a.last?.paidAt ?? "").localeCompare(b.last?.paidAt ?? "");
+      if (df.sort === "oldest_payment") return b.age - a.age;
       return b.fee.due - a.fee.due;
     });
   const duesPage = Math.min(duePage, Math.max(1, Math.ceil(dueRows.length / PAGE_SIZE)));
@@ -118,6 +154,52 @@ export default function AdminFeesPage() {
     });
     setModalOpen(true);
   };
+
+  // Opened from "Collect first payment" after admission: /admin/fees?collect=<student>&course=<course>
+  const collectParam = searchParams.get("collect") ?? "";
+  if (collectParam && collectParam !== handledCollect && students.some((s) => s._id === collectParam)) {
+    setHandledCollect(collectParam);
+    openCollect(collectParam, searchParams.get("course") ?? undefined);
+  }
+
+  const remind = (r: (typeof dueRows)[number]) => {
+    const text = reminderText(r.student.name, courseTitle(r.courseId), r.fee.due);
+    window.open(waLink(r.student.phone, text), "_blank", "noopener");
+    logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due });
+    toast.success(`Reminder logged for ${r.student.name}`);
+  };
+  const selectedRows = dueRows.filter((r) => selected.includes(r.key));
+  const remindSelected = async () => {
+    const text = selectedRows
+      .map((r) => `${r.student.name} (${r.student.phone}): ${reminderText(r.student.name, courseTitle(r.courseId), r.fee.due)}`)
+      .join("\n\n");
+    selectedRows.forEach((r) => logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due }));
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(`${selectedRows.length} reminders logged · messages copied for WhatsApp`);
+    } catch {
+      toast.success(`${selectedRows.length} reminders logged`);
+    }
+    setSelected([]);
+  };
+  const dueCsv = (rows: typeof dueRows, name: string) =>
+    downloadCsv(
+      name,
+      ["Student", "Roll No", "Phone", "Batch", "Course", "Fee", "Paid", "Due", "Days since payment", "Last payment", "Last reminder"],
+      rows.map((r) => [
+        r.student.name,
+        r.student.rollNo,
+        r.student.phone,
+        batches.find((b) => b._id === r.student.batchId)?.code ?? "",
+        courseTitle(r.courseId),
+        r.fee.netFee,
+        r.fee.paid,
+        r.fee.due,
+        r.age,
+        r.last?.paidAt.slice(0, 10) ?? "",
+        r.reminded?.sentAt.slice(0, 10) ?? "",
+      ])
+    );
 
   const handleRecord = (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,7 +234,7 @@ export default function AdminFeesPage() {
   const courseOptions = courses.map((c) => ({ value: c._id, label: c.title }));
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -182,20 +264,7 @@ export default function AdminFeesPage() {
                         f.referenceId,
                       ])
                     )
-                  : downloadCsv(
-                      "feta-pending-dues.csv",
-                      ["Student", "Roll No", "Phone", "Course", "Fee", "Paid", "Due", "Last payment"],
-                      dueRows.map((r) => [
-                        r.student.name,
-                        r.student.rollNo,
-                        r.student.phone,
-                        courseTitle(r.courseId),
-                        r.fee.netFee,
-                        r.fee.paid,
-                        r.fee.due,
-                        r.last?.paidAt.slice(0, 10) ?? "",
-                      ])
-                    )
+                  : dueCsv(dueRows, "feta-pending-dues.csv")
               }
             >
               <Download className="h-4 w-4" /> Export CSV
@@ -337,10 +406,12 @@ export default function AdminFeesPage() {
                 setDuePage(1);
                 setDf((f) => ({ ...f, [k]: v }));
               }}
-              onClear={() => setDf({ q: "", course: "", state: "", sort: "" })}
+              onClear={() => setDf({ q: "", course: "", batch: "", age: "", state: "", sort: "" })}
               resultLabel={`${dueRows.length} dues · ${formatINR(dueRows.reduce((s, r) => s + r.fee.due, 0))}`}
               selects={[
                 { key: "course", label: "Course", options: courseOptions },
+                { key: "batch", label: "Batch", options: batches.map((b) => ({ value: b._id, label: b.code })) },
+                { key: "age", label: "Overdue", options: AGE_BUCKETS.map(({ value, label }) => ({ value, label })) },
                 { key: "state", label: "Status", options: [{ value: "unpaid", label: "Nothing paid" }, { value: "partial", label: "Partly paid" }] },
                 {
                   key: "sort",
@@ -353,22 +424,66 @@ export default function AdminFeesPage() {
                 },
               ]}
             />
+            {selectedRows.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs dark:border-teal-900 dark:bg-teal-950/40">
+                <span className="font-semibold">{selectedRows.length} selected</span>
+                <Button size="sm" variant="outline" onClick={() => dueCsv(selectedRows, "feta-selected-dues.csv")}>
+                  <Download className="h-3.5 w-3.5" /> Export selected
+                </Button>
+                <Button size="sm" variant="outline" onClick={remindSelected}>
+                  <BellRing className="h-3.5 w-3.5" /> Remind selected
+                </Button>
+                <button type="button" onClick={() => setSelected([])} className="font-semibold text-teal-700 hover:underline cursor-pointer">
+                  Clear
+                </button>
+              </div>
+            )}
             <div className="table-wrapper overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <table className="w-full min-w-[860px] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-950">
                   <tr>
+                    <th className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all dues on this page"
+                        className="h-4 w-4 accent-teal-600"
+                        checked={
+                          dueRows.slice((duesPage - 1) * PAGE_SIZE, duesPage * PAGE_SIZE).length > 0 &&
+                          dueRows
+                            .slice((duesPage - 1) * PAGE_SIZE, duesPage * PAGE_SIZE)
+                            .every((r) => selected.includes(r.key))
+                        }
+                        onChange={(e) => {
+                          const keys = dueRows.slice((duesPage - 1) * PAGE_SIZE, duesPage * PAGE_SIZE).map((r) => r.key);
+                          setSelected((sel) =>
+                            e.target.checked ? [...new Set([...sel, ...keys])] : sel.filter((k) => !keys.includes(k))
+                          );
+                        }}
+                      />
+                    </th>
                     <th className="px-4 py-3">Student</th>
                     <th className="px-4 py-3">Course</th>
                     <th className="px-4 py-3 text-right">Fee</th>
                     <th className="px-4 py-3 text-right">Paid</th>
                     <th className="px-4 py-3 text-right">Due</th>
-                    <th className="px-4 py-3">Last payment</th>
+                    <th className="px-4 py-3">Overdue</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {dueRows.slice((duesPage - 1) * PAGE_SIZE, duesPage * PAGE_SIZE).map((r) => (
-                    <tr key={`${r.student._id}-${r.courseId}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <tr key={r.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.student.name}`}
+                          className="h-4 w-4 accent-teal-600"
+                          checked={selected.includes(r.key)}
+                          onChange={(e) =>
+                            setSelected((sel) => (e.target.checked ? [...sel, r.key] : sel.filter((k) => k !== r.key)))
+                          }
+                        />
+                      </td>
                       <td className="px-4 py-3">
                         <p className="font-bold">{r.student.name}</p>
                         <p className="font-mono text-xs text-slate-500">
@@ -384,11 +499,26 @@ export default function AdminFeesPage() {
                       <td className="px-4 py-3 text-right text-xs">{formatINR(r.fee.netFee)}</td>
                       <td className="px-4 py-3 text-right text-xs text-emerald-600">{formatINR(r.fee.paid)}</td>
                       <td className="px-4 py-3 text-right font-extrabold text-rose-500">{formatINR(r.fee.due)}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500">{r.last ? formatDate(r.last.paidAt) : "—"}</td>
+                      <td className="px-4 py-3 text-xs">
+                        <Badge variant={r.age > 60 ? "destructive" : r.age > 30 ? "warning" : "secondary"}>{r.age} days</Badge>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {r.last ? `Paid ${formatDate(r.last.paidAt)}` : "No payment yet"}
+                        </p>
+                        {r.reminded && (
+                          <p className="text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                            Reminded {formatDate(r.reminded.sentAt)}
+                          </p>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-right">
-                        <Button size="sm" onClick={() => openCollect(r.student._id, r.courseId)}>
-                          <CreditCard className="h-3.5 w-3.5" /> Collect
-                        </Button>
+                        <div className="inline-flex gap-1">
+                          <Button size="sm" variant="outline" onClick={() => remind(r)} aria-label={`Remind ${r.student.name} on WhatsApp`}>
+                            <MessageCircle className="h-3.5 w-3.5" /> Remind
+                          </Button>
+                          <Button size="sm" onClick={() => openCollect(r.student._id, r.courseId)}>
+                            <CreditCard className="h-3.5 w-3.5" /> Collect
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -506,6 +636,16 @@ export default function AdminFeesPage() {
         confirmLabel="Record & Generate Receipt"
         onConfirm={executeRecordFee}
       />
+    </>
+  );
+}
+
+export default function AdminFeesPage() {
+  return (
+    <AppShell portal="admin">
+      <Suspense fallback={null}>
+        <AdminFeesContent />
+      </Suspense>
     </AppShell>
   );
 }

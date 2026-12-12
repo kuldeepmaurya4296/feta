@@ -25,5 +25,6 @@ export {
 export { initialCategories, CATEGORY_ICONS, CATEGORY_COLORS } from "./categories";
 export { initialCertificates } from "./certificates";
 export { initialLiveSessions, initialLiveWatchLogs } from "./liveSessions";
+export { initialFaculty, initialLevels, initialFeeReminders } from "./faculty";
 export { courseSyllabi } from "./curriculum";
 export * from "./lookup";

@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { AvatarStack } from "@/components/shared/Avatar";
+import { FacultyPicker } from "@/components/admin/FacultyPicker";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +27,13 @@ import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminBatchesPage() {
-  const { batches, students, addBatch, updateBatch, deleteBatch } = useLMS();
+  const { batches: allBatches, students, courses, faculty, activeFaculty, addBatch, updateBatch, deleteBatch } = useLMS();
+  // Faculty view: only the batches this trainer runs; batch setup stays with FETA Admin.
+  const canEdit = !activeFaculty;
+  const batches = activeFaculty
+    ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
+    : allBatches;
+  const trainersOf = (ids: string[] = []) => faculty.filter((f) => ids.includes(f._id));
   const [open, setOpen] = useState(false);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
@@ -37,7 +45,8 @@ export default function AdminBatchesPage() {
     startDate: "2027-01-10",
     endDate: "2027-02-24",
     timing: "11:00 AM – 01:30 PM IST",
-    instructor: "Abdul Quadir",
+    instructor: "",
+    facultyIds: [] as string[],
     capacity: 30,
     status: "upcoming" as "active" | "upcoming" | "completed",
   });
@@ -50,7 +59,8 @@ export default function AdminBatchesPage() {
       startDate: "2027-01-10",
       endDate: "2027-02-24",
       timing: "11:00 AM – 01:30 PM IST",
-      instructor: "Abdul Quadir",
+      instructor: "",
+      facultyIds: [],
       capacity: 30,
       status: "upcoming",
     });
@@ -66,6 +76,7 @@ export default function AdminBatchesPage() {
       endDate: b.endDate,
       timing: b.timing,
       instructor: b.instructor,
+      facultyIds: b.facultyIds ?? [],
       capacity: b.capacity,
       status: b.status,
     });
@@ -98,9 +109,12 @@ export default function AdminBatchesPage() {
   };
 
   const executeSaveBatch = () => {
+    // `instructor` stays as the display text for older screens.
+    const names = trainersOf(form.facultyIds).map((f) => f.name).join(", ");
+    const data = { ...form, instructor: names || form.instructor || "To be assigned" };
     if (editingBatch) {
       updateBatch(editingBatch._id, {
-        ...form,
+        ...data,
         name: form.name.trim(),
         code: form.code.trim(),
         capacity: Number(form.capacity),
@@ -108,7 +122,7 @@ export default function AdminBatchesPage() {
       toast.success(`Batch ${form.code} updated!`);
     } else {
       addBatch({
-        ...form,
+        ...data,
         name: form.name.trim(),
         code: form.code.trim(),
         capacity: Number(form.capacity),
@@ -131,9 +145,13 @@ export default function AdminBatchesPage() {
               Create, edit, and assign courses & content to FETA batches.
             </p>
           </div>
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" /> Create Batch
-          </Button>
+          {canEdit ? (
+            <Button onClick={openCreate}>
+              <Plus className="h-4 w-4" /> Create Batch
+            </Button>
+          ) : (
+            <Badge variant="secondary">Showing your batches</Badge>
+          )}
         </div>
 
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -159,6 +177,7 @@ export default function AdminBatchesPage() {
                       >
                         {b.status}
                       </Badge>
+                      {canEdit && (
                       <button
                         type="button"
                         onClick={() => openEdit(b)}
@@ -167,7 +186,8 @@ export default function AdminBatchesPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      {batches.length > 1 && (
+                      )}
+                      {canEdit && batches.length > 1 && (
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(b)}
@@ -208,9 +228,15 @@ export default function AdminBatchesPage() {
                       {(b.assignedCourseIds || []).length}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    Mentors: <span className="font-semibold">{b.instructor}</span>
-                  </p>
+                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                    {trainersOf(b.facultyIds).length > 0 && <AvatarStack people={trainersOf(b.facultyIds)} />}
+                    <span>
+                      Trainers:{" "}
+                      <span className="font-semibold">
+                        {trainersOf(b.facultyIds).map((f) => f.name).join(", ") || b.instructor}
+                      </span>
+                    </span>
+                  </div>
                   <Link
                     href={`/admin/batches/${b._id}`}
                     className={`${buttonVariants({ variant: "outline", size: "sm" })} mt-1 w-full`}
@@ -268,14 +294,21 @@ export default function AdminBatchesPage() {
                 />
               </div>
             </div>
+            <div>
+              <label className="text-xs font-semibold">Trainers</label>
+              <FacultyPicker
+                value={form.facultyIds}
+                onChange={(ids) => setForm({ ...form, facultyIds: ids })}
+                limitToIds={(() => {
+                  // A batch offers the trainers of its courses first; none assigned → everyone.
+                  const ids = (editingBatch?.assignedCourseIds ?? []).flatMap(
+                    (cid) => courses.find((c) => c._id === cid)?.facultyIds ?? []
+                  );
+                  return ids.length ? [...new Set([...ids, ...form.facultyIds])] : undefined;
+                })()}
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold">Instructor / Mentors</label>
-                <Input
-                  value={form.instructor}
-                  onChange={(e) => setForm({ ...form, instructor: e.target.value })}
-                />
-              </div>
               <div>
                 <label className="text-xs font-semibold">Max Capacity</label>
                 <Input

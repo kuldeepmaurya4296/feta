@@ -17,7 +17,7 @@ import { useQueryState } from "@/hooks/useQueryState";
 import {
   CatalogSort,
   FORMAT_OPTIONS,
-  LEVEL_OPTIONS,
+  levelNames,
   PRICE_BUCKETS,
   categoriesWithCounts,
   courseDurationDays,
@@ -30,7 +30,7 @@ const KEYS = ["q", "cat", "format", "level", "duration", "price", "sort", "hide"
 
 function ExploreContent() {
   const router = useRouter();
-  const { courses, categories, activeStudent, isStudentEnrolledInCourse } = useLMS();
+  const { courses, categories, levels, activeStudent, isStudentEnrolledInCourse } = useLMS();
   const { values, setValues, clear } = useQueryState(KEYS);
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
   const [purchased, setPurchased] = useState<{ receiptNo: string; courseId: string } | null>(null);
@@ -103,7 +103,7 @@ function ExploreContent() {
         resultLabel={`${filtered.length} course${filtered.length === 1 ? "" : "s"}`}
         selects={[
           { key: "format", label: "Format", options: FORMAT_OPTIONS },
-          { key: "level", label: "Level", options: LEVEL_OPTIONS.map((l) => ({ value: l, label: l })) },
+          { key: "level", label: "Level", options: levelNames(levels).map((l) => ({ value: l, label: l })) },
           { key: "duration", label: "Duration", options: durations.map((d) => ({ value: String(d), label: `${d} days` })) },
           { key: "price", label: "Price", options: PRICE_BUCKETS.map((b) => ({ value: b.value, label: b.label })) },
           {

@@ -15,6 +15,8 @@ import {
   GraduationCap,
   Home,
   Layers,
+  Library,
+  LineChart,
   LayoutDashboard,
   LifeBuoy,
   Medal,
@@ -28,14 +30,17 @@ import {
   Upload,
   User,
   Users,
+  UserCog,
 } from "lucide-react";
 import { Command } from "cmdk";
 import { useLMS } from "@/context/LMSContext";
 import { FetaLogo } from "@/components/shared/FetaLogo";
+import { Avatar } from "@/components/shared/Avatar";
 import { BrandLoader } from "@/components/shared/BrandLoader";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { NotificationBell } from "@/components/student/NotificationBell";
 import { buildStudentNav, StudentNavItem } from "@/lib/studentSelectors";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -45,6 +50,7 @@ const adminNav: StudentNavItem[] = [
   { href: "/admin", label: "Dashboard", short: "Home", icon: LayoutDashboard, primary: true },
   { href: "/admin/batches", label: "Batches", short: "Batches", icon: Layers },
   { href: "/admin/students", label: "Students", short: "Students", icon: Users, primary: true },
+  { href: "/admin/faculty", label: "Faculty", short: "Faculty", icon: UserCog },
   { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck, primary: true },
   { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard, primary: true },
   { href: "/admin/courses", label: "Courses", short: "Courses", icon: BookOpen },
@@ -53,6 +59,9 @@ const adminNav: StudentNavItem[] = [
   { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
 ];
 
+/** Admin pages a faculty member (teacher view) does not get. */
+const FACULTY_HIDDEN = ["/admin/fees", "/admin/website", "/admin/faculty"];
+
 const STUDENT_ICONS = {
   home: Home,
   courses: BookOpen,
@@ -60,6 +69,8 @@ const STUDENT_ICONS = {
   attendance: CalendarCheck,
   fees: CreditCard,
   certificates: Medal,
+  library: Library,
+  progress: LineChart,
   support: LifeBuoy,
   profile: User,
 };
@@ -91,6 +102,10 @@ export function AppShell({
     studentHasAttendance,
     getStudentCertificates,
     getStudentFeeSummary,
+    faculty,
+    adminViewerId,
+    activeFaculty,
+    setAdminViewerId,
   } = useLMS();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -131,7 +146,12 @@ export function AppShell({
       }),
     [activeStudent._id, studentHasAttendance, getStudentCertificates, getStudentFeeSummary]
   );
-  const navItems = portal === "admin" ? adminNav : studentNav;
+  const navItems =
+    portal === "admin"
+      ? adminNav.filter((i) => !activeFaculty || !FACULTY_HIDDEN.some((h) => i.href.startsWith(h)))
+      : studentNav;
+  const blockedForFaculty =
+    portal === "admin" && Boolean(activeFaculty) && FACULTY_HIDDEN.some((h) => pathname.startsWith(h));
   const primaryItems = navItems.filter((i) => i.primary);
   const moreItems = navItems.filter((i) => !i.primary);
   const moreActive = moreItems.some((i) => isActive(pathname, i.href));
@@ -186,11 +206,48 @@ export function AppShell({
         </div>
 
         <div className="border-t border-slate-200 p-4 space-y-2.5 dark:border-slate-800">
-          {portal === "student" && (
+          {portal === "admin" && hydrated && (
             <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
               <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
                 Viewing as (demo)
               </p>
+              <div className="mt-1.5 flex items-center gap-2">
+                {activeFaculty && (
+                  <Avatar name={activeFaculty.name} photoUrl={activeFaculty.photoUrl} color={activeFaculty.avatarColor} size="xs" />
+                )}
+                <select
+                  value={adminViewerId}
+                  onChange={(e) => {
+                    setAdminViewerId(e.target.value);
+                    const f = faculty.find((x) => x._id === e.target.value);
+                    toast.success(f ? `Viewing as ${f.name} (trainer)` : "Viewing as FETA Admin");
+                  }}
+                  aria-label="Viewing as"
+                  className="w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
+                >
+                  <option value="admin">FETA Admin (full access)</option>
+                  {faculty
+                    .filter((f) => f.status !== "inactive")
+                    .map((f) => (
+                      <option key={f._id} value={f._id}>
+                        {f.name} (trainer)
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {portal === "student" && (
+            <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
+              <div className="flex items-center gap-2">
+                {hydrated && (
+                  <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="xs" />
+                )}
+                <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+                  Viewing as (demo)
+                </p>
+              </div>
               <select
                 value={activeStudent._id}
                 onChange={(e) => setActiveStudentId(e.target.value)}
@@ -316,6 +373,8 @@ export function AppShell({
               </button>
             </div>
 
+            {portal === "student" && hydrated && <NotificationBell />}
+
             <Button
               variant="ghost"
               size="icon"
@@ -332,7 +391,19 @@ export function AppShell({
           {switchingTo ? (
             <BrandLoader variant={switchingTo} />
           ) : hydrated ? (
-            children
+            blockedForFaculty ? (
+              <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
+                <p className="font-bold">This page is for FETA Admin only</p>
+                <p className="mt-1 text-sm text-slate-500">
+                  You are viewing as {activeFaculty?.name}. Fees, website content and faculty records are managed by FETA Admin.
+                </p>
+                <Button className="mt-4" size="sm" onClick={() => router.push("/admin")}>
+                  Go to dashboard
+                </Button>
+              </div>
+            ) : (
+              children
+            )
           ) : (
             <div aria-busy="true" aria-label="Loading">
               <BrandLoader variant={portal} />

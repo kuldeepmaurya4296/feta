@@ -4,6 +4,8 @@ import { useState } from "react";
 import { CheckCircle2, Circle, Save, User } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { Avatar } from "@/components/shared/Avatar";
+import { MediaUploader } from "@/components/shared/MediaUploader";
 import { FieldError } from "@/components/shared/FieldError";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,7 @@ function StudentProfileInner() {
     batches,
     getStudentCourseIds,
     updateStudentProfile,
+    updateStudent,
     togglePortfolioItem,
   } = useLMS();
 
@@ -62,11 +65,14 @@ function StudentProfileInner() {
     <AppShell portal="student">
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="flex items-center gap-3">
+            <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="lg" />
+            <div>
             <h1 className="text-2xl font-extrabold tracking-tight">My Profile &amp; Portfolio</h1>
             <p className="text-sm text-slate-500">
               Keep your contact details, career goals, and take-home portfolio checklist updated.
             </p>
+            </div>
           </div>
           <Badge variant="default" className="font-mono">
             {activeStudent.rollNo} · {batch?.code || "FETA"}
@@ -81,6 +87,17 @@ function StudentProfileInner() {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              <div className="mb-4">
+                <MediaUploader
+                  kind="image"
+                  label="Profile photo (square works best)"
+                  value={activeStudent.photoUrl ?? ""}
+                  onChange={(url) => {
+                    updateStudent(activeStudent._id, { photoUrl: url || undefined });
+                    toast.success(url ? "Photo updated" : "Photo removed");
+                  }}
+                />
+              </div>
               <form onSubmit={handleValidate} className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>

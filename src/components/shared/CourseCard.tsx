@@ -72,7 +72,7 @@ export function CourseCard({
   const category = findCategory(course, categories);
   return (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-      <div className={`relative h-24 overflow-hidden bg-gradient-to-br ${course.thumbnailGradient}`}>
+      <div className={`relative aspect-video overflow-hidden bg-gradient-to-br ${course.thumbnailGradient}`}>
         {course.thumbnailUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={course.thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-85" />

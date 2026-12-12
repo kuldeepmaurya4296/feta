@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, Clock, Download, Signal, Target } from "lucide
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CategoryChip, FormatBadge } from "@/components/shared/CourseCard";
+import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Course, CourseCategory, CourseSyllabus, getCourseFormat } from "@/data";
 import { findCategory } from "@/lib/courseFilters";
 import { cn } from "@/lib/utils";
@@ -86,6 +87,7 @@ export function CourseOverview({ course, syllabus }: { course: Course; syllabus?
               </ul>
             </div>
           )}
+          <TrainersRow course={course} />
         </CardContent>
       </Card>
 
@@ -94,6 +96,8 @@ export function CourseOverview({ course, syllabus }: { course: Course; syllabus?
           <CardTitle>Course format</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-xs">
+          {/* Admin decides whether the split is shown (Course form → Delivery split). */}
+          {course.showSplitOnPage !== false && (
           <div>
             <div className="flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-hidden>
               <div className="bg-teal-600" style={{ width: `${split.theory}%` }} />
@@ -106,6 +110,7 @@ export function CourseOverview({ course, syllabus }: { course: Course; syllabus?
               {split.live > 0 && <span>Live {split.live}%</span>}
             </div>
           </div>
+          )}
           {syllabus && (
             <dl className="grid grid-cols-2 gap-2">
               <Stat label="Total days" value={syllabus.totalDays} />

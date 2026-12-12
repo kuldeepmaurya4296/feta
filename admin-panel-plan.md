@@ -5,6 +5,23 @@
 **Roles:** the student portal is the learner side. The admin panel is used by **FETA admin** (owner/office) and **faculty** (teachers).
 **UI rule:** enhance the existing pages in place. Reuse `Card`, `Badge`, `StatCard`, `Input`/`Select`, `FilterBar`, `PaginationBar`, `EmptyState`, `MediaUploader` and `ConfirmDialog`. No redesign, 3D or showcase animation.
 
+> **Build status (12 Dec 2026): phases A–H are built.** Section 9 defaults were used: faculty view included, only FETA Admin edits course content, admission charges the full offer price with ₹0 paid, levels start as Beginner/Intermediate/Advanced, and salary/hours are out of scope.
+> - **A, data:** faculty, levels, fee reminders, a "viewing as" setting and student notes are in `LMSContext`. Draft lessons are hidden from students. Level lists now come from data.
+> - **B, faculty:** `/admin/faculty` (KPIs, category chips, filters, grid/table, CSV) and `/admin/faculty/[id]` (Overview, Courses & batches, Students and Activity tabs). There is a 3-step add/edit form with a photo, and delete can move classes to another trainer.
+> - **C, links:** a trainer picker in the course and batch forms. Studio has trainer avatars and a trainer filter. "Your trainers" shows on student course pages, the Explore preview and the public course page.
+> - **D, forms:**
+>   - A 5-step course form with a live card preview, a level manager, split sliders (with "From syllabus" and a show-publicly toggle) and a 16:9 thumbnail check.
+>   - The module form uses start/end days, checks overlap and can fill from the syllabus.
+>   - The lesson form has a steps builder, a PDF title, a resources repeater, a 2–5 option pre-quiz, draft/published status, a day limited to the module range, and "Save & add next day".
+>   - Modules and lessons can be reordered and duplicated.
+>   - Course cards are now `aspect-video`.
+> - **E, admission:** a 4-step Add student form with a photo and no fee fields. Its success panel links to `/admin/fees?collect=…`. Photos show across the lists, Student 360 and the student profile.
+> - **F, Student 360:** tabs for Overview, Courses & batches, Attendance (month grid and CSV), Fees, Certificates, Quizzes & practicals (review inline) and Activity (with private notes). Risk flags show in the header.
+> - **G, dues:** an overdue (aging) column and filter, a batch filter, a WhatsApp Remind button with a "Reminded on" log, and bulk select with Export or Remind.
+> - **H, faculty view:** a "Viewing as" picker in the admin sidebar. Trainers see their own batches, students, attendance and dashboard. Fees, Website and Faculty are hidden and blocked, and courses are read-only.
+> - **Not done:** Assessments, Guest Lectures and the batch detail page are not filtered for trainers yet. Category icon preview (§4.7) was skipped.
+> - **Checks:** `tsc`, `eslint` and `next build` pass, and a seed-data script found no lesson outside its module days. Not tested in a browser.
+
 ---
 
 ## Contents

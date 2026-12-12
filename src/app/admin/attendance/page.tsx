@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { CalendarDays, CheckCheck, Download, Eye, TableProperties } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { Avatar } from "@/components/shared/Avatar";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { LiveSessionsPanel } from "@/components/admin/LiveSessionsPanel";
@@ -18,13 +19,18 @@ import { toast } from "sonner";
 
 export default function AdminAttendancePage() {
   const {
-    batches,
+    batches: allBatches,
     students,
     attendance,
+    activeFaculty,
     setAttendanceStatus,
     markAllPresent,
     getStudentAttendanceRate,
   } = useLMS();
+  // Faculty view: a trainer marks attendance for their own batches only.
+  const batches = activeFaculty
+    ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
+    : allBatches;
 
   const [viewMode, setViewMode] = useState<"daily" | "register">("daily");
   const [batchId, setBatchId] = useState(batches[0]?._id || "batch_feta_01");
@@ -32,6 +38,8 @@ export default function AdminAttendancePage() {
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
 
+  // Switching "Viewing as" can leave a batch selected that this trainer doesn't run.
+  if (batches.length > 0 && !batches.some((b) => b._id === batchId)) setBatchId(batches[0]._id);
   const selectedBatch = batches.find((b) => b._id === batchId);
   const primaryCourseId = selectedBatch?.assignedCourseIds?.[0] ?? "";
   const syllabus = getSyllabus(primaryCourseId);
@@ -237,15 +245,7 @@ export default function AdminAttendancePage() {
                       className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 p-4 transition-colors hover:bg-slate-50/70 dark:border-slate-800 dark:hover:bg-slate-800/40"
                     >
                       <div className="flex items-center gap-3">
-                        <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold text-white ${s.avatarColor}`}
-                        >
-                          {s.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")
-                            .slice(0, 2)}
-                        </div>
+                        <Avatar name={s.name} photoUrl={s.photoUrl} color={s.avatarColor} size="md" />
                         <div>
                           <p className="font-bold text-slate-900 dark:text-white">
                             {s.name}

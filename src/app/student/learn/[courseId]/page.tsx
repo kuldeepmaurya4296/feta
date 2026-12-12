@@ -25,6 +25,7 @@ import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
 import { PdfViewer } from "@/components/shared/PdfViewer";
 import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { LessonTools } from "@/components/student/LessonTools";
 import { validateUrl } from "@/lib/validation";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -266,13 +267,16 @@ function DynamicCurriculumSidebar({
 function LessonViewerContent() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
-  const { courses, activeStudent, isStudentEnrolledInCourse } = useLMS();
+  const { courses, activeStudent, isStudentEnrolledInCourse, hydrated } = useLMS();
   const course = courses.find((c) => c._id === params.courseId);
   const enrolled = course ? isStudentEnrolledInCourse(activeStudent._id, course._id) : false;
 
+  // Wait for the saved browser state (active student) before deciding.
   useEffect(() => {
-    if (course && !enrolled) router.replace(`/student/explore/${course._id}`);
-  }, [course, enrolled, router]);
+    if (hydrated && course && !enrolled) router.replace(`/student/explore/${course._id}`);
+  }, [hydrated, course, enrolled, router]);
+
+  if (!hydrated) return <AppShell portal="student">{null}</AppShell>;
 
   if (!course) {
     return (
@@ -612,6 +616,8 @@ function LessonViewerInner({ course }: { course: Course }) {
                       : "Complete & Continue"}
                   </Button>
                 </div>
+
+                <LessonTools key={currentLesson._id} lesson={currentLesson} />
 
                 {/* Dynamic Stage Content */}
                 {activeStep.type === "prequiz" && currentLesson.preQuiz && (

@@ -25,6 +25,7 @@ import {
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { Avatar } from "@/components/shared/Avatar";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Badge } from "@/components/ui/badge";
@@ -706,15 +707,7 @@ function BatchContentManager() {
                       <tr key={s._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-2.5">
-                            <div
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ${s.avatarColor}`}
-                            >
-                              {s.name
-                                .split(" ")
-                                .map((n) => n[0])
-                                .join("")
-                                .slice(0, 2)}
-                            </div>
+                            <Avatar name={s.name} photoUrl={s.photoUrl} color={s.avatarColor} size="sm" />
                             <div>
                               <Link
                                 href={`/admin/students/${s._id}`}

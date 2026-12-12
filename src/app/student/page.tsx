@@ -17,6 +17,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { CourseCard, FormatBadge } from "@/components/shared/CourseCard";
 import { StatCard } from "@/components/shared/StatCard";
 import { LiveClassCard } from "@/components/student/LiveClassCard";
+import { TodayPlan } from "@/components/student/TodayPlan";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,7 @@ export default function StudentHomePage() {
     batches,
     courses,
     categories,
+    levels,
     lessons,
     announcements,
     assessments,
@@ -87,6 +89,7 @@ export default function StudentHomePage() {
   const topPick = recommendCourses({
     courses,
     categories,
+    levels,
     ownedCourseIds: myCourseIds,
     completedCourseIds: myCourses.filter((c) => progressOf(c._id).percentage === 100).map((c) => c._id),
     limit: 1,
@@ -200,6 +203,12 @@ export default function StudentHomePage() {
         {liveCourses.map((c) => (
           <LiveClassCard key={c._id} courseId={c._id} />
         ))}
+
+        <TodayPlan
+          courses={myCourses.filter((c) => progressOf(c._id).percentage < 100)}
+          classCourse={scheduled && getCourseFormat(scheduled) === "offline" ? scheduled : undefined}
+          classDay={classDay}
+        />
 
         {lastWatched?.lesson && continueCourse && (
           <Card>

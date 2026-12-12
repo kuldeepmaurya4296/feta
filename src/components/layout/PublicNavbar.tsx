@@ -27,12 +27,33 @@ const navLinks = [
   { href: "/#roadmap", label: "Roadmap" },
 ];
 
-export function PublicNavbar() {
+export function PublicNavbar({ transparentOverHero = false }: { transparentOverHero?: boolean }) {
   const pathname = usePathname();
   const { theme, setTheme } = useTheme();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [navHidden, setNavHidden] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 40);
+      if (transparentOverHero && y > 160) {
+        setNavHidden(y > lastY);
+      } else {
+        setNavHidden(false);
+      }
+      lastY = y;
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [transparentOverHero]);
+
+  const isTransparent = transparentOverHero && !scrolled && !mobileOpen;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -52,13 +73,29 @@ export function PublicNavbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90">
+    <header
+      className={cn(
+        "z-40 w-full transition-all duration-300",
+        transparentOverHero ? "fixed top-0 left-0 right-0" : "sticky top-0",
+        navHidden ? "-translate-y-full" : "translate-y-0",
+        isTransparent
+          ? "border-b border-transparent bg-transparent"
+          : "border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/95"
+      )}
+    >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link href="/" onClick={() => setMobileOpen(false)}>
-          <FetaLogo size="sm" />
+          <FetaLogo size="sm" inverted={isTransparent} />
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-slate-300">
+        <nav
+          className={cn(
+            "hidden md:flex items-center gap-6 text-sm font-semibold transition-colors",
+            isTransparent
+              ? "text-white/90"
+              : "text-slate-600 dark:text-slate-300"
+          )}
+        >
           {navLinks.map((item) => {
             const active = item.match && pathname.startsWith(item.match);
             return (
@@ -66,8 +103,14 @@ export function PublicNavbar() {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "transition-colors hover:text-teal-600",
-                  active && "text-teal-600 dark:text-teal-400 font-bold"
+                  "transition-colors",
+                  isTransparent
+                    ? "hover:text-teal-300"
+                    : "hover:text-teal-600",
+                  active &&
+                    (isTransparent
+                      ? "text-teal-300 font-bold"
+                      : "text-teal-600 dark:text-teal-400 font-bold")
                 )}
               >
                 {item.label}
@@ -85,7 +128,11 @@ export function PublicNavbar() {
               onClick={() => setDropdownOpen((v) => !v)}
               aria-expanded={dropdownOpen}
               aria-haspopup="menu"
-              className="gap-2"
+              className={cn(
+                "gap-2",
+                isTransparent &&
+                  "border border-white/30 bg-white/15 text-white backdrop-blur-md hover:bg-white/25"
+              )}
             >
               <span>Portal &amp; Menu</span>
               <ChevronDown
@@ -193,7 +240,7 @@ export function PublicNavbar() {
           <Button
             variant="ghost"
             size="icon"
-            className="md:hidden"
+            className={cn("md:hidden", isTransparent && "text-white hover:bg-white/15")}
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation menu"
           >

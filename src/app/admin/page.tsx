@@ -6,6 +6,7 @@ import {
   AlertCircle,
   BookOpen,
   CalendarCheck,
+  ClipboardCheck,
   CreditCard,
   Megaphone,
   Users,
@@ -33,18 +34,28 @@ import { toast } from "sonner";
 
 export default function AdminDashboardPage() {
   const {
-    students,
-    batches,
+    students: allStudents,
+    batches: allBatches,
     courses,
     fees,
     attendance,
-    submissions,
+    submissions: allSubmissions,
     announcements,
+    activeFaculty,
     getStudentFeeSummary,
     getStudentAttendanceRate,
     reviewSubmission,
     addAnnouncement,
   } = useLMS();
+
+  // Faculty view: the dashboard covers only this trainer's batches and their students.
+  const batches = activeFaculty
+    ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
+    : allBatches;
+  const batchIdSet = new Set(batches.map((b) => b._id));
+  const students = activeFaculty ? allStudents.filter((s) => batchIdSet.has(s.batchId)) : allStudents;
+  const studentIdSet = new Set(students.map((s) => s._id));
+  const submissions = activeFaculty ? allSubmissions.filter((s) => studentIdSet.has(s.studentId)) : allSubmissions;
 
   const [annOpen, setAnnOpen] = useState(false);
   const [annForm, setAnnForm] = useState({
@@ -125,7 +136,7 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              FETA Admin Dashboard
+              {activeFaculty ? `Hello, ${activeFaculty.name.split(" ")[0]}` : "FETA Admin Dashboard"}
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Manage students, fees, daily attendance, courses & module unlocks.
@@ -155,15 +166,26 @@ export default function AdminDashboardPage() {
             trend="FETA 30/60/90-Day"
             accent="teal"
           />
-          <StatCard
-            index={1}
-            title="Fees Collected"
-            value={formatINR(totalCollected)}
-            subtitle={`Pending: ${formatINR(totalPending)}`}
-            icon={CreditCard}
-            trend={`${dueStudents.length} students with dues`}
-            accent="emerald"
-          />
+          {activeFaculty ? (
+            <StatCard
+              index={1}
+              title="Practicals to review"
+              value={submissions.filter((s) => s.status === "pending").length}
+              subtitle={`${batches.length} batch(es) you run`}
+              icon={ClipboardCheck}
+              accent="emerald"
+            />
+          ) : (
+            <StatCard
+              index={1}
+              title="Fees Collected"
+              value={formatINR(totalCollected)}
+              subtitle={`Pending: ${formatINR(totalPending)}`}
+              icon={CreditCard}
+              trend={`${dueStudents.length} students with dues`}
+              accent="emerald"
+            />
+          )}
           <StatCard
             index={2}
             title="Avg Attendance"

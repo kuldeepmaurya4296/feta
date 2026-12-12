@@ -26,6 +26,13 @@ export const initialStudents: Student[] = [
       les_c3o_1: { step: "video", watchedPercent: 45, positionSec: 612, updatedAt: "2026-12-09T19:10:00Z" },
     },
     activityDates: ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"],
+    bookmarkedLessonIds: ["les_c3_2", "les_c3o_1"],
+    lessonNotes: {
+      les_c3_1: {
+        text: "Seller Central account needs PAN, GST (or GST-exempt category), bank account and a phone number. Keep the documents scanned before Day 3.",
+        updatedAt: "2026-12-08T18:20:00Z",
+      },
+    },
     avatarColor: "bg-teal-600",
     createdAt: "2026-11-18T09:30:00Z",
   },
@@ -187,7 +194,15 @@ export const initialStudents: Student[] = [
       les_course_03_expert_online_d7: { step: "video", watchedPercent: 62, positionSec: 1480, updatedAt: "2026-12-10T21:15:00Z" },
     },
     activityDates: ["2026-12-05", "2026-12-06", "2026-12-08", "2026-12-09", "2026-12-10"],
+    bookmarkedLessonIds: ["les_course_03_expert_online_d4", "les_c3o_1"],
+    lessonNotes: {
+      les_course_03_expert_online_d4: {
+        text: "Revise the fee calculator: referral fee + closing fee + shipping. Re-watch the last 10 minutes.",
+        updatedAt: "2026-12-09T20:05:00Z",
+      },
+    },
     avatarColor: "bg-cyan-700",
+    photoUrl: "/avatars/student-1.svg",
     createdAt: "2026-11-25T10:00:00Z",
   },
   {

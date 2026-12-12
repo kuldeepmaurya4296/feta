@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 function ModuleQuizArenaContent() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt, isStudentEnrolledInCourse } = useLMS();
+  const { quizzes, modules, quizAttempts, activeStudent, submitQuizAttempt, isStudentEnrolledInCourse, hydrated } = useLMS();
   const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
 
   const quiz = quizzes.find((q) => q.moduleId === params.moduleId);
@@ -27,8 +27,8 @@ function ModuleQuizArenaContent() {
 
   // Quizzes belong to bought courses only; others go to the in-panel preview.
   useEffect(() => {
-    if (mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
-  }, [mod, enrolled, router]);
+    if (hydrated && mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
+  }, [hydrated, mod, enrolled, router]);
   const priorAttemptsList = quiz
     ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id)
     : [];

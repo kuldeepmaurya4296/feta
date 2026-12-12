@@ -6,10 +6,12 @@ import { cn } from "@/lib/utils";
 export function FetaLogo({
   size = "md",
   showSubtitle = true,
+  inverted = false,
   className,
 }: {
   size?: "sm" | "md" | "lg";
   showSubtitle?: boolean;
+  inverted?: boolean;
   className?: string;
 }) {
   const dim = size === "sm" ? 34 : size === "lg" ? 54 : 42;
@@ -28,14 +30,20 @@ export function FetaLogo({
       <div className="leading-none">
         <span
           className={cn(
-            "block font-extrabold tracking-tight text-slate-900 dark:text-white",
+            "block font-extrabold tracking-tight",
+            inverted ? "text-white" : "text-slate-900 dark:text-white",
             size === "sm" ? "text-base" : size === "lg" ? "text-2xl" : "text-lg"
           )}
         >
           FETA
         </span>
         {showSubtitle && (
-          <p className="mt-0.5 hidden sm:block text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+          <p
+            className={cn(
+              "mt-0.5 hidden sm:block text-[10px] font-semibold uppercase tracking-[0.12em]",
+              inverted ? "text-white/80" : "text-slate-500 dark:text-slate-400"
+            )}
+          >
             Fakhri e-Commerce Training Academy
           </p>
         )}

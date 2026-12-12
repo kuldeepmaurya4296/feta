@@ -3,19 +3,78 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Award, Lock, Pencil, Trash2, Unlock } from "lucide-react";
+import {
+  ArrowLeft,
+  Award,
+  BookOpen,
+  CalendarCheck,
+  ClipboardCheck,
+  CreditCard,
+  Download,
+  FileText,
+  HelpCircle,
+  Lock,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Phone,
+  Receipt,
+  StickyNote,
+  Trash2,
+  Unlock,
+  UserPlus,
+} from "lucide-react";
+import { toast } from "sonner";
 import { AppShell } from "@/components/layout/AppShell";
+import { Avatar, AvatarStack } from "@/components/shared/Avatar";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
+import { FormatBadge } from "@/components/shared/CourseCard";
+import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input, Select } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { formatDate, formatINR } from "@/lib/utils";
-import { toast } from "sonner";
+import { useQueryState } from "@/hooks/useQueryState";
+import { FeePayment, getCourseFormat, paymentCategory, paymentStatus, requiresAttendance, Student } from "@/data";
+import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
+
+const TABS = [
+  { key: "", label: "Overview" },
+  { key: "courses", label: "Courses & batches" },
+  { key: "attendance", label: "Attendance" },
+  { key: "fees", label: "Fees" },
+  { key: "certificates", label: "Certificates" },
+  { key: "learning", label: "Quizzes & practicals" },
+  { key: "activity", label: "Activity" },
+] as const;
+
+const ATT_COLOR = {
+  present: "bg-emerald-500 text-white",
+  late: "bg-amber-400 text-slate-900",
+  absent: "bg-rose-500 text-white",
+} as const;
+
+type EditForm = Pick<
+  Student,
+  | "name"
+  | "phone"
+  | "email"
+  | "city"
+  | "education"
+  | "status"
+  | "batchId"
+  | "address"
+  | "guardianName"
+  | "guardianPhone"
+  | "careerGoal"
+  | "photoUrl"
+>;
 
 function Student360Content() {
   const params = useParams<{ id: string }>();
@@ -25,335 +84,745 @@ function Student360Content() {
     batches,
     courses,
     modules,
+    lessons,
+    quizzes,
     fees,
     attendance,
     quizAttempts,
+    submissions,
+    supportTickets,
+    enrollments,
+    faculty,
+    activeFaculty,
     getStudentFeeSummary,
+    getCourseFeeSummary,
     getStudentAttendanceRate,
     getCertificateStatus,
+    getStudentCertificates,
     getStudentCourseIds,
     getCourseProgress,
+    getStudentRiskFlags,
     isModuleUnlockedForStudent,
     toggleStudentModuleOverride,
     updateStudent,
     deleteStudent,
     issueCertificate,
+    reviewSubmission,
+    addStudentNote,
   } = useLMS();
-  const [confirmIssueCert, setConfirmIssueCert] = useState(false);
-
-  const student = students.find((s) => s._id === params.id) || students[0];
-  const batch = batches.find((b) => b._id === student.batchId);
-  const { paidFee: paid, pendingDue: pending } = getStudentFeeSummary(student._id);
-  const attRate = getStudentAttendanceRate(student._id);
-  const studentFees = fees.filter((f) => f.studentId === student._id);
-  const studentQuizzes = quizAttempts.filter((q) => q.studentId === student._id);
-  const enrolledCourseIds = getStudentCourseIds(student._id);
-  const enrolledCourses = courses.filter((c) => enrolledCourseIds.includes(c._id));
-
-  // Certificates are per course: admin picks which course to preview / issue.
-  const [certCourseChoice, setCertCourseChoice] = useState("");
-  const certCourseId = enrolledCourseIds.includes(certCourseChoice)
-    ? certCourseChoice
-    : getCertificateStatus(student._id).courseId ?? enrolledCourseIds[0] ?? "";
-  const certificate = getCertificateStatus(student._id, certCourseId);
-  const certEligible = certificate.eligible;
-  const [, setRefresh] = useState(0);
-  const [certOpen, setCertOpen] = useState(false);
+  const { values, setValues } = useQueryState(["tab", "course", "month"] as const);
+  const [certCourseId, setCertCourseId] = useState<string | null>(null);
+  const [issueCourseId, setIssueCourseId] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [editForm, setEditForm] = useState({
-    name: student.name,
-    phone: student.phone,
-    email: student.email,
-    city: student.city,
-    education: student.education,
-    status: student.status,
-    batchId: student.batchId,
-    totalFee: student.totalFee,
-  });
-  const studentAttendance = attendance
-    .filter((a) => a.studentId === student._id)
+  const [receipt, setReceipt] = useState<FeePayment | null>(null);
+  const [note, setNote] = useState("");
+  const [feedback, setFeedback] = useState<Record<string, string>>({});
+  const [editForm, setEditForm] = useState<EditForm | null>(null);
+
+  const student = students.find((s) => s._id === params.id);
+  if (!student) {
+    return (
+      <EmptyState
+        title="Student not found"
+        description="This record may have been removed."
+        action={
+          <Link href="/admin/students" className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Back to students
+          </Link>
+        }
+      />
+    );
+  }
+
+  const isAdmin = !activeFaculty;
+  const batch = batches.find((b) => b._id === student.batchId);
+  // Faculty view: trainers open only students of the batches they run.
+  if (activeFaculty && !(batch?.facultyIds ?? []).includes(activeFaculty._id)) {
+    return (
+      <EmptyState
+        title="Not one of your students"
+        description={`${student.name} is not in a batch run by ${activeFaculty.name}.`}
+        action={
+          <Link href="/admin/students" className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Back to your students
+          </Link>
+        }
+      />
+    );
+  }
+  const courseIds = getStudentCourseIds(student._id);
+  const myCourses = courses.filter((c) => courseIds.includes(c._id));
+  const feeSummary = getStudentFeeSummary(student._id);
+  const attRate = getStudentAttendanceRate(student._id);
+  const flags = getStudentRiskFlags(student._id);
+  const certs = getStudentCertificates(student._id);
+  const myAttempts = quizAttempts.filter((q) => q.studentId === student._id);
+  const mySubs = submissions.filter((s) => s.studentId === student._id);
+  const myFees = fees.filter((f) => f.studentId === student._id).sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+  const myTickets = supportTickets.filter((t) => t.studentId === student._id);
+  const myAttendance = attendance.filter((a) => a.studentId === student._id);
+  const progressOf = (cid: string) => getCourseProgress(student._id, cid);
+  const avgProgress = myCourses.length
+    ? Math.round(myCourses.reduce((s, c) => s + progressOf(c._id).percentage, 0) / myCourses.length)
+    : 0;
+  const quizAvg = myAttempts.length ? Math.round(myAttempts.reduce((s, a) => s + a.percentage, 0) / myAttempts.length) : null;
+  const tab = TABS.some((t) => t.key === values.tab) ? values.tab : "";
+  const phoneDigits = student.phone.replace(/\D/g, "").slice(-10);
+  const courseTitle = (id?: string) => courses.find((c) => c._id === id)?.title ?? "Classroom program";
+  const facultyName = (id: string) => (id === "Admin" ? "FETA Admin" : faculty.find((f) => f._id === id)?.name ?? id);
+
+  // ---- Attendance tab ----
+  const attCourses = myCourses.filter((c) => requiresAttendance(c));
+  const attCourseId = attCourses.some((c) => c._id === values.course) ? values.course : attCourses[0]?._id ?? "";
+  const attFor = myAttendance
+    .filter((a) => !attCourseId || !a.courseId || a.courseId === attCourseId)
     .sort((a, b) => b.date.localeCompare(a.date));
+  const months = [...new Set(attFor.map((a) => a.date.slice(0, 7)))];
+  const month = months.includes(values.month) ? values.month : months[0] ?? "";
+  const monthRecords = attFor.filter((a) => a.date.startsWith(month));
+  const count = (st: "present" | "late" | "absent") => attFor.filter((a) => a.status === st).length;
+
+  // ---- Activity tab ----
+  const activity = [
+    { at: student.joinedAt, icon: UserPlus, text: `Joined FETA · ${batch?.name ?? "no batch"}` },
+    ...myFees.map((f) => ({
+      at: f.paidAt,
+      icon: CreditCard,
+      text: `${PAYMENT_CATEGORY_LABEL[paymentCategory(f)]} ${formatINR(f.amount)} (${paymentStatus(f)}) · ${courseTitle(f.courseId)}`,
+    })),
+    ...certs.map((c) => ({ at: c.issuedAt, icon: Award, text: `Certificate ${c.certificateNo} · ${courseTitle(c.courseId)}` })),
+    ...myAttempts.map((a) => ({
+      at: a.attemptedAt,
+      icon: HelpCircle,
+      text: `Quiz "${modules.find((m) => m._id === a.moduleId)?.title ?? "module"}" · ${a.percentage}% ${a.passed ? "passed" : "not passed"}`,
+    })),
+    ...mySubs.map((s) => ({
+      at: s.submittedAt,
+      icon: ClipboardCheck,
+      text: `Practical "${lessons.find((l) => l._id === s.lessonId)?.title ?? "lesson"}" · ${s.status.replace("_", " ")}${
+        s.reviewedBy ? ` by ${facultyName(s.reviewedBy === "admin" ? "Admin" : s.reviewedBy)}` : ""
+      }`,
+    })),
+    ...myTickets.map((t) => ({ at: t.createdAt, icon: MessageCircle, text: `Support: ${t.topic} (${t.status})` })),
+    ...Object.entries(student.lessonProgress ?? {}).map(([lid, p]) => ({
+      at: p.updatedAt,
+      icon: BookOpen,
+      text: `Watched "${lessons.find((l) => l._id === lid)?.title ?? "lesson"}" · ${Math.round(p.watchedPercent)}%`,
+    })),
+    ...(student.adminNotes ?? []).map((n) => ({ at: n.at, icon: StickyNote, text: `Note by ${facultyName(n.by)}: ${n.text}` })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+
+  const openEdit = () => {
+    setEditForm({
+      name: student.name,
+      phone: student.phone,
+      email: student.email,
+      city: student.city,
+      education: student.education,
+      status: student.status,
+      batchId: student.batchId,
+      address: student.address ?? "",
+      guardianName: student.guardianName ?? "",
+      guardianPhone: student.guardianPhone ?? "",
+      careerGoal: student.careerGoal ?? "",
+      photoUrl: student.photoUrl ?? "",
+    });
+    setEditOpen(true);
+  };
+
+  const certStatus = certCourseId ? getCertificateStatus(student._id, certCourseId) : null;
 
   return (
-    <AppShell portal="admin">
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/admin/students"
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to Directory
-          </Link>
-          <div className="flex items-center gap-2">
-            {enrolledCourses.length > 1 && (
-              <select
-                value={certCourseId}
-                onChange={(e) => setCertCourseChoice(e.target.value)}
-                aria-label="Certificate course"
-                className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900"
+    <div className="space-y-6">
+      <Link href="/admin/students" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+        <ArrowLeft className="h-4 w-4" /> Back to directory
+      </Link>
+
+      {/* Header */}
+      <Card>
+        <CardContent className="flex flex-col gap-5 p-6 md:flex-row md:items-start">
+          <Avatar name={student.name} photoUrl={student.photoUrl} color={student.avatarColor} size="xl" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-extrabold">{student.name}</h1>
+              <Badge variant={student.status === "active" ? "success" : "secondary"}>{student.status}</Badge>
+            </div>
+            <p className="font-mono text-xs text-slate-500">
+              {student.rollNo} · {student.city} · joined {formatDate(student.joinedAt)}
+            </p>
+            <p className="text-xs font-semibold text-teal-600">
+              {batch ? `${batch.name} · ${batch.timing}` : "No batch"}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a href={`tel:${phoneDigits}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                <Phone className="h-3.5 w-3.5" /> {student.phone}
+              </a>
+              <a
+                href={`https://wa.me/91${phoneDigits}`}
+                target="_blank"
+                rel="noreferrer"
+                className={buttonVariants({ size: "sm", variant: "outline" })}
               >
-                {enrolledCourses.map((c) => (
-                  <option key={c._id} value={c._id}>
-                    {c.title}
-                  </option>
+                <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+              </a>
+              {student.email && (
+                <a href={`mailto:${student.email}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  <Mail className="h-3.5 w-3.5" /> Email
+                </a>
+              )}
+            </div>
+            {flags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {flags.map((f) => (
+                  <Badge key={f.key} variant={f.key === "fees" || f.key === "attendance" ? "destructive" : "warning"}>
+                    ⚠ {f.label}
+                  </Badge>
                 ))}
-              </select>
-            )}
-            <Badge variant={certificate.certificate ? "success" : certEligible ? "success" : "warning"}>
-              <Award className="h-3.5 w-3.5" />
-              {certificate.certificate
-                ? `Issued ${certificate.certificate.certificateNo}`
-                : certEligible
-                ? "Eligible for certificate"
-                : `Certificate: ${certificate.metCount} of ${certificate.checks.length} done`}
-            </Badge>
-            <Button size="sm" variant="outline" onClick={() => setCertOpen(true)}>
-              Preview Certificate
-            </Button>
-            {!certificate.certificate && certificate.courseId && (
-              <Button
-                size="sm"
-                onClick={() => setConfirmIssueCert(true)}
-              >
-                Issue Certificate
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setEditForm({
-                  name: student.name,
-                  phone: student.phone,
-                  email: student.email,
-                  city: student.city,
-                  education: student.education,
-                  status: student.status,
-                  batchId: student.batchId,
-                  totalFee: student.totalFee,
-                });
-                setEditOpen(true);
-              }}
-            >
-              <Pencil className="h-3.5 w-3.5" /> Edit
-            </Button>
-            {students.length > 1 && (
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
+              </div>
             )}
           </div>
-        </div>
-
-        <Card>
-          <CardContent className="p-6 flex flex-wrap items-center justify-between gap-6">
-            <div className="flex items-center gap-4">
-              <div
-                className={`flex h-16 w-16 items-center justify-center rounded-2xl text-xl font-extrabold text-white ${student.avatarColor}`}
-              >
-                {student.name
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .slice(0, 2)}
-              </div>
-              <div>
-                <h1 className="text-2xl font-extrabold">{student.name}</h1>
-                <p className="text-xs font-mono text-slate-500">
-                  {student.rollNo} · {student.phone} · {student.city}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-teal-600">
-                  {batch?.name}
-                </p>
-              </div>
+          {isAdmin && (
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={openEdit}>
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+              {students.length > 1 && (
+                <Button size="sm" variant="ghost" className="text-rose-500" onClick={() => setDeleteOpen(true)} aria-label="Remove student">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
             </div>
+          )}
+        </CardContent>
+      </Card>
 
-            <div className="grid grid-cols-1 gap-4 text-center sm:grid-cols-3 sm:gap-6">
-              <div>
-                <p className="text-xs text-slate-500">Attendance</p>
-                <p className="text-xl font-extrabold text-teal-600">{attRate === null ? "—" : `${attRate}%`}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Paid</p>
-                <p className="text-xl font-extrabold">{formatINR(paid)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Due</p>
-                <p className="text-xl font-extrabold text-rose-500">
-                  {formatINR(pending)}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setValues({ tab: t.key })}
+            className={cn(
+              "whitespace-nowrap border-b-2 px-4 py-2 text-sm font-semibold cursor-pointer",
+              tab === t.key
+                ? "border-teal-600 text-teal-700 dark:text-teal-300"
+                : "border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          {/* Module Lock / Unlock Overrides */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Module Access & Admin Overrides</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {enrolledCourses.map((c) => {
-                const prog = getCourseProgress(student._id, c._id);
-                return (
-                  <div key={c._id} className="mb-2">
-                    <div className="flex justify-between text-xs font-semibold mb-1">
-                      <span className="truncate pr-2">{c.title}</span>
-                      <span>
-                        {prog.completedLessons}/{prog.totalLessons} ({prog.percentage}%)
-                      </span>
-                    </div>
-                    <Progress value={prog.percentage} />
-                  </div>
-                );
-              })}
-              {modules
-                .filter((m) => m.courseId === (enrolledCourses[0]?._id || "course_03_expert"))
-                .map((m) => {
-                  const status = isModuleUnlockedForStudent(m._id, student._id);
+      {/* Overview */}
+      {tab === "" && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <Kpi label="Courses" value={String(myCourses.length)} />
+            <Kpi label="Avg progress" value={`${avgProgress}%`} />
+            <Kpi label="Attendance" value={attRate === null ? "—" : `${attRate}%`} tone={attRate !== null && attRate < 75 ? "text-rose-500" : "text-teal-600"} />
+            <Kpi label="Paid / due" value={`${formatINR(feeSummary.paidFee)}`} sub={`Due ${formatINR(feeSummary.pendingDue)}`} />
+            <Kpi label="Certificates" value={String(certs.length)} />
+            <Kpi label="Quiz average" value={quizAvg === null ? "—" : `${quizAvg}%`} />
+          </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Progress per course</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {myCourses.length === 0 && <p className="text-sm text-slate-500">Not enrolled in any course.</p>}
+                {myCourses.map((c) => {
+                  const p = progressOf(c._id);
                   return (
-                    <div
-                      key={m._id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800"
-                    >
-                      <div>
-                        <p className="text-xs font-bold">{m.title}</p>
-                        <p className="text-[11px] text-slate-500">{status.reason}</p>
+                    <div key={c._id}>
+                      <div className="mb-1 flex justify-between gap-2 text-xs font-semibold">
+                        <span className="truncate">{c.title}</span>
+                        <span>
+                          {p.completedLessons}/{p.totalLessons} · {p.percentage}%
+                        </span>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={status.unlocked ? "success" : "warning"}>
-                          {status.unlocked ? "Unlocked" : "Locked"}
-                        </Badge>
-                        {status.unlocked ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              toggleStudentModuleOverride(student._id, m._id, "lock");
-                              setRefresh((r) => r + 1);
-                              toast.info(`Locked ${m.title} for ${student.name}`);
-                            }}
-                          >
-                            <Lock className="h-3.5 w-3.5" /> Lock
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              toggleStudentModuleOverride(student._id, m._id, "unlock");
-                              setRefresh((r) => r + 1);
-                              toast.success(`Unlocked ${m.title} for ${student.name}`);
-                            }}
-                          >
-                            <Unlock className="h-3.5 w-3.5" /> Force Unlock
-                          </Button>
-                        )}
-                      </div>
+                      <Progress value={p.percentage} />
                     </div>
                   );
                 })}
-            </CardContent>
-          </Card>
-
-          {/* Fee Ledger & Quiz History */}
-          <div className="space-y-6">
+              </CardContent>
+            </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Fee Payment History</CardTitle>
+                <CardTitle className="text-base">Recent activity</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-2.5">
-                {studentFees.map((f) => (
-                  <div
-                    key={f._id}
-                    className="flex items-center justify-between rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60"
-                  >
+              <CardContent className="space-y-3">
+                {activity.slice(0, 6).map((a, i) => (
+                  <div key={i} className="flex items-start gap-2.5 text-xs">
+                    <a.icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
                     <div>
-                      <p className="font-bold">{f.receiptNo}</p>
-                      <p className="text-slate-500">
-                        {formatDate(f.paidAt)} · {f.mode} · {f.note}
-                      </p>
+                      <p>{a.text}</p>
+                      <p className="text-slate-500">{formatDate(a.at)}</p>
                     </div>
-                    <span className="font-extrabold text-teal-600">
-                      {formatINR(f.amount)}
-                    </span>
                   </div>
                 ))}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Quiz Attempts</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {studentQuizzes.length === 0 ? (
-                  <p className="text-xs text-slate-500">No quiz attempts yet.</p>
-                ) : (
-                  studentQuizzes.map((qa) => (
-                    <div
-                      key={qa._id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
-                    >
-                      <span>
-                        Score: {qa.score}/{qa.totalQuestions} ({qa.percentage}%)
-                      </span>
-                      <Badge variant={qa.passed ? "success" : "destructive"}>
-                        {qa.passed ? "Passed" : "Retry"}
-                      </Badge>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Attendance Log ({studentAttendance.length})</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 max-h-48 overflow-y-auto">
-                {studentAttendance.length === 0 ? (
-                  <p className="text-xs text-slate-500">No attendance marked yet.</p>
-                ) : (
-                  studentAttendance.map((a) => (
-                    <div
-                      key={a._id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-slate-800"
-                    >
-                      <span>{formatDate(a.date)}</span>
-                      <Badge
-                        variant={
-                          a.status === "present"
-                            ? "success"
-                            : a.status === "late"
-                            ? "warning"
-                            : "destructive"
-                        }
-                        className="uppercase"
-                      >
-                        {a.status}
-                      </Badge>
-                    </div>
-                  ))
-                )}
+                <button
+                  type="button"
+                  onClick={() => setValues({ tab: "activity" })}
+                  className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
+                >
+                  See all activity
+                </button>
               </CardContent>
             </Card>
           </div>
         </div>
-      </div>
-      <CertificateModal
-        open={certOpen}
-        onOpenChange={setCertOpen}
-        student={student}
-        course={courses.find((c) => c._id === certCourseId)}
-        checks={certificate.checks}
-        eligible={certEligible}
-        certificate={certificate.certificate}
-      />
+      )}
+
+      {/* Courses & batches */}
+      {tab === "courses" && (
+        <div className="space-y-4">
+          {myCourses.length === 0 && <EmptyState icon={BookOpen} title="No courses yet" />}
+          {myCourses.map((c) => {
+            const p = progressOf(c._id);
+            const enr = enrollments.find((e) => e.studentId === student._id && e.courseId === c._id);
+            const courseBatch = batch && (batch.assignedCourseIds ?? []).includes(c._id) ? batch : undefined;
+            const trainers = faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
+            const nextLesson = lessons
+              .filter((l) => l.courseId === c._id && l.status !== "draft" && !student.completedLessonIds.includes(l._id))
+              .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order)[0];
+            const courseModules = modules.filter((m) => m.courseId === c._id).sort((a, b) => a.order - b.order);
+            return (
+              <Card key={c._id}>
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <FormatBadge format={getCourseFormat(c)} />
+                        <p className="font-bold">{c.title}</p>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {courseBatch ? `${courseBatch.name} · ${courseBatch.timing}` : "Self-paced (no batch)"}
+                        {enr ? ` · enrolled ${formatDate(enr.enrolledAt)}` : ""}
+                      </p>
+                      {trainers.length > 0 && (
+                        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                          <AvatarStack people={trainers} />
+                          {trainers.map((t) => t.name).join(", ")}
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-48 text-right text-xs">
+                      <p className="font-semibold">
+                        {p.completedLessons}/{p.totalLessons} lessons · {p.percentage}%
+                      </p>
+                      <Progress value={p.percentage} className="mt-1" />
+                      <p className="mt-1 text-slate-500">
+                        {nextLesson ? `Next: Day ${nextLesson.dayNumber} · ${nextLesson.title}` : "All lessons done"}
+                      </p>
+                    </div>
+                  </div>
+                  {courseModules.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Module access</p>
+                      {courseModules.map((m) => {
+                        const st = isModuleUnlockedForStudent(m._id, student._id);
+                        return (
+                          <div
+                            key={m._id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-800"
+                          >
+                            <div>
+                              <p className="text-xs font-bold">
+                                {m.dayRange} · {m.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500">{st.reason}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={st.unlocked ? "success" : "warning"}>{st.unlocked ? "Unlocked" : "Locked"}</Badge>
+                              {isAdmin &&
+                                (st.unlocked ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      toggleStudentModuleOverride(student._id, m._id, "lock");
+                                      toast.info(`Locked ${m.title}`);
+                                    }}
+                                  >
+                                    <Lock className="h-3.5 w-3.5" /> Lock
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    onClick={() => {
+                                      toggleStudentModuleOverride(student._id, m._id, "unlock");
+                                      toast.success(`Unlocked ${m.title}`);
+                                    }}
+                                  >
+                                    <Unlock className="h-3.5 w-3.5" /> Unlock
+                                  </Button>
+                                ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Attendance */}
+      {tab === "attendance" &&
+        (attCourses.length === 0 ? (
+          <EmptyState
+            icon={CalendarCheck}
+            title="No attendance for this student"
+            description="Attendance applies to offline and live courses only. This student only has recorded courses."
+          />
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              {attCourses.length > 1 && (
+                <Select
+                  value={attCourseId}
+                  onChange={(e) => setValues({ course: e.target.value, month: "" })}
+                  aria-label="Course"
+                  className="w-auto text-xs"
+                >
+                  {attCourses.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {months.length > 0 && (
+                <Select value={month} onChange={(e) => setValues({ month: e.target.value })} aria-label="Month" className="w-auto text-xs">
+                  {months.map((m) => (
+                    <option key={m} value={m}>
+                      {new Date(`${m}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadCsv(
+                    `attendance-${student.rollNo}.csv`,
+                    ["Date", "Status", "Day", "Topic", "Source", "Watched %", "Marked by"],
+                    attFor.map((a) => [
+                      a.date,
+                      a.status,
+                      a.dayNumber ?? "",
+                      a.topicTitle ?? "",
+                      a.source === "auto_live" ? "Auto (live watch time)" : "Manual",
+                      a.watchedPercent ?? "",
+                      facultyName(a.markedBy),
+                    ])
+                  )
+                }
+              >
+                <Download className="h-3.5 w-3.5" /> CSV
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Kpi label="Rate" value={`${getStudentAttendanceRate(student._id, attCourseId) ?? "—"}%`} />
+              <Kpi label="Present" value={String(count("present"))} tone="text-emerald-600" />
+              <Kpi label="Late" value={String(count("late"))} tone="text-amber-600" />
+              <Kpi label="Absent" value={String(count("absent"))} tone="text-rose-500" />
+            </div>
+            {month ? (
+              <Card>
+                <CardContent className="p-5">
+                  <MonthGrid month={month} records={monthRecords} />
+                  <div className="mt-4 flex gap-3 text-[11px] text-slate-500">
+                    <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded bg-emerald-500" /> Present</span>
+                    <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded bg-amber-400" /> Late</span>
+                    <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded bg-rose-500" /> Absent</span>
+                    <span className="inline-flex items-center gap-1">A = auto from live watch time</span>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <EmptyState icon={CalendarCheck} title="No classes marked yet" />
+            )}
+          </div>
+        ))}
+
+      {/* Fees */}
+      {tab === "fees" && (
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            {myCourses.map((c) => {
+              const f = getCourseFeeSummary(student._id, c._id);
+              return (
+                <Card key={c._id}>
+                  <CardContent className="space-y-2 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-bold">{c.title}</p>
+                      <Badge variant={f.status === "paid" ? "success" : f.status === "partial" ? "warning" : "destructive"}>
+                        {f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : f.netFee === 0 ? "Free" : "Unpaid"}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                      <div>
+                        <p className="text-slate-500">Fee</p>
+                        <p className="font-bold">{formatINR(f.netFee)}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Paid</p>
+                        <p className="font-bold text-emerald-600">{formatINR(f.paid)}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Due</p>
+                        <p className="font-bold text-rose-500">{formatINR(f.due)}</p>
+                      </div>
+                    </div>
+                    <Progress value={f.netFee ? Math.round((f.paid / f.netFee) * 100) : 100} />
+                    {isAdmin && f.due > 0 && (
+                      <Link
+                        href={`/admin/fees?collect=${student._id}&course=${c._id}`}
+                        className={cn(buttonVariants({ size: "sm" }), "w-full")}
+                      >
+                        <CreditCard className="h-3.5 w-3.5" /> Collect at centre
+                      </Link>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Payment history ({myFees.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {myFees.length === 0 && <p className="text-sm text-slate-500">No payments yet.</p>}
+              {myFees.map((f) => (
+                <div
+                  key={f._id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60"
+                >
+                  <div>
+                    <p className="font-bold">
+                      {f.receiptNo} · {courseTitle(f.courseId)}
+                    </p>
+                    <p className="text-slate-500">
+                      {formatDate(f.paidAt)} · {f.mode} · {PAYMENT_CATEGORY_LABEL[paymentCategory(f)]} · {paymentStatus(f)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-teal-600">{formatINR(f.amount)}</span>
+                    <Button size="sm" variant="outline" onClick={() => setReceipt(f)}>
+                      <Receipt className="h-3.5 w-3.5" /> Receipt
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Certificates */}
+      {tab === "certificates" && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {myCourses.map((c) => {
+            const st = getCertificateStatus(student._id, c._id);
+            const selfIssued = getCourseFormat(c) === "recorded";
+            return (
+              <Card key={c._id}>
+                <CardContent className="space-y-3 p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-bold">{c.title}</p>
+                    <Badge variant={st.certificate ? "success" : st.eligible ? "default" : "secondary"}>
+                      {st.certificate ? "Issued" : st.eligible ? "Eligible" : `${st.metCount}/${st.checks.length} done`}
+                    </Badge>
+                  </div>
+                  <ul className="space-y-1 text-xs">
+                    {st.checks.map((ch) => (
+                      <li key={ch.key} className={ch.met ? "text-emerald-700" : "text-slate-500"}>
+                        {ch.met ? "✓" : "○"} {ch.label} · {ch.detail}
+                      </li>
+                    ))}
+                  </ul>
+                  {st.certificate && (
+                    <p className="text-xs text-slate-500">
+                      {st.certificate.certificateNo} · issued {formatDate(st.certificate.issuedAt)}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setCertCourseId(c._id)}>
+                      <FileText className="h-3.5 w-3.5" /> {st.certificate ? "View" : "Preview"}
+                    </Button>
+                    {isAdmin && !st.certificate && !selfIssued && (
+                      <Button size="sm" onClick={() => setIssueCourseId(c._id)}>
+                        <Award className="h-3.5 w-3.5" /> Issue
+                      </Button>
+                    )}
+                    {selfIssued && !st.certificate && (
+                      <span className="self-center text-[11px] text-slate-500">Student downloads it after finishing.</span>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+          {myCourses.length === 0 && <EmptyState icon={Award} title="No courses, so no certificates" />}
+        </div>
+      )}
+
+      {/* Quizzes & practicals */}
+      {tab === "learning" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Quiz attempts ({myAttempts.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {myAttempts.length === 0 && <p className="text-sm text-slate-500">No quiz attempts yet.</p>}
+              {[...new Set(myAttempts.map((a) => a.moduleId))].map((mid) => {
+                const list = myAttempts.filter((a) => a.moduleId === mid);
+                const best = Math.max(...list.map((a) => a.percentage));
+                const quiz = quizzes.find((q) => q.moduleId === mid);
+                return (
+                  <div key={mid} className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800">
+                    <div>
+                      <p className="font-semibold">{quiz?.title ?? modules.find((m) => m._id === mid)?.title ?? "Quiz"}</p>
+                      <p className="text-slate-500">
+                        {list.length} attempt(s) · last {formatDate(list[list.length - 1].attemptedAt)}
+                      </p>
+                    </div>
+                    <Badge variant={list.some((a) => a.passed) ? "success" : "destructive"}>Best {best}%</Badge>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Practical submissions ({mySubs.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {mySubs.length === 0 && <p className="text-sm text-slate-500">No practicals submitted yet.</p>}
+              {mySubs.map((s) => (
+                <div key={s._id} className="space-y-2 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold">{lessons.find((l) => l._id === s.lessonId)?.title ?? "Practical"}</p>
+                      <a href={s.projectUrl} target="_blank" rel="noreferrer" className="text-teal-700 hover:underline dark:text-teal-300">
+                        Open submission
+                      </a>
+                      <p className="text-slate-500">Submitted {formatDate(s.submittedAt)}</p>
+                    </div>
+                    <Badge variant={s.status === "approved" ? "success" : s.status === "pending" ? "warning" : "destructive"}>
+                      {s.status === "needs_revision" ? "Needs changes" : s.status}
+                    </Badge>
+                  </div>
+                  {s.adminFeedback && <p className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/60">Feedback: {s.adminFeedback}</p>}
+                  {s.status === "pending" && (
+                    <div className="space-y-2">
+                      <Input
+                        aria-label="Feedback"
+                        placeholder="Feedback for the student"
+                        value={feedback[s._id] ?? ""}
+                        onChange={(e) => setFeedback((f) => ({ ...f, [s._id]: e.target.value }))}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            reviewSubmission(s._id, "approved", feedback[s._id] || "Good work. Approved.");
+                            toast.success("Practical approved");
+                          }}
+                        >
+                          Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (!feedback[s._id]?.trim()) return toast.error("Write what needs to change.");
+                            reviewSubmission(s._id, "needs_revision", feedback[s._id]);
+                            toast.info("Sent back for changes");
+                          }}
+                        >
+                          Needs changes
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Activity */}
+      {tab === "activity" && (
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="space-y-2 p-4">
+              <label className="text-xs font-semibold" htmlFor="s360-note">
+                Add a private note (only admin and trainers see it)
+              </label>
+              <Textarea
+                id="s360-note"
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="e.g. Called the guardian about attendance on 12 Dec."
+              />
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  disabled={!note.trim()}
+                  onClick={() => {
+                    addStudentNote(student._id, note.trim());
+                    setNote("");
+                    toast.success("Note saved");
+                  }}
+                >
+                  <StickyNote className="h-3.5 w-3.5" /> Save note
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="divide-y divide-slate-100 p-0 dark:divide-slate-800">
+              {activity.map((a, i) => (
+                <div key={i} className="flex items-start gap-3 p-4 text-sm">
+                  <a.icon className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+                  <div>
+                    <p>{a.text}</p>
+                    <p className="text-xs text-slate-500">{formatDate(a.at)}</p>
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Dialogs */}
+      {certStatus && (
+        <CertificateModal
+          open={!!certCourseId}
+          onOpenChange={(v) => !v && setCertCourseId(null)}
+          student={student}
+          course={courses.find((c) => c._id === certCourseId)}
+          checks={certStatus.checks}
+          eligible={certStatus.eligible}
+          certificate={certStatus.certificate}
+        />
+      )}
+      <FeeReceiptModal open={!!receipt} onOpenChange={(v) => !v && setReceipt(null)} payment={receipt} student={student} />
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
@@ -366,127 +835,181 @@ function Student360Content() {
           router.push("/admin/students");
         }}
       />
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Student Details</DialogTitle>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              updateStudent(student._id, {
-                ...editForm,
-                totalFee: Number(editForm.totalFee),
-              });
-              setEditOpen(false);
-              toast.success("Student profile updated!");
-            }}
-            className="space-y-3"
-          >
-            <div>
-              <label className="text-xs font-semibold">Full Name</label>
-              <Input
-                required
-                value={editForm.name}
-                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold">Email</label>
-                <Input
-                  type="email"
-                  value={editForm.email}
-                  onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Education</label>
-                <Input
-                  value={editForm.education}
-                  onChange={(e) => setEditForm({ ...editForm, education: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold">Phone</label>
-                <Input
-                  required
-                  value={editForm.phone}
-                  onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Status</label>
-                <Select
-                  value={editForm.status}
-                  onChange={(e) =>
-                    setEditForm({
-                      ...editForm,
-                      status: e.target.value as "active" | "completed" | "inquiry" | "dropped",
-                    })
-                  }
-                >
-                  <option value="active">Active</option>
-                  <option value="completed">Completed</option>
-                  <option value="inquiry">Inquiry</option>
-                  <option value="dropped">Dropped</option>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold">Batch</label>
-                <Select
-                  value={editForm.batchId}
-                  onChange={(e) => setEditForm({ ...editForm, batchId: e.target.value })}
-                >
-                  {batches.map((b) => (
-                    <option key={b._id} value={b._id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Total Fee (₹)</label>
-                <Input
-                  type="number"
-                  value={editForm.totalFee}
-                  onChange={(e) =>
-                    setEditForm({ ...editForm, totalFee: Number(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
-            <Button type="submit" className="w-full">
-              Save Changes
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
-
       <ConfirmDialog
-        open={confirmIssueCert}
-        onOpenChange={setConfirmIssueCert}
-        title="Issue Official FETA Certificate?"
-        description={`Generate an official certificate for ${student.name} (${student.rollNo}) — ${courses.find((c) => c._id === certCourseId)?.title ?? "course"}.${certEligible ? "" : " Not every condition is met yet; issue only if FETA has approved it."}`}
-        confirmLabel="Issue Certificate"
+        open={!!issueCourseId}
+        onOpenChange={(v) => !v && setIssueCourseId(null)}
+        title="Issue official FETA certificate?"
+        description={`Generate a certificate for ${student.name} (${student.rollNo}) · ${courseTitle(issueCourseId ?? undefined)}.${
+          issueCourseId && getCertificateStatus(student._id, issueCourseId).eligible
+            ? ""
+            : " Not every condition is met yet; issue only if FETA has approved it."
+        }`}
+        confirmLabel="Issue certificate"
+        destructive={false}
         onConfirm={() => {
-          const certNo = issueCertificate(student._id, certCourseId);
-          setConfirmIssueCert(false);
-          toast.success(`Issued Certificate ${certNo}!`);
+          if (!issueCourseId) return;
+          const certNo = issueCertificate(student._id, issueCourseId);
+          setIssueCourseId(null);
+          toast.success(`Issued certificate ${certNo}`);
         }}
       />
-    </AppShell>
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit student details</DialogTitle>
+          </DialogHeader>
+          {editForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!editForm.name.trim()) return toast.error("Name is required.");
+                updateStudent(student._id, { ...editForm, photoUrl: editForm.photoUrl || undefined });
+                setEditOpen(false);
+                toast.success("Student profile updated");
+              }}
+              className="space-y-3"
+            >
+              <MediaUploader
+                kind="image"
+                label="Profile photo"
+                value={editForm.photoUrl ?? ""}
+                onChange={(url) => setEditForm({ ...editForm, photoUrl: url })}
+              />
+              <div className="grid grid-cols-2 gap-3">
+                {(
+                  [
+                    ["name", "Full name"],
+                    ["phone", "Phone"],
+                    ["email", "Email"],
+                    ["city", "City"],
+                    ["education", "Education"],
+                    ["careerGoal", "Career goal"],
+                    ["guardianName", "Guardian name"],
+                    ["guardianPhone", "Guardian phone"],
+                  ] as const
+                ).map(([k, l]) => (
+                  <div key={k}>
+                    <label className="text-xs font-semibold" htmlFor={`edit-${k}`}>
+                      {l}
+                    </label>
+                    <Input
+                      id={`edit-${k}`}
+                      value={editForm[k] ?? ""}
+                      onChange={(e) => setEditForm({ ...editForm, [k]: e.target.value })}
+                    />
+                  </div>
+                ))}
+                <div>
+                  <label className="text-xs font-semibold" htmlFor="edit-status">
+                    Status
+                  </label>
+                  <Select
+                    id="edit-status"
+                    value={editForm.status}
+                    onChange={(e) => setEditForm({ ...editForm, status: e.target.value as Student["status"] })}
+                  >
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="inquiry">Inquiry</option>
+                    <option value="dropped">Dropped</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold" htmlFor="edit-batch">
+                    Batch
+                  </label>
+                  <Select id="edit-batch" value={editForm.batchId} onChange={(e) => setEditForm({ ...editForm, batchId: e.target.value })}>
+                    {batches.map((b) => (
+                      <option key={b._id} value={b._id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-semibold" htmlFor="edit-address">
+                  Address
+                </label>
+                <Input
+                  id="edit-address"
+                  value={editForm.address ?? ""}
+                  onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500">Fees are changed from Fees & Receipts, not here.</p>
+              <Button type="submit" className="w-full">
+                Save changes
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+      <p className={cn("mt-1 text-xl font-extrabold", tone)}>{value}</p>
+      {sub && <p className="text-[11px] text-rose-500">{sub}</p>}
+    </div>
+  );
+}
+
+/** Monday-first calendar of one month, coloured by attendance status. */
+function MonthGrid({
+  month,
+  records,
+}: {
+  month: string;
+  records: { date: string; status: "present" | "late" | "absent"; source?: string; topicTitle?: string }[];
+}) {
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(y, m - 1, 1);
+  const days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;
+  const byDay = new Map(records.map((r) => [Number(r.date.slice(8, 10)), r]));
+  return (
+    <div>
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-slate-400">
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+          <span key={d}>{d}</span>
+        ))}
+      </div>
+      <div className="mt-1.5 grid grid-cols-7 gap-1.5">
+        {Array.from({ length: lead }).map((_, i) => (
+          <span key={`lead-${i}`} />
+        ))}
+        {Array.from({ length: days }, (_, i) => i + 1).map((d) => {
+          const r = byDay.get(d);
+          return (
+            <span
+              key={d}
+              title={r ? `${r.status}${r.topicTitle ? ` · ${r.topicTitle}` : ""}` : undefined}
+              className={cn(
+                "relative flex aspect-square items-center justify-center rounded-lg text-xs font-semibold",
+                r ? ATT_COLOR[r.status] : "bg-slate-50 text-slate-400 dark:bg-slate-800/50"
+              )}
+            >
+              {d}
+              {r?.source === "auto_live" && <span className="absolute right-0.5 top-0 text-[8px]">A</span>}
+            </span>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
 export default function Student360Page() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading student profile...</div>}>
-      <Student360Content />
-    </Suspense>
+    <AppShell portal="admin">
+      <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading student profile...</div>}>
+        <Student360Content />
+      </Suspense>
+    </AppShell>
   );
 }

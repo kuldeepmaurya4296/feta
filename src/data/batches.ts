@@ -3,6 +3,7 @@ import { Batch } from "./types";
 export const initialBatches: Batch[] = [
   {
     _id: "batch_feta_01",
+    facultyIds: ["fac_01", "fac_02"],
     name: "FETA 90-Day Expert — Dec 2026",
     code: "FETA-2026-D1",
     startDate: "2026-11-18",
@@ -17,6 +18,7 @@ export const initialBatches: Batch[] = [
   },
   {
     _id: "batch_feta_02",
+    facultyIds: ["fac_02", "fac_03"],
     name: "FETA 60-Day Amazon Pro — Dec 2026",
     code: "FETA-2026-E2",
     startDate: "2026-12-01",
@@ -31,6 +33,7 @@ export const initialBatches: Batch[] = [
   },
   {
     _id: "batch_feta_03",
+    facultyIds: ["fac_03"],
     name: "FETA 30-Day Launchpad — Dec 2026",
     code: "FETA-2026-L3",
     startDate: "2026-12-01",
@@ -45,6 +48,7 @@ export const initialBatches: Batch[] = [
   },
   {
     _id: "batch_feta_live_01",
+    facultyIds: ["fac_03", "fac_05"],
     name: "FETA 60-Day Amazon Pro — Live Online, Dec 2026",
     code: "FETA-2026-LV1",
     startDate: "2026-12-08",
@@ -61,6 +65,7 @@ export const initialBatches: Batch[] = [
   },
   {
     _id: "batch_feta_00",
+    facultyIds: ["fac_01"],
     name: "FETA 90-Day Expert — Jul 2026",
     code: "FETA-2026-A1",
     startDate: "2026-07-20",

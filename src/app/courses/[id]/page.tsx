@@ -9,6 +9,7 @@ import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
+import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
@@ -36,7 +37,7 @@ function CourseDetailContent() {
   const courseModules = modules
     .filter((m) => m.courseId === course._id)
     .sort((a, b) => a.order - b.order);
-  const courseLessons = lessons.filter((l) => l.courseId === course._id);
+  const courseLessons = lessons.filter((l) => l.courseId === course._id && l.status !== "draft");
   const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
   const isEnrolled = role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
   const syllabus = syllabi.find((s) => s.courseId === course._id) || getSyllabus(course._id);
@@ -64,6 +65,22 @@ function CourseDetailContent() {
               <p className="mt-3 text-slate-600 dark:text-slate-300">
                 {course.subtitle}
               </p>
+              {course.showSplitOnPage !== false && (
+                <div className="mt-4 max-w-md">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-hidden>
+                    <div className="bg-teal-600" style={{ width: `${course.methodologySplit.theory}%` }} />
+                    <div className="bg-amber-500" style={{ width: `${course.methodologySplit.practical}%` }} />
+                    <div className="bg-cyan-500" style={{ width: `${course.methodologySplit.live}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Theory {course.methodologySplit.theory}% · Practical {course.methodologySplit.practical}%
+                    {course.methodologySplit.live > 0 && ` · Live ${course.methodologySplit.live}%`}
+                  </p>
+                </div>
+              )}
+              <div className="mt-5">
+                <TrainersRow course={course} title="Your trainers" />
+              </div>
             </div>
 
             {previewLesson && (

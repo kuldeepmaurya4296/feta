@@ -1,4 +1,4 @@
-import { Course, CourseCategory, CourseFormat, CourseLevel, getCourseFormat } from "@/data";
+import { Course, CourseCategory, CourseFormat, CourseLevel, CourseLevelItem, getCourseFormat } from "@/data";
 
 /** Tailwind classes for each admin-pickable category colour. */
 export const CATEGORY_TINT: Record<string, string> = {
@@ -26,14 +26,15 @@ export const FORMAT_OPTIONS: { value: CourseFormat; label: string }[] = [
   { value: "recorded", label: "Recorded" },
 ];
 
-export const LEVEL_OPTIONS: CourseLevel[] = ["Beginner", "Intermediate", "Advanced", "All Levels"];
+/** Level names in admin order (Admin → Courses → Manage levels). */
+export function levelNames(levels: CourseLevelItem[]): CourseLevel[] {
+  return [...levels].sort((a, b) => a.order - b.order).map((l) => l.name);
+}
 
-export const LEVEL_RANK: Record<CourseLevel, number> = {
-  Beginner: 1,
-  Intermediate: 2,
-  "All Levels": 2,
-  Advanced: 3,
-};
+/** Level name → rank (1 = first level). Unknown levels count as the middle. */
+export function levelRankMap(levels: CourseLevelItem[]): Record<CourseLevel, number> {
+  return Object.fromEntries(levelNames(levels).map((name, i) => [name, i + 1]));
+}
 
 export const PRICE_BUCKETS = [
   { value: "lt15", label: "Under ₹15,000", test: (p: number) => p < 15000 },

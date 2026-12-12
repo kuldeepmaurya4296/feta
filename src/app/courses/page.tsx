@@ -14,7 +14,7 @@ import { Input, Select } from "@/components/ui/input";
 import { CategoryChips } from "@/components/shared/FilterBar";
 import {
   FORMAT_OPTIONS,
-  LEVEL_OPTIONS,
+  levelNames,
   categoriesWithCounts,
   matchesCourseFilters,
   sortCatalog,
@@ -27,6 +27,7 @@ export default function CoursesCatalogPage() {
   const {
     courses,
     categories: courseCategories,
+    levels,
     modules,
     lessons,
     isStudentEnrolledInCourse,
@@ -92,7 +93,7 @@ export default function CoursesCatalogPage() {
             </Select>
             <Select value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Level" className="w-auto text-xs">
               <option value="">All levels</option>
-              {LEVEL_OPTIONS.map((l) => (
+              {levelNames(levels).map((l) => (
                 <option key={l} value={l}>
                   {l}
                 </option>
@@ -119,7 +120,7 @@ export default function CoursesCatalogPage() {
               >
                 <div>
                   <div
-                    className={`relative h-36 overflow-hidden bg-gradient-to-br ${course.thumbnailGradient} p-5 text-white flex flex-col justify-between`}
+                    className={`relative aspect-video overflow-hidden bg-gradient-to-br ${course.thumbnailGradient} p-5 text-white flex flex-col justify-between`}
                   >
                     {course.thumbnailUrl && (
                       // eslint-disable-next-line @next/next/no-img-element

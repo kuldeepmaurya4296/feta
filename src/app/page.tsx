@@ -1,21 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
 import {
   ArrowRight,
   Award,
   BookOpen,
   CalendarCheck,
-  CheckCircle2,
   CreditCard,
   Lock,
-  Phone,
   PlayCircle,
-  Sparkles,
   Unlock,
 } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
@@ -32,17 +29,13 @@ import {
   InteractiveMethodologySection,
   InteractiveQuizUnlockDemo,
 } from "@/components/landing/InteractiveShowcase";
-const Hero3DCanvas = dynamic(
-  () => import("@/components/shared/Hero3DCanvas").then((m) => m.Hero3DCanvas),
-  { ssr: false, loading: () => <div className="h-52 w-full rounded-2xl bg-teal-50/40 animate-pulse" /> }
-);
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { formatINR } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
 
 const roadmapSteps = [
   {
@@ -89,62 +82,21 @@ export default function LandingPage() {
   const [roadmapCourseId, setRoadmapCourseId] = useState("course_03_expert");
   const [confirmEnrollOpen, setConfirmEnrollOpen] = useState(false);
   const publishedCourses = courses.filter((c) => c.published);
-  const [activeHeroIndex, setActiveHeroIndex] = useState(0);
-  // Auto-rotation stops for good once the visitor picks a program, pauses while
-  // the card is hovered or focused, and never runs with reduced motion (WCAG 2.2.2).
-  const [heroAutoPlay, setHeroAutoPlay] = useState(true);
-  const [heroPaused, setHeroPaused] = useState(false);
-
-  useEffect(() => {
-    if (publishedCourses.length <= 1 || !heroAutoPlay || heroPaused) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => {
-      setActiveHeroIndex((prev) => (prev + 1) % publishedCourses.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [publishedCourses.length, heroAutoPlay, heroPaused]);
-
-  const activeHeroCourse =
-    publishedCourses[activeHeroIndex % Math.max(publishedCourses.length, 1)] ||
-    courses[0];
-  const activeCourseModulesCount = activeHeroCourse
-    ? modules.filter((m) => m.courseId === activeHeroCourse._id).length
-    : 0;
-  const activeHeroSyllabus = activeHeroCourse
-    ? courseSyllabi.find((s) => s.courseId === activeHeroCourse._id)
-    : undefined;
-  const heroSplitMetrics = activeHeroSyllabus
-    ? [
-        { val: `${activeHeroSyllabus.theoryDays} Days`, label: "Theory Sessions" },
-        { val: `${activeHeroSyllabus.practicalDays} Days`, label: "Practical Labs" },
-        activeHeroSyllabus.supportDays > 0
-          ? { val: `${activeHeroSyllabus.supportDays} Days`, label: "Extended Support" }
-          : { val: `${activeCourseModulesCount || 2} Modules`, label: "Structured Track" },
-      ]
-    : [
-        { val: `${activeHeroCourse?.methodologySplit.theory ?? 30}%`, label: "Theory" },
-        { val: `${activeHeroCourse?.methodologySplit.practical ?? 50}%`, label: "Practical" },
-        { val: `${activeHeroCourse?.methodologySplit.live ?? 20}%`, label: "Live / Support" },
-      ];
+  const prefersReducedMotion = useReducedMotion();
+  const brandTitle = "Fakhri e-Commerce Training Academy";
+  const brandWords = brandTitle.split(" ");
+  const taglineWords = (
+    heroConfig.tagline || "Learn Practically. Build Your E-Commerce Future."
+  ).split(" ");
   const liveRoadmap = [...roadmap]
     .filter((r) => r.published)
     .sort((a, b) => a.order - b.order);
-  const heroRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll();
-  const { scrollYProgress: heroScroll } = useScroll({
-    target: heroRef,
-    offset: ["start start", "end start"],
-  });
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 180,
     damping: 30,
     restDelta: 0.001,
   });
-  const heroBlobY = useTransform(heroScroll, [0, 1], [0, 180]);
-  const heroCardY = useTransform(heroScroll, [0, 1], [0, -90]);
-  const heroCardScale = useTransform(heroScroll, [0, 1], [1, 0.94]);
-  const heroTextY = useTransform(heroScroll, [0, 1], [0, 75]);
-  const heroTextOpacity = useTransform(heroScroll, [0, 0.85], [1, 0.25]);
 
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
@@ -257,198 +209,89 @@ export default function LandingPage() {
         style={{ scaleX }}
         className="fixed top-0 left-0 right-0 z-50 h-1 origin-left bg-gradient-to-r from-teal-500 via-emerald-500 to-cyan-400"
       />
-      <PublicNavbar />
+      <PublicNavbar transparentOverHero />
 
-      <section ref={heroRef} className="relative overflow-hidden py-12 sm:py-20">
-        <motion.div
-          style={{ y: heroBlobY }}
-          className="pointer-events-none absolute -top-24 left-1/2 h-96 w-full max-w-2xl -translate-x-1/2 rounded-full bg-teal-400/15 blur-3xl dark:bg-teal-500/10"
+      <section className="relative flex min-h-[88vh] lg:min-h-screen w-full items-center justify-center overflow-hidden rounded-b-[20px]">
+        <Image
+          src="/hero-academy.jpg"
+          alt="Fakhri e-Commerce Training Academy studio"
+          fill
+          priority
+          className="object-cover object-center"
         />
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
-          <motion.div
-            style={{ y: heroTextY, opacity: heroTextOpacity }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="lg:col-span-7"
-          >
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50/90 px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-teal-700 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              {heroConfig.badgeText}
-            </div>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/70 via-slate-950/60 to-slate-950/80"
+        />
 
-            <h1 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:text-6xl dark:text-white leading-[1.08]">
-              {heroConfig.headlinePrefix}{" "}
-              <span className="bg-gradient-to-r from-teal-600 to-emerald-500 bg-clip-text text-transparent">
-                {heroConfig.headlineHighlight1}
-              </span>
-            </h1>
-
-            {/* Clean Inline Animated Course Switcher */}
-            {activeHeroCourse && (
-              <div className="mt-4 min-h-[36px] flex flex-wrap items-center gap-2.5">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                  Program:
-                </span>
-                <AnimatePresence mode="wait">
-                  <motion.span
-                    key={activeHeroCourse._id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3, ease: "easeOut" }}
-                    className="inline-flex flex-wrap items-center gap-2 text-lg sm:text-xl font-extrabold bg-gradient-to-r from-teal-600 to-cyan-600 bg-clip-text text-transparent dark:from-teal-400 dark:to-cyan-300"
-                  >
-                    {activeHeroCourse.title}
-                    <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-bold text-teal-700 border border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800">
-                      {activeHeroCourse.duration} · {formatINR(activeHeroCourse.offerPrice)}
-                    </span>
-                  </motion.span>
-                </AnimatePresence>
-              </div>
-            )}
-
-            <p className="mt-4 max-w-lg text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-              <span className="font-bold text-slate-900 dark:text-white">
-                {heroConfig.tagline}
-              </span>{" "}
-              Hands-on training in Amazon Seller Central, Canva + AI, Digital Marketing &amp; Business Entrepreneurship.
-            </p>
-
-            <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2 max-w-lg">
-              {[
-                "30 / 60 / 90-Day Official Programs",
-                "Real Amazon Account, APOB & FBA",
-                "Canva Designing with AI & Meta Ads",
-                "8-Day Extended Support & Certification",
-              ].map((item) => (
-                <div key={item} className="flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-teal-600" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href="/register">
-                <Button size="lg">
-                  Register Now (₹0 Fee) <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
-              <Link href="/student">
-                <Button size="lg" variant="navy">
-                  <PlayCircle className="h-4 w-4 text-teal-400" /> Launch Student LMS
-                </Button>
-              </Link>
-              <a
-                href={`tel:+91${heroConfig.helpline.replace(/\s+/g, "")}`}
-                className="inline-flex h-12 items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-900"
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pt-24 pb-16 text-center text-white sm:px-6">
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl leading-[1.12] drop-shadow-sm">
+            {brandWords.map((word, idx) => (
+              <motion.span
+                key={`${word}-${idx}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.45,
+                  delay: prefersReducedMotion ? 0 : idx * 0.08,
+                  ease: "easeOut",
+                }}
+                className={cn(
+                  "inline-block mr-[0.26em] last:mr-0",
+                  word === "e-Commerce" && "text-teal-300"
+                )}
               >
-                <Phone className="h-4 w-4 text-teal-600" /> {heroConfig.helpline}
-              </a>
-            </div>
-          </motion.div>
+                {word}
+              </motion.span>
+            ))}
+          </h1>
+
+          <p className="mt-5 max-w-2xl text-lg font-medium text-white/90 sm:text-2xl leading-relaxed">
+            {taglineWords.map((word, idx) => (
+              <motion.span
+                key={`${word}-${idx}`}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.4,
+                  delay: prefersReducedMotion ? 0 : 0.35 + idx * 0.05,
+                  ease: "easeOut",
+                }}
+                className="inline-block mr-[0.28em] last:mr-0"
+              >
+                {word}
+              </motion.span>
+            ))}
+          </p>
 
           <motion.div
-            style={{ y: heroCardY, scale: heroCardScale }}
-            initial={{ opacity: 0, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.55, delay: 0.1 }}
-            className="lg:col-span-5"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.45,
+              delay: prefersReducedMotion ? 0 : 0.65,
+              ease: "easeOut",
+            }}
+            className="mt-9 flex flex-wrap items-center justify-center gap-3.5"
           >
-            <div
-              onMouseEnter={() => setHeroPaused(true)}
-              onMouseLeave={() => setHeroPaused(false)}
-              onFocusCapture={() => setHeroPaused(true)}
-              onBlurCapture={() => setHeroPaused(false)}
-              className="relative rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl shadow-teal-900/10 dark:border-slate-800 dark:bg-slate-900"
+            <Link
+              href="/register"
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "shadow-lg shadow-teal-950/40"
+              )}
             >
-              <div className="mb-3 flex items-center justify-center gap-1.5" role="group" aria-label="Choose a program">
-                {publishedCourses.map((c, idx) => (
-                  <button
-                    key={c._id}
-                    type="button"
-                    onClick={() => {
-                      setHeroAutoPlay(false);
-                      setActiveHeroIndex(idx);
-                    }}
-                    aria-pressed={idx === activeHeroIndex % publishedCourses.length}
-                    className={`rounded-full px-3 py-1 text-[11px] font-bold transition-all cursor-pointer ${
-                      idx === activeHeroIndex % publishedCourses.length
-                        ? "bg-teal-600 text-white shadow-sm"
-                        : "bg-slate-100 text-slate-600 hover:bg-teal-50 dark:bg-slate-800 dark:text-slate-300"
-                    }`}
-                  >
-                    {c.duration}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-col items-center text-center">
-                <div className="relative h-44 w-full">
-                  <Hero3DCanvas className="h-full w-full cursor-grab" />
-                  <motion.div
-                    animate={{ y: [0, -6, 0] }}
-                    transition={{ repeat: Infinity, duration: 3, ease: "easeInOut" }}
-                    className="pointer-events-none absolute left-2 top-3 rounded-full border border-teal-200 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-teal-700 shadow-sm backdrop-blur-sm dark:border-teal-800 dark:bg-slate-950/90 dark:text-teal-300"
-                  >
-                    ₹0 Offline Reg
-                  </motion.div>
-                  <motion.div
-                    animate={{ y: [0, 6, 0] }}
-                    transition={{ repeat: Infinity, duration: 3.4, ease: "easeInOut" }}
-                    className="pointer-events-none absolute right-2 bottom-3 rounded-full border border-emerald-200 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-sm backdrop-blur-sm dark:border-emerald-800 dark:bg-slate-950/90 dark:text-emerald-300"
-                  >
-                    {activeHeroCourse?.badgeText || "Official Certification"}
-                  </motion.div>
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="rounded-full bg-white/80 p-2 backdrop-blur-sm shadow-md dark:bg-slate-950/80">
-                      <FetaLogo size="sm" showSubtitle={false} />
-                    </div>
-                  </div>
-                </div>
-
-                <h2 className="mt-2 text-lg font-extrabold tracking-tight line-clamp-1">
-                  {activeHeroCourse?.title || "FETA"}
-                </h2>
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">
-                  {activeHeroCourse?.category || "eCommerce Training Academy"}
-                </p>
-
-                <div className="mt-5 w-full border-t border-slate-100 pt-4 dark:border-slate-800">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Program Breakdown ({activeHeroCourse?.duration || "90 Days"})
-                  </p>
-                  <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    {heroSplitMetrics.map((m) => (
-                      <div
-                        key={m.label}
-                        className="rounded-2xl bg-teal-50/80 p-3 dark:bg-teal-950/50"
-                      >
-                        <p className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-                          {m.val}
-                        </p>
-                        <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                          {m.label}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 w-full rounded-2xl bg-slate-900 p-4 text-left text-xs text-white dark:bg-slate-950">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Duration & Fee:</span>
-                    <span className="font-bold text-teal-400">
-                      {activeHeroCourse?.duration || "90 Days"} · {formatINR(activeHeroCourse?.offerPrice || 19500)}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between">
-                    <span className="text-slate-400">Admission Helpline:</span>
-                    <span className="font-mono font-bold">{heroConfig.helpline}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              Register Now (₹0 Fee) <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/student"
+              className={cn(
+                buttonVariants({ size: "lg", variant: "ghost" }),
+                "border border-white/30 bg-white/20 text-white backdrop-blur-md hover:bg-white/30 hover:text-white shadow-lg shadow-black/20"
+              )}
+            >
+              <PlayCircle className="h-4 w-4 text-teal-300" /> Launch Student LMS
+            </Link>
           </motion.div>
         </div>
       </section>

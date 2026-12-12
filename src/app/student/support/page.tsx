@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Calendar, LifeBuoy, MessageSquarePlus } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -13,17 +15,31 @@ import { useLMS } from "@/context/LMSContext";
 import { validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
-export default function StudentSupportPage() {
-  const { activeStudent, supportTickets, getStudentCourseIds, createSupportTicket } = useLMS();
-  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] ?? "";
-  const myTickets = supportTickets.filter((t) => t.studentId === activeStudent._id);
+function StudentSupportContent() {
+  const { activeStudent, supportTickets, courses, lessons, getStudentCourseIds, createSupportTicket } = useLMS();
+  const searchParams = useSearchParams();
+  const myCourseIds = getStudentCourseIds(activeStudent._id);
+  const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
+  // "Ask a doubt" inside a lesson opens this page with ?course=&lesson= so the doubt is linked to it.
+  const fromLesson = lessons.find(
+    (l) => l._id === searchParams.get("lesson") && myCourseIds.includes(l.courseId)
+  );
+  const [statusTab, setStatusTab] = useState<"all" | "open" | "resolved">("all");
+  const myTickets = supportTickets
+    .filter((t) => t.studentId === activeStudent._id)
+    .filter((t) => statusTab === "all" || (statusTab === "resolved" ? t.status === "resolved" : t.status !== "resolved"));
 
   const [form, setForm] = useState({
     type: "doubt" as "doubt" | "extended_support",
-    topic: "",
+    courseId: fromLesson?.courseId ?? (myCourseIds.includes(searchParams.get("course") ?? "") ? searchParams.get("course")! : myCourseIds[0] ?? ""),
+    lessonId: fromLesson?._id ?? "",
+    topic: fromLesson ? `Day ${fromLesson.dayNumber} · ${fromLesson.title}` : "",
     message: "",
     preferredDate: "",
   });
+  const formLessons = lessons
+    .filter((l) => l.courseId === form.courseId)
+    .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -46,7 +62,7 @@ export default function StudentSupportPage() {
   };
 
   return (
-    <AppShell portal="student">
+    <>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">
@@ -77,6 +93,45 @@ export default function StudentSupportPage() {
                     <option value="doubt">Topic / Classroom Doubt</option>
                     <option value="extended_support">1-on-1 Extended Support Slot</option>
                   </Select>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="sup-course" className="text-xs font-semibold">Course</label>
+                    <Select
+                      id="sup-course"
+                      value={form.courseId}
+                      onChange={(e) => setForm({ ...form, courseId: e.target.value, lessonId: "" })}
+                    >
+                      {myCourses.map((c) => (
+                        <option key={c._id} value={c._id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <label htmlFor="sup-lesson" className="text-xs font-semibold">Lesson (optional)</label>
+                    <Select
+                      id="sup-lesson"
+                      value={form.lessonId}
+                      onChange={(e) => {
+                        const l = formLessons.find((x) => x._id === e.target.value);
+                        setForm({
+                          ...form,
+                          lessonId: e.target.value,
+                          topic: form.topic || (l ? `Day ${l.dayNumber} · ${l.title}` : ""),
+                        });
+                      }}
+                    >
+                      <option value="">General question</option>
+                      {formLessons.map((l) => (
+                        <option key={l._id} value={l._id}>
+                          Day {l.dayNumber} · {l.title}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 </div>
 
                 <div>
@@ -132,8 +187,24 @@ export default function StudentSupportPage() {
           </Card>
 
           <Card className="lg:col-span-7">
-            <CardHeader>
-              <CardTitle>My Support History ({myTickets.length})</CardTitle>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardTitle>My Doubts &amp; Requests ({myTickets.length})</CardTitle>
+              <div className="flex gap-1" role="tablist" aria-label="Request status">
+                {(["all", "open", "resolved"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusTab === t}
+                    onClick={() => setStatusTab(t)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer ${
+                      statusTab === t ? "bg-teal-600 text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {myTickets.length === 0 ? (
@@ -163,6 +234,20 @@ export default function StudentSupportPage() {
                         </Badge>
                       </div>
                     </div>
+                    <p className="text-slate-500">
+                      {courses.find((c) => c._id === t.courseId)?.title ?? "General"}
+                      {t.lessonId && (
+                        <>
+                          {" · "}
+                          <Link
+                            href={`/student/learn/${t.courseId}?lesson=${t.lessonId}`}
+                            className="font-semibold text-teal-700 hover:underline dark:text-teal-300"
+                          >
+                            Open lesson
+                          </Link>
+                        </>
+                      )}
+                    </p>
                     <p className="text-slate-600 dark:text-slate-300">{t.message}</p>
                     {t.preferredDate && (
                       <p className="flex items-center gap-1 text-slate-500">
@@ -192,17 +277,29 @@ export default function StudentSupportPage() {
         onConfirm={() => {
           createSupportTicket({
             studentId: activeStudent._id,
-            courseId: primaryCourseId,
+            courseId: form.courseId,
+            lessonId: form.lessonId || undefined,
             type: form.type,
             topic: form.topic.trim(),
             message: form.message.trim(),
             preferredDate: form.preferredDate || undefined,
           });
           setConfirmOpen(false);
-          setForm({ type: "doubt", topic: "", message: "", preferredDate: "" });
+          setForm({ ...form, type: "doubt", lessonId: "", topic: "", message: "", preferredDate: "" });
           toast.success("Support request submitted! Mentors will respond shortly.");
         }}
       />
+    </>
+  );
+}
+
+export default function StudentSupportPage() {
+  // Content renders inside AppShell, i.e. only after the saved browser state has loaded.
+  return (
+    <AppShell portal="student">
+      <Suspense fallback={null}>
+        <StudentSupportContent />
+      </Suspense>
     </AppShell>
   );
 }

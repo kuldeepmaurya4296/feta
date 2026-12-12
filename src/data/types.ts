@@ -8,7 +8,8 @@ export type AttendanceStatus = "present" | "absent" | "late";
 export type PaymentMode = "UPI" | "Cash" | "Bank Transfer" | "Card" | "Net Banking";
 /** How a course is taught. Attendance exists only for "offline" and "live". */
 export type CourseFormat = "offline" | "live" | "recorded";
-export type CourseLevel = "Beginner" | "Intermediate" | "Advanced" | "All Levels";
+/** Level name; the list is admin-managed (see CourseLevelItem). "All Levels" is a legacy value. */
+export type CourseLevel = string;
 /** online = student paid on the portal (full due only); centre = recorded by admin at the FETA centre. */
 export type PaymentChannel = "online" | "centre";
 export type PaymentStatus = "success" | "pending" | "failed" | "refunded";
@@ -32,6 +33,8 @@ export interface Batch {
   /** Live batches meet online; offline batches meet at the centre. Defaults to "offline". */
   mode?: "offline" | "live";
   meetingUrl?: string;
+  /** Trainers who run this batch (→ Faculty). `instructor` stays as a display fallback. */
+  facultyIds?: string[];
   createdAt: string;
 }
 
@@ -54,9 +57,20 @@ export interface Course {
   level: CourseLevel;
   price: number;
   offerPrice: number;
+  /** 16:9 image, ideally 1280 × 720 (YouTube thumbnail size). */
   thumbnailUrl?: string;
   thumbnailGradient: string;
   badgeText: string;
+  /** Trainers who teach this course (→ Faculty). */
+  facultyIds?: string[];
+  language?: string;
+  prerequisites?: string[];
+  targetAudience?: string[];
+  maxSeats?: number;
+  /** Certificate on completion (default on). */
+  certificateEnabled?: boolean;
+  /** Show the theory / practical / live split on public and student pages. */
+  showSplitOnPage?: boolean;
   isFlagship?: boolean;
   published: boolean;
   highlights: string[];
@@ -112,6 +126,8 @@ export interface Lesson {
   stepOrder?: LessonStepType[];
   resources: LessonResource[];
   isFreePreview?: boolean;
+  /** Draft lessons are hidden from students. Missing = published. */
+  status?: "draft" | "published";
   createdAt: string;
 }
 
@@ -177,11 +193,21 @@ export interface Student {
   lessonProgress?: Record<string, LessonProgress>;
   /** YYYY-MM-DD days with learning activity (for the streak). */
   activityDates?: string[];
+  /** Lessons the student saved for revision (My Library). */
+  bookmarkedLessonIds?: string[];
+  /** Private notes the student wrote on a lesson: lessonId → note. */
+  lessonNotes?: Record<string, { text: string; updatedAt: string }>;
+  /** Notification ids the student has already seen (bell in the header). */
+  readNotificationIds?: string[];
   /** @deprecated certificates now live in the certificates collection. */
   certificateNo?: string;
   issuedAt?: string;
   ceremonyDate?: string;
   avatarColor: string;
+  /** Profile photo; falls back to initials on avatarColor. */
+  photoUrl?: string;
+  /** Private notes by admin / trainers (`by` = "Admin" or a faculty id). */
+  adminNotes?: { _id: string; text: string; by: string; at: string }[];
   createdAt: string;
 }
 
@@ -238,6 +264,8 @@ export interface PracticalSubmission {
   attempt?: number;
   adminFeedback?: string;
   reviewedAt?: string;
+  /** Faculty id or "admin" — who reviewed it. */
+  reviewedBy?: string;
   submittedAt: string;
 }
 
@@ -356,6 +384,8 @@ export interface SupportTicket {
   studentId: string;
   courseId: string;
   type: "extended_support" | "doubt";
+  /** Set when the doubt was asked from inside a lesson. */
+  lessonId?: string;
   topic: string;
   message: string;
   preferredDate?: string;
@@ -449,4 +479,50 @@ export interface LiveWatchLog {
   studentId: string;
   joinedAt: string; // ISO
   leftAt?: string; // ISO; open while the student is still watching
+}
+
+// ---------------------------------------------------------------------------
+// Faculty (trainers) and admin-managed course levels
+// ---------------------------------------------------------------------------
+export type FacultyStatus = "active" | "on_leave" | "inactive";
+export type EmploymentType = "full_time" | "part_time" | "guest";
+
+export interface Faculty {
+  _id: string;
+  name: string;
+  photoUrl?: string;
+  avatarColor: string;
+  designation: string;
+  /** → CourseCategory (same list as courses). */
+  categoryIds: string[];
+  skills: string[];
+  bio: string;
+  qualifications: { title: string; institute: string; year?: string }[];
+  experienceYears: number;
+  languages: string[];
+  email: string;
+  phone: string;
+  city: string;
+  linkedinUrl?: string;
+  employmentType: EmploymentType;
+  status: FacultyStatus;
+  joinedAt: string;
+  weeklyHours?: number;
+  createdAt: string;
+}
+
+export interface CourseLevelItem {
+  _id: string;
+  name: string;
+  description: string;
+  order: number;
+}
+
+/** Fee reminder sent from Admin → Fees (WhatsApp link). */
+export interface FeeReminder {
+  _id: string;
+  studentId: string;
+  courseId: string;
+  amount: number;
+  sentAt: string;
 }

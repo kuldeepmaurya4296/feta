@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
-  Building2,
+  Copy,
   ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
   FileText,
   HelpCircle,
-  Laptop,
   Layers,
   Lock,
   Pencil,
@@ -22,27 +23,20 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { MediaUploader } from "@/components/shared/MediaUploader";
-import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { CategoryManager } from "@/components/admin/CategoryManager";
+import { LevelManager } from "@/components/admin/LevelManager";
+import { CourseForm } from "@/components/admin/CourseForm";
+import { ModuleForm } from "@/components/admin/ModuleForm";
+import { LessonForm } from "@/components/admin/LessonForm";
+import { AvatarStack } from "@/components/shared/Avatar";
+import { FormatBadge } from "@/components/shared/CourseCard";
 import { Button } from "@/components/ui/button";
-import { Input, Select, Textarea } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import {
-  Course,
-  CourseDeliveryMode,
-  CourseFormat,
-  CourseLevel,
-  getCourseFormat,
-  CourseModule,
-  CourseProgressionMode,
-  Lesson,
-  MethodologyTag,
-  UnlockRule,
-} from "@/data";
+import { Course, CourseFormat, getCourseFormat, CourseModule, Lesson, UnlockRule } from "@/data";
 import { cn, formatINR, getLessonSteps } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -52,7 +46,6 @@ export default function AdminCoursesCMSPage() {
     modules,
     lessons,
     quizzes,
-    addCourse,
     updateCourse,
     deleteCourse,
     toggleCoursePublish,
@@ -68,10 +61,17 @@ export default function AdminCoursesCMSPage() {
     deleteLesson,
     updateModuleRule,
     categories,
+    levels,
+    faculty,
+    activeFaculty,
   } = useLMS();
+  // Faculty view: course content is read-only (only FETA Admin edits).
+  const canEdit = !activeFaculty;
 
   const [query, setQuery] = useState("");
-  const [modeFilter, setModeFilter] = useState<"all" | CourseDeliveryMode>("all");
+  const [modeFilter, setModeFilter] = useState<"all" | CourseFormat>("all");
+  const [facultyFilter, setFacultyFilter] = useState(activeFaculty?._id ?? "");
+  const [levelManagerOpen, setLevelManagerOpen] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState(
     courses[0]?._id || "course_03_expert"
   );
@@ -97,59 +97,6 @@ export default function AdminCoursesCMSPage() {
     onConfirm: () => void;
   }>({ open: false, title: "", description: "", onConfirm: () => {} });
 
-  const [courseForm, setCourseForm] = useState({
-    title: "",
-    subtitle: "",
-    category: "eCommerce",
-    categoryId: "",
-    format: "offline" as CourseFormat,
-    tagsText: "",
-    durationDays: 30,
-    deliveryMode: "offline" as CourseDeliveryMode,
-    progressionMode: "sequential" as CourseProgressionMode,
-    level: "All Levels" as CourseLevel,
-    duration: "30 Days",
-    badgeText: "New Program",
-    thumbnailUrl: "",
-    price: 9999,
-    offerPrice: 6999,
-    highlightsText:
-      "30/60/90-Day Practical Training, Amazon Seller Central, Canva + AI, Certification",
-    theoryPct: 30,
-    practicalPct: 40,
-    livePct: 30,
-    published: true,
-  });
-
-  const [moduleForm, setModuleForm] = useState({
-    title: "",
-    description: "",
-    dayRange: "Days 1 – 7",
-    unlockRule: "quiz_gated" as UnlockRule,
-    passingScore: 70,
-  });
-
-  const [lessonForm, setLessonForm] = useState({
-    moduleId: "",
-    title: "",
-    dayNumber: 1,
-    methodologyTag: "practical" as MethodologyTag,
-    durationMinutes: 20,
-    videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-    thumbnailUrl: "",
-    pdfUrl: "",
-    attachmentImageUrl: "",
-    content: "",
-    practicalPrompt: "",
-    isFreePreview: false,
-    includePreQuiz: false,
-    preQuizQuestion: "",
-    preQuizOpt0: "",
-    preQuizOpt1: "",
-    preQuizOpt2: "",
-    preQuizCorrect: 0,
-  });
-
   const [quizForm, setQuizForm] = useState({
     question: "",
     opt0: "",
@@ -161,11 +108,12 @@ export default function AdminCoursesCMSPage() {
   });
 
   const filteredCourses = courses.filter((c) => {
-    const matchMode = modeFilter === "all" || c.deliveryMode === modeFilter;
+    const matchMode = modeFilter === "all" || getCourseFormat(c) === modeFilter;
+    const matchFaculty = !facultyFilter || (c.facultyIds ?? []).includes(facultyFilter);
     const matchQ =
       c.title.toLowerCase().includes(query.toLowerCase()) ||
       c.category.toLowerCase().includes(query.toLowerCase());
-    return matchMode && matchQ;
+    return matchMode && matchQ && matchFaculty;
   });
 
   const activeCourse =
@@ -174,287 +122,77 @@ export default function AdminCoursesCMSPage() {
   const courseModules = modules
     .filter((m) => m.courseId === activeCourse._id)
     .sort((a, b) => a.order - b.order);
+  const trainersOf = (c: Course) => faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
 
   const openCreateCourse = () => {
     setEditingCourse(null);
-    setCourseForm({
-      title: "",
-      subtitle: "",
-      category: "eCommerce",
-      categoryId: [...categories].sort((a, b) => a.order - b.order)[0]?._id ?? "",
-      format: "offline",
-      tagsText: "",
-      durationDays: 30,
-      deliveryMode: "offline",
-      progressionMode: "sequential",
-      level: "All Levels",
-      duration: "30 Days",
-      badgeText: "New Program",
-      thumbnailUrl: "",
-      price: 9999,
-      offerPrice: 6999,
-      highlightsText:
-        "30/60/90-Day Practical Training, Amazon Seller Central, Canva + AI, Certification",
-      theoryPct: 30,
-      practicalPct: 40,
-      livePct: 30,
-      published: true,
-    });
     setCourseModal(true);
   };
-
   const openEditCourse = (c: Course) => {
     setEditingCourse(c);
-    setCourseForm({
-      title: c.title,
-      subtitle: c.subtitle,
-      category: c.category,
-      categoryId: c.categoryId ?? "",
-      format: getCourseFormat(c),
-      tagsText: (c.tags ?? []).join(", "),
-      durationDays: c.durationDays ?? (Number.parseInt(c.duration, 10) || 30),
-      deliveryMode: c.deliveryMode,
-      progressionMode: c.progressionMode || "sequential",
-      level: c.level,
-      duration: c.duration,
-      badgeText: c.badgeText,
-      thumbnailUrl: c.thumbnailUrl || "",
-      price: c.price,
-      offerPrice: c.offerPrice,
-      highlightsText: c.highlights.join(", "),
-      theoryPct: c.methodologySplit.theory,
-      practicalPct: c.methodologySplit.practical,
-      livePct: c.methodologySplit.live,
-      published: c.published,
-    });
     setCourseModal(true);
   };
-
-  const handleSaveCourse = (e: React.FormEvent) => {
-    e.preventDefault();
-    const highlights = courseForm.highlightsText
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const cat = categories.find((c) => c._id === courseForm.categoryId);
-    const tags = courseForm.tagsText
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
-    const payload = {
-      title: courseForm.title,
-      subtitle: courseForm.subtitle || "Practical FETA skill track.",
-      category: cat?.name ?? courseForm.category,
-      categoryId: cat?._id,
-      format: courseForm.format,
-      tags,
-      durationDays: Number(courseForm.durationDays) || undefined,
-      // Recorded and live courses are both delivered online.
-      deliveryMode: (courseForm.format === "offline" ? "offline" : "online") as CourseDeliveryMode,
-      progressionMode: courseForm.progressionMode,
-      duration: courseForm.duration,
-      level: courseForm.level,
-      price: Number(courseForm.price),
-      offerPrice: Number(courseForm.offerPrice),
-      thumbnailUrl: courseForm.thumbnailUrl || undefined,
-      thumbnailGradient:
-        courseForm.deliveryMode === "offline"
-          ? "from-teal-500 via-emerald-600 to-slate-900"
-          : "from-cyan-500 via-teal-600 to-slate-900",
-      badgeText:
-        courseForm.badgeText ||
-        (courseForm.deliveryMode === "offline" ? "Classroom" : "Online Track"),
-      published: courseForm.published,
-      highlights: highlights.length
-        ? highlights
-        : ["Video Lessons", "PDF Workbooks", "Quiz Certification"],
-      methodologySplit: {
-        theory: Number(courseForm.theoryPct) || 30,
-        practical: Number(courseForm.practicalPct) || 40,
-        live: Number(courseForm.livePct) || 30,
-      },
-    };
-
-    if (editingCourse) {
-      updateCourse(editingCourse._id, payload);
-      toast.success(`Updated "${payload.title}"!`);
-    } else {
-      const created = addCourse(payload);
-      setSelectedCourseId(created._id);
-      toast.success(`Course "${created.title}" created!`);
-    }
-    setCourseModal(false);
-  };
-
   const openCreateModule = () => {
     setEditingModule(null);
-    setModuleForm({
-      title: "",
-      description: "",
-      dayRange: "Days 1 – 7",
-      unlockRule: "quiz_gated",
-      passingScore: 70,
-    });
     setModuleModal(true);
   };
-
   const openEditModule = (m: CourseModule) => {
     setEditingModule(m);
-    setModuleForm({
-      title: m.title,
+    setModuleModal(true);
+  };
+  const [lessonModuleId, setLessonModuleId] = useState<string | undefined>();
+  const openCreateLesson = (modId?: string) => {
+    setEditingLesson(null);
+    setLessonModuleId(modId);
+    setLessonModal(true);
+  };
+  const openEditLesson = (l: Lesson) => {
+    setEditingLesson(l);
+    setLessonModal(true);
+  };
+
+  /** Swap order with the neighbour above / below. */
+  const moveModule = (index: number, dir: -1 | 1) => {
+    const a = courseModules[index];
+    const b = courseModules[index + dir];
+    if (!a || !b) return;
+    updateModule(a._id, { order: b.order });
+    updateModule(b._id, { order: a.order });
+  };
+  const duplicateModule = (m: CourseModule) => {
+    const copy = addModule({
+      courseId: m.courseId,
+      order: courseModules.length + 1,
+      title: `${m.title} (copy)`,
       description: m.description,
       dayRange: m.dayRange,
       unlockRule: m.unlockRule,
+      prerequisiteModuleId: courseModules[courseModules.length - 1]?._id,
       passingScore: m.passingScore,
     });
-    setModuleModal(true);
-  };
-
-  const handleSaveModule = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!moduleForm.title) return;
-    if (editingModule) {
-      updateModule(editingModule._id, {
-        title: moduleForm.title,
-        description: moduleForm.description,
-        dayRange: moduleForm.dayRange,
-        unlockRule: moduleForm.unlockRule,
-        passingScore: Number(moduleForm.passingScore),
+    lessons
+      .filter((l) => l.moduleId === m._id)
+      .forEach((l) => {
+        const { _id, createdAt, ...rest } = l;
+        void _id;
+        void createdAt;
+        addLesson({ ...rest, moduleId: copy._id, status: "draft" });
       });
-      toast.success("Module updated!");
-    } else {
-      const prevMod = courseModules[courseModules.length - 1];
-      addModule({
-        courseId: activeCourse._id,
-        order: courseModules.length + 1,
-        title: moduleForm.title,
-        description: moduleForm.description || "Module topics and hands-on tasks.",
-        dayRange: moduleForm.dayRange,
-        unlockRule: moduleForm.unlockRule,
-        prerequisiteModuleId: prevMod?._id,
-        passingScore: Number(moduleForm.passingScore),
-      });
-      toast.success("New module added!");
-    }
-    setModuleModal(false);
+    toast.success(`Copied "${m.title}" · its lessons are drafts. Change the days before publishing.`);
   };
-
-  const openCreateLesson = (modId?: string) => {
-    setEditingLesson(null);
-    setLessonForm({
-      moduleId: modId || courseModules[0]?._id || "",
-      title: "",
-      dayNumber: 1,
-      methodologyTag: "practical",
-      durationMinutes: 20,
-      videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-      thumbnailUrl: "",
-      pdfUrl: "",
-      attachmentImageUrl: "",
-      content: "",
-      practicalPrompt: "",
-      isFreePreview: false,
-      includePreQuiz: false,
-      preQuizQuestion: "",
-      preQuizOpt0: "",
-      preQuizOpt1: "",
-      preQuizOpt2: "",
-      preQuizCorrect: 0,
-    });
-    setLessonModal(true);
+  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => {
+    const a = list[index];
+    const b = list[index + dir];
+    if (!a || !b) return;
+    updateLesson(a._id, { order: b.order });
+    updateLesson(b._id, { order: a.order });
   };
-
-  const openEditLesson = (l: Lesson) => {
-    setEditingLesson(l);
-    setLessonForm({
-      moduleId: l.moduleId,
-      title: l.title,
-      dayNumber: l.dayNumber,
-      methodologyTag: l.methodologyTag,
-      durationMinutes: l.durationMinutes,
-      videoUrl: l.videoUrl,
-      thumbnailUrl: l.thumbnailUrl || "",
-      pdfUrl: l.pdfUrl || "",
-      attachmentImageUrl:
-        l.resources.find((r) => r.label === "Lesson Visual / Image")?.url || "",
-      content: l.content,
-      practicalPrompt: l.practicalPrompt || "",
-      isFreePreview: Boolean(l.isFreePreview),
-      includePreQuiz: Boolean(l.preQuiz?.question),
-      preQuizQuestion: l.preQuiz?.question || "",
-      preQuizOpt0: l.preQuiz?.options[0] || "",
-      preQuizOpt1: l.preQuiz?.options[1] || "",
-      preQuizOpt2: l.preQuiz?.options[2] || "",
-      preQuizCorrect: l.preQuiz?.correctIndex || 0,
-    });
-    setLessonModal(true);
-  };
-
-  const handleSaveLesson = (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetModId = lessonForm.moduleId || courseModules[0]?._id;
-    if (!targetModId) return;
-
-    const payload = {
-      moduleId: targetModId,
-      dayNumber: Number(lessonForm.dayNumber),
-      title: lessonForm.title,
-      methodologyTag: lessonForm.methodologyTag,
-      durationMinutes: Number(lessonForm.durationMinutes),
-      videoUrl: lessonForm.videoUrl,
-      thumbnailUrl: lessonForm.thumbnailUrl || undefined,
-      pdfUrl: lessonForm.pdfUrl || undefined,
-      pdfTitle: lessonForm.pdfUrl ? "Attached_Resource.pdf" : undefined,
-      content: lessonForm.content.trim(),
-      practicalPrompt: lessonForm.practicalPrompt.trim() || undefined,
-      preQuiz:
-        lessonForm.includePreQuiz && lessonForm.preQuizQuestion.trim()
-          ? {
-              question: lessonForm.preQuizQuestion.trim(),
-              options: [
-                lessonForm.preQuizOpt0,
-                lessonForm.preQuizOpt1,
-                lessonForm.preQuizOpt2,
-              ].filter(Boolean),
-              correctIndex: Number(lessonForm.preQuizCorrect) || 0,
-            }
-          : undefined,
-      isFreePreview: lessonForm.isFreePreview,
-    };
-
-    if (editingLesson) {
-      const nextResources = editingLesson.resources.filter(
-        (r) => r.label !== "Lesson Visual / Image"
-      );
-      if (lessonForm.attachmentImageUrl) {
-        nextResources.push({
-          label: "Lesson Visual / Image",
-          url: lessonForm.attachmentImageUrl,
-          type: "link",
-        });
-      }
-      updateLesson(editingLesson._id, { ...payload, resources: nextResources });
-      toast.success("Lesson updated!");
-    } else {
-      const modLessons = lessons.filter((l) => l.moduleId === targetModId);
-      addLesson({
-        ...payload,
-        courseId: activeCourse._id,
-        order: modLessons.length + 1,
-        resources: lessonForm.attachmentImageUrl
-          ? [
-              {
-                label: "Lesson Visual / Image",
-                url: lessonForm.attachmentImageUrl,
-                type: "link",
-              },
-            ]
-          : [],
-      });
-      toast.success("Lesson added!");
-    }
-    setLessonModal(false);
+  const duplicateLesson = (l: Lesson, count: number) => {
+    const { _id, createdAt, ...rest } = l;
+    void _id;
+    void createdAt;
+    addLesson({ ...rest, title: `${l.title} (copy)`, order: count + 1, status: "draft" });
+    toast.success("Lesson copied as a draft");
   };
 
   const managedQuiz = quizManagerModId
@@ -476,14 +214,21 @@ export default function AdminCoursesCMSPage() {
               Full CRUD for Offline & Online courses, modules, video/PDF lessons, and MCQ quizzes.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setCategoryManagerOpen(true)}>
-              Categories ({categories.length})
-            </Button>
-            <Button onClick={openCreateCourse}>
-              <Plus className="h-4 w-4" /> Create New Course
-            </Button>
-          </div>
+          {canEdit ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setCategoryManagerOpen(true)}>
+                Categories ({categories.length})
+              </Button>
+              <Button variant="outline" onClick={() => setLevelManagerOpen(true)}>
+                Levels ({levels.length})
+              </Button>
+              <Button onClick={openCreateCourse}>
+                <Plus className="h-4 w-4" /> Create New Course
+              </Button>
+            </div>
+          ) : (
+            <Badge variant="secondary">Read-only · only FETA Admin edits course content</Badge>
+          )}
         </div>
 
         {/* Summary Strip */}
@@ -531,8 +276,22 @@ export default function AdminCoursesCMSPage() {
                 />
               </div>
 
+              <Select
+                value={facultyFilter}
+                onChange={(e) => setFacultyFilter(e.target.value)}
+                aria-label="Filter by trainer"
+                className="h-9 text-xs"
+              >
+                <option value="">All trainers</option>
+                {faculty.map((f) => (
+                  <option key={f._id} value={f._id}>
+                    {f.name}
+                  </option>
+                ))}
+              </Select>
+
               <div className="flex gap-1.5">
-                {(["all", "offline", "online"] as const).map((m) => (
+                {(["all", "offline", "live", "recorded"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -566,17 +325,7 @@ export default function AdminCoursesCMSPage() {
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <Badge
-                          variant={c.deliveryMode === "offline" ? "default" : "navy"}
-                          className="text-[10px] uppercase"
-                        >
-                          {c.deliveryMode === "offline" ? (
-                            <Building2 className="h-3 w-3" />
-                          ) : (
-                            <Laptop className="h-3 w-3" />
-                          )}
-                          {c.deliveryMode}
-                        </Badge>
+                        <FormatBadge format={getCourseFormat(c)} />
                         <span className="text-xs font-extrabold text-teal-600">
                           {formatINR(c.offerPrice)}
                         </span>
@@ -588,6 +337,12 @@ export default function AdminCoursesCMSPage() {
                         <span>{modCount} Modules · {c.duration}</span>
                         <span>{c.published ? "Live" : "Draft"}</span>
                       </div>
+                      {trainersOf(c).length > 0 && (
+                        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+                          <AvatarStack people={trainersOf(c)} />
+                          <span className="truncate">{trainersOf(c).map((f) => f.name.split(" ")[0]).join(", ")}</span>
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -602,20 +357,15 @@ export default function AdminCoursesCMSPage() {
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant={
-                          activeCourse.deliveryMode === "offline" ? "default" : "navy"
-                        }
-                        className="uppercase"
-                      >
-                        {activeCourse.deliveryMode}
-                      </Badge>
+                      <FormatBadge format={getCourseFormat(activeCourse)} />
                       <Badge variant="secondary">{activeCourse.category}</Badge>
+                      <Badge variant="outline">{activeCourse.level}</Badge>
                       <Badge variant={activeCourse.published ? "success" : "warning"}>
                         {activeCourse.published ? "Published" : "Draft"}
                       </Badge>
                       <button
                         type="button"
+                        disabled={!canEdit}
                         onClick={() => {
                           const nextMode =
                             activeCourse.progressionMode === "sequential"
@@ -647,9 +397,23 @@ export default function AdminCoursesCMSPage() {
                       <strong className="text-teal-600">
                         {formatINR(activeCourse.offerPrice)}
                       </strong>
+                      {" "}· Split {activeCourse.methodologySplit.theory}/{activeCourse.methodologySplit.practical}/
+                      {activeCourse.methodologySplit.live}{" "}
+                      ({activeCourse.showSplitOnPage === false ? "hidden on course page" : "shown on course page"})
                     </p>
+                    <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+                      {trainersOf(activeCourse).length > 0 ? (
+                        <>
+                          <AvatarStack people={trainersOf(activeCourse)} max={5} size="sm" />
+                          <span>{trainersOf(activeCourse).map((f) => f.name).join(", ")}</span>
+                        </>
+                      ) : (
+                        <span className="font-semibold text-amber-600">No trainer assigned yet</span>
+                      )}
+                    </div>
                   </div>
 
+                  {canEdit && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       variant="outline"
@@ -697,11 +461,12 @@ export default function AdminCoursesCMSPage() {
                       </Button>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {/* Quick Toolbar */}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
-                  <div className="flex flex-wrap gap-2">
+                  <div className={cn("flex flex-wrap gap-2", !canEdit && "invisible")}>
                     <Button size="sm" onClick={openCreateModule}>
                       <Layers className="h-3.5 w-3.5" /> + Add Module
                     </Button>
@@ -788,7 +553,26 @@ export default function AdminCoursesCMSPage() {
                             </div>
                           </button>
 
+                          {canEdit ? (
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={modIdx === 0}
+                              onClick={() => moveModule(modIdx, -1)}
+                              aria-label="Move module up"
+                              className="rounded p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={modIdx === courseModules.length - 1}
+                              onClick={() => moveModule(modIdx, 1)}
+                              aria-label="Move module down"
+                              className="rounded p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
                             {mod.unlockRule === "open" ? (
                               <Unlock className="h-4 w-4 text-emerald-600" />
                             ) : (
@@ -823,6 +607,14 @@ export default function AdminCoursesCMSPage() {
                             </Button>
                             <button
                               type="button"
+                              onClick={() => duplicateModule(mod)}
+                              aria-label="Duplicate module"
+                              className="rounded p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditModule(mod)}
                               aria-label="Edit module"
                               className="rounded p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-800 dark:hover:bg-slate-800 cursor-pointer"
@@ -849,6 +641,9 @@ export default function AdminCoursesCMSPage() {
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
+                          ) : (
+                            <Badge variant="outline">{mod.unlockRule.replace("_", " ")}</Badge>
+                          )}
                         </div>
 
                         {isExpanded && (
@@ -858,7 +653,7 @@ export default function AdminCoursesCMSPage() {
                               No lessons in this module yet.
                             </p>
                           ) : (
-                            modLessons.map((les) => (
+                            modLessons.map((les, lesIdx) => (
                               <div
                                 key={les._id}
                                 className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-white px-3.5 py-2 text-xs dark:border-slate-800 dark:bg-slate-900"
@@ -876,6 +671,11 @@ export default function AdminCoursesCMSPage() {
                                       FREE
                                     </Badge>
                                   )}
+                                  {les.status === "draft" && (
+                                    <Badge variant="warning" className="shrink-0 text-[9px] px-1.5 py-0">
+                                      DRAFT
+                                    </Badge>
+                                  )}
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
                                   {les.videoUrl && (
@@ -890,6 +690,34 @@ export default function AdminCoursesCMSPage() {
                                   <span className="w-8 text-right font-mono text-[11px] text-slate-400">
                                     {les.durationMinutes}m
                                   </span>
+                                  {canEdit && (
+                                  <>
+                                  <button
+                                    type="button"
+                                    disabled={lesIdx === 0}
+                                    onClick={() => moveLesson(modLessons, lesIdx, -1)}
+                                    aria-label="Move lesson up"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <ArrowUp className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={lesIdx === modLessons.length - 1}
+                                    onClick={() => moveLesson(modLessons, lesIdx, 1)}
+                                    aria-label="Move lesson down"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-30 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <ArrowDown className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => duplicateLesson(les, modLessons.length)}
+                                    aria-label="Duplicate lesson"
+                                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 cursor-pointer"
+                                  >
+                                    <Copy className="h-3.5 w-3.5" />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => openEditLesson(les)}
@@ -917,6 +745,8 @@ export default function AdminCoursesCMSPage() {
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
+                                  </>
+                                  )}
                                 </div>
                               </div>
                             ))
@@ -932,516 +762,6 @@ export default function AdminCoursesCMSPage() {
           </div>
         </div>
       </div>
-
-      {/* Add / Edit Course Modal */}
-      <Dialog open={courseModal} onOpenChange={setCourseModal}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editingCourse ? "Edit Course Details" : "Create New Course"}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveCourse} className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="text-xs font-semibold">Course Title *</label>
-                <Input
-                  required
-                  placeholder="e.g. Meta Ads & Performance Marketing"
-                  value={courseForm.title}
-                  onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-xs font-semibold">Course Description / Subtitle *</label>
-                <Textarea
-                  required
-                  placeholder="Describe outcomes, tools covered, and target audience..."
-                  value={courseForm.subtitle}
-                  onChange={(e) => setCourseForm({ ...courseForm, subtitle: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="text-xs font-semibold">Format</label>
-                <Select
-                  value={courseForm.format}
-                  onChange={(e) =>
-                    setCourseForm({
-                      ...courseForm,
-                      format: e.target.value as CourseFormat,
-                    })
-                  }
-                >
-                  <option value="offline">Offline classroom (attendance)</option>
-                  <option value="live">Live online (auto attendance)</option>
-                  <option value="recorded">Recorded (self-paced, no attendance)</option>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Student Progression</label>
-                <Select
-                  value={courseForm.progressionMode}
-                  onChange={(e) =>
-                    setCourseForm({
-                      ...courseForm,
-                      progressionMode: e.target.value as CourseProgressionMode,
-                    })
-                  }
-                >
-                  <option value="sequential">Sequential (Step-by-Step)</option>
-                  <option value="flexible">Flexible (Free Navigation)</option>
-                </Select>
-              </div>
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold">Category</label>
-                  <button
-                    type="button"
-                    onClick={() => setCategoryManagerOpen(true)}
-                    className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
-                  >
-                    + Manage
-                  </button>
-                </div>
-                <Select
-                  required
-                  value={courseForm.categoryId}
-                  onChange={(e) => setCourseForm({ ...courseForm, categoryId: e.target.value })}
-                >
-                  <option value="" disabled>
-                    Choose a category
-                  </option>
-                  {[...categories]
-                    .sort((a, b) => a.order - b.order)
-                    .map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                        {c.published ? "" : " (hidden)"}
-                      </option>
-                    ))}
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Duration (days)</label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={courseForm.durationDays}
-                  onChange={(e) =>
-                    setCourseForm({
-                      ...courseForm,
-                      durationDays: Number(e.target.value),
-                      duration: `${e.target.value} Days`,
-                    })
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="text-xs font-semibold">Tags (comma separated, used by search)</label>
-                <Input
-                  placeholder="e.g. Seller Central, PPC, Canva"
-                  value={courseForm.tagsText}
-                  onChange={(e) => setCourseForm({ ...courseForm, tagsText: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Skill Level</label>
-                <Select
-                  value={courseForm.level}
-                  onChange={(e) =>
-                    setCourseForm({
-                      ...courseForm,
-                      level: e.target.value as CourseLevel,
-                    })
-                  }
-                >
-                  <option value="Advanced">Advanced</option>
-                  <option value="All Levels">All Levels</option>
-                  <option value="Beginner">Beginner</option>
-                  <option value="Intermediate">Intermediate</option>
-                </Select>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div>
-                <label className="text-xs font-semibold">Duration label (shown on cards)</label>
-                <Input
-                  value={courseForm.duration}
-                  onChange={(e) => setCourseForm({ ...courseForm, duration: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Badge Label</label>
-                <Input
-                  value={courseForm.badgeText}
-                  onChange={(e) => setCourseForm({ ...courseForm, badgeText: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">MRP (₹)</label>
-                <Input
-                  type="number"
-                  value={courseForm.price}
-                  onChange={(e) =>
-                    setCourseForm({ ...courseForm, price: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Offer Price (₹)</label>
-                <Input
-                  type="number"
-                  value={courseForm.offerPrice}
-                  onChange={(e) =>
-                    setCourseForm({ ...courseForm, offerPrice: Number(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
-              <div>
-                <label className="text-[11px] font-semibold">Theory %</label>
-                <Input
-                  type="number"
-                  value={courseForm.theoryPct}
-                  onChange={(e) =>
-                    setCourseForm({ ...courseForm, theoryPct: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold">Practical %</label>
-                <Input
-                  type="number"
-                  value={courseForm.practicalPct}
-                  onChange={(e) =>
-                    setCourseForm({ ...courseForm, practicalPct: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold">Live Impl %</label>
-                <Input
-                  type="number"
-                  value={courseForm.livePct}
-                  onChange={(e) =>
-                    setCourseForm({ ...courseForm, livePct: Number(e.target.value) })
-                  }
-                />
-              </div>
-            </div>
-
-            <MediaUploader
-              kind="image"
-              label="Course Thumbnail Image (Optional)"
-              value={courseForm.thumbnailUrl}
-              onChange={(url) => setCourseForm({ ...courseForm, thumbnailUrl: url })}
-            />
-
-            <div>
-              <label className="text-xs font-semibold">Key Highlights (comma-separated)</label>
-              <Input
-                value={courseForm.highlightsText}
-                onChange={(e) =>
-                  setCourseForm({ ...courseForm, highlightsText: e.target.value })
-                }
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={courseForm.published}
-                onChange={(e) =>
-                  setCourseForm({ ...courseForm, published: e.target.checked })
-                }
-                className="h-4 w-4 accent-teal-600 rounded"
-              />
-              Publish immediately to Public Catalog & Student Portal
-            </label>
-
-            <Button type="submit" size="lg" className="w-full">
-              {editingCourse ? "Save Course Changes" : "Create & Save Course"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add / Edit Module Modal */}
-      <Dialog open={moduleModal} onOpenChange={setModuleModal}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {editingModule ? "Edit Module" : `Add Module to ${activeCourse.title}`}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveModule} className="space-y-3">
-            <div>
-              <label className="text-xs font-semibold">Module Title *</label>
-              <Input
-                required
-                placeholder="e.g. Module 5: Amazon Ads & Scaling"
-                value={moduleForm.title}
-                onChange={(e) => setModuleForm({ ...moduleForm, title: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Description</label>
-              <Textarea
-                placeholder="What this module covers..."
-                value={moduleForm.description}
-                onChange={(e) =>
-                  setModuleForm({ ...moduleForm, description: e.target.value })
-                }
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <div>
-                <label className="text-xs font-semibold">Day Range</label>
-                <Input
-                  value={moduleForm.dayRange}
-                  onChange={(e) => setModuleForm({ ...moduleForm, dayRange: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Unlock Rule</label>
-                <Select
-                  value={moduleForm.unlockRule}
-                  onChange={(e) =>
-                    setModuleForm({
-                      ...moduleForm,
-                      unlockRule: e.target.value as UnlockRule,
-                    })
-                  }
-                >
-                  <option value="open">Open</option>
-                  <option value="quiz_gated">Quiz Gated</option>
-                  <option value="completion_gated">Prev Complete</option>
-                  <option value="manual_locked">Manual Lock</option>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Pass %</label>
-                <Input
-                  type="number"
-                  value={moduleForm.passingScore}
-                  onChange={(e) =>
-                    setModuleForm({
-                      ...moduleForm,
-                      passingScore: Number(e.target.value),
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <Button type="submit" className="w-full">
-              {editingModule ? "Save Module Changes" : "Create Module"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add / Edit Lesson Modal */}
-      <Dialog open={lessonModal} onOpenChange={setLessonModal}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editingLesson ? "Edit Lesson" : `Add Lesson to ${activeCourse.title}`}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSaveLesson} className="space-y-3">
-            <div>
-              <label className="text-xs font-semibold">Module</label>
-              <Select
-                value={lessonForm.moduleId}
-                onChange={(e) => setLessonForm({ ...lessonForm, moduleId: e.target.value })}
-              >
-                {courseModules.map((m) => (
-                  <option key={m._id} value={m._id}>
-                    {m.title}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Lesson Title *</label>
-              <Input
-                required
-                placeholder="e.g. Creating High-ROAS Reels"
-                value={lessonForm.title}
-                onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-              />
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="text-xs font-semibold">Day #</label>
-                <Input
-                  type="number"
-                  value={lessonForm.dayNumber}
-                  onChange={(e) =>
-                    setLessonForm({ ...lessonForm, dayNumber: Number(e.target.value) })
-                  }
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Type</label>
-                <Select
-                  value={lessonForm.methodologyTag}
-                  onChange={(e) =>
-                    setLessonForm({
-                      ...lessonForm,
-                      methodologyTag: e.target.value as MethodologyTag,
-                    })
-                  }
-                >
-                  <option value="theory">Theory</option>
-                  <option value="practical">Practical</option>
-                  <option value="live">Live / Guest</option>
-                </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Mins</label>
-                <Input
-                  type="number"
-                  value={lessonForm.durationMinutes}
-                  onChange={(e) =>
-                    setLessonForm({
-                      ...lessonForm,
-                      durationMinutes: Number(e.target.value),
-                    })
-                  }
-                />
-              </div>
-            </div>
-            <MediaUploader
-              kind="video"
-              label="Lesson Video (YouTube / Drive URL or Upload)"
-              value={lessonForm.videoUrl}
-              onChange={(url) => setLessonForm({ ...lessonForm, videoUrl: url })}
-            />
-            <MediaUploader
-              kind="image"
-              label="Video Thumbnail Image (Optional)"
-              value={lessonForm.thumbnailUrl}
-              onChange={(url) => setLessonForm({ ...lessonForm, thumbnailUrl: url })}
-            />
-            <MediaUploader
-              kind="pdf"
-              label="PDF Workbook (URL or Upload)"
-              value={lessonForm.pdfUrl}
-              onChange={(url) => setLessonForm({ ...lessonForm, pdfUrl: url })}
-            />
-            <MediaUploader
-              kind="image"
-              label="Course Content Image / Diagram (Optional)"
-              value={lessonForm.attachmentImageUrl}
-              onChange={(url) =>
-                setLessonForm({ ...lessonForm, attachmentImageUrl: url })
-              }
-            />
-            <div>
-              <label className="text-xs font-semibold mb-1 block">
-                Reading Notes (Rich Text Editor)
-              </label>
-              <RichTextEditor
-                value={lessonForm.content}
-                onChange={(html) => setLessonForm({ ...lessonForm, content: html })}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Practical Assignment Prompt (Leave blank to hide)</label>
-              <Input
-                placeholder="e.g. Submit your Canva design link..."
-                value={lessonForm.practicalPrompt}
-                onChange={(e) =>
-                  setLessonForm({ ...lessonForm, practicalPrompt: e.target.value })
-                }
-              />
-            </div>
-
-            <div className="rounded-xl border border-slate-200 p-3 space-y-2.5 dark:border-slate-800">
-              <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={lessonForm.includePreQuiz}
-                  onChange={(e) =>
-                    setLessonForm({ ...lessonForm, includePreQuiz: e.target.checked })
-                  }
-                  className="h-4 w-4 accent-teal-600 rounded"
-                />
-                Include Lesson Pre-Quiz Check (appears first in sub-sidebar)
-              </label>
-              {lessonForm.includePreQuiz && (
-                <div className="space-y-2 pt-1">
-                  <Input
-                    placeholder="Pre-Quiz Question *"
-                    value={lessonForm.preQuizQuestion}
-                    onChange={(e) =>
-                      setLessonForm({ ...lessonForm, preQuizQuestion: e.target.value })
-                    }
-                  />
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <Input
-                      placeholder="Option A"
-                      value={lessonForm.preQuizOpt0}
-                      onChange={(e) =>
-                        setLessonForm({ ...lessonForm, preQuizOpt0: e.target.value })
-                      }
-                    />
-                    <Input
-                      placeholder="Option B"
-                      value={lessonForm.preQuizOpt1}
-                      onChange={(e) =>
-                        setLessonForm({ ...lessonForm, preQuizOpt1: e.target.value })
-                      }
-                    />
-                    <Input
-                      placeholder="Option C"
-                      value={lessonForm.preQuizOpt2}
-                      onChange={(e) =>
-                        setLessonForm({ ...lessonForm, preQuizOpt2: e.target.value })
-                      }
-                    />
-                  </div>
-                  <Select
-                    value={String(lessonForm.preQuizCorrect)}
-                    onChange={(e) =>
-                      setLessonForm({
-                        ...lessonForm,
-                        preQuizCorrect: Number(e.target.value),
-                      })
-                    }
-                    className="h-8 text-xs"
-                  >
-                    <option value="0">Correct: Option A</option>
-                    <option value="1">Correct: Option B</option>
-                    <option value="2">Correct: Option C</option>
-                  </Select>
-                </div>
-              )}
-            </div>
-            <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={lessonForm.isFreePreview}
-                onChange={(e) =>
-                  setLessonForm({ ...lessonForm, isFreePreview: e.target.checked })
-                }
-                className="h-4 w-4 accent-teal-600 rounded"
-              />
-              Allow as Free Preview Lesson on Public Course Page
-            </label>
-            <Button type="submit" className="w-full">
-              {editingLesson ? "Save Lesson Changes" : "Add Lesson"}
-            </Button>
-          </form>
-        </DialogContent>
-      </Dialog>
 
       {/* Quiz Manager Modal (View, Edit Settings, Add & Delete Questions) */}
       <Dialog
@@ -1674,6 +994,26 @@ export default function AdminCoursesCMSPage() {
         onConfirm={confirmState.onConfirm}
       />
       <CategoryManager open={categoryManagerOpen} onOpenChange={setCategoryManagerOpen} />
+      <LevelManager open={levelManagerOpen} onOpenChange={setLevelManagerOpen} />
+      <CourseForm
+        open={courseModal}
+        onOpenChange={setCourseModal}
+        course={editingCourse}
+        onSaved={(c) => setSelectedCourseId(c._id)}
+      />
+      <ModuleForm
+        open={moduleModal}
+        onOpenChange={setModuleModal}
+        courseId={activeCourse._id}
+        module={editingModule}
+      />
+      <LessonForm
+        open={lessonModal}
+        onOpenChange={setLessonModal}
+        courseId={activeCourse._id}
+        lesson={editingLesson}
+        defaultModuleId={lessonModuleId}
+      />
     </AppShell>
   );
 }

@@ -3,6 +3,10 @@ import { Course } from "./types";
 export const initialCourses: Course[] = [
   {
     _id: "course_01_launchpad",
+    facultyIds: ["fac_02", "fac_03"],
+    language: "Hindi + English",
+    certificateEnabled: true,
+    showSplitOnPage: true,
     slug: "amazon-business-launchpad",
     title: "Amazon Business Launchpad",
     subtitle:
@@ -33,6 +37,10 @@ export const initialCourses: Course[] = [
   },
   {
     _id: "course_02_professional",
+    facultyIds: ["fac_02", "fac_03", "fac_05"],
+    language: "Hindi + English",
+    certificateEnabled: true,
+    showSplitOnPage: true,
     slug: "amazon-professional",
     title: "Amazon Professional",
     subtitle:
@@ -63,6 +71,10 @@ export const initialCourses: Course[] = [
   },
   {
     _id: "course_03_expert",
+    facultyIds: ["fac_01", "fac_02", "fac_05"],
+    language: "Hindi + English",
+    certificateEnabled: true,
+    showSplitOnPage: true,
     slug: "digital-commerce-business-entrepreneurship-expert",
     title: "Digital Commerce & Business Entrepreneurship Expert",
     subtitle:
@@ -94,6 +106,10 @@ export const initialCourses: Course[] = [
   },
   {
     _id: "course_03_expert_online",
+    facultyIds: ["fac_01", "fac_04"],
+    language: "Hindi + English",
+    certificateEnabled: true,
+    showSplitOnPage: true,
     slug: "digital-commerce-business-entrepreneurship-expert-online",
     title: "Digital Commerce & Business Entrepreneurship Expert (Online)",
     subtitle:
@@ -124,6 +140,10 @@ export const initialCourses: Course[] = [
   },
   {
     _id: "course_02_professional_live",
+    facultyIds: ["fac_03", "fac_05"],
+    language: "Hindi + English",
+    certificateEnabled: true,
+    showSplitOnPage: true,
     slug: "amazon-professional-live-online",
     title: "Amazon Professional (Live Online)",
     subtitle:

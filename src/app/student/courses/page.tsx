@@ -23,7 +23,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
 import { requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { FORMAT_OPTIONS, LEVEL_OPTIONS, categoriesWithCounts, matchesCourseFilters } from "@/lib/courseFilters";
+import { FORMAT_OPTIONS, categoriesWithCounts, levelNames, matchesCourseFilters } from "@/lib/courseFilters";
 import { recommendCourses } from "@/lib/studentSelectors";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +49,7 @@ function MyCoursesContent() {
     activeStudent,
     courses,
     categories,
+    levels,
     lessons,
     enrollments,
     getStudentCourseIds,
@@ -108,6 +109,7 @@ function MyCoursesContent() {
   const recommendations = recommendCourses({
     courses,
     categories,
+    levels,
     ownedCourseIds: myCourseIds,
     completedCourseIds: rows.filter((r) => r.status === "completed").map((r) => r.course._id),
     limit: 3,
@@ -214,7 +216,7 @@ function MyCoursesContent() {
           selects={[
             { key: "cat", label: "Category", options: categoryOptions },
             { key: "format", label: "Format", options: FORMAT_OPTIONS },
-            { key: "level", label: "Level", options: LEVEL_OPTIONS.map((l) => ({ value: l, label: l })) },
+            { key: "level", label: "Level", options: levelNames(levels).map((l) => ({ value: l, label: l })) },
             {
               key: "sort",
               label: "Sort",
