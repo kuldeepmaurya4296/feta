@@ -127,10 +127,10 @@ export function ReelsCarousel() {
                 <div
                   className={`absolute inset-0 bg-gradient-to-b ${reel.gradient} opacity-95`}
                 />
-                {reel.thumbnailUrl && safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true }) && (
+                {reel.thumbnailUrl && safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true, allowImageData: true }) && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true })}
+                    src={safeUrl(reel.thumbnailUrl, { allowBlob: true, allowRelative: true, allowImageData: true })}
                     alt={reel.title}
                     className="absolute inset-0 h-full w-full object-cover"
                   />

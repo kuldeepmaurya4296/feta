@@ -42,7 +42,9 @@ function CertificatesContent() {
       const status = getCertificateStatus(activeStudent._id, course._id);
       const state: CertState = status.certificate ? "issued" : status.eligible ? "ready" : "in_progress";
       return { course, status, state };
-    });
+    })
+    // Courses set to give no certificate would otherwise sit "in progress" forever.
+    .filter((r) => r.status.offered || r.status.certificate);
   const count = (s: CertState) => rows.filter((r) => r.state === s).length;
 
   const q = values.q.trim().toLowerCase();

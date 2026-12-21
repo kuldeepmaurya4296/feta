@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
 import { ArrowRight, CheckCircle2, PlayCircle } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
-import { Course } from "@/data";
+import { Course, openBatchesForCourse, seatsTaken } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -27,7 +27,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatDate, formatINR } from "@/lib/utils";
+import { findDuplicateStudent, validateEmail, validateIndianPhone } from "@/lib/validation";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -89,28 +90,36 @@ export default function LandingPage() {
     details: [],
   });
 
-  const batchesForCourse = (courseId: string) => {
-    const open = batches.filter((b) => b.status !== "completed");
-    const matching = open.filter((b) => (b.assignedCourseIds || []).includes(courseId));
-    return matching.length ? matching : open;
-  };
+  // Quick enrol only reserves a classroom seat with ₹0. Paying the full fee and online courses use /register.
+  const seatCourses = publishedCourses.filter((c) => c.deliveryMode === "offline");
+  const seatsLeft = (batch: (typeof batches)[number]) => batch.capacity - seatsTaken(students, batch._id);
+  const firstOpenBatch = (courseId: string) =>
+    openBatchesForCourse(batches, courseId).find((b) => seatsLeft(b) > 0)?._id ?? "";
   const emptyForm = () => {
-    const courseId = publishedCourses[0]?._id || "";
+    const courseId = seatCourses[0]?._id || "";
     return {
       name: "",
       email: "",
       phone: "",
-      city: "Bhopal",
-      education: "",
+      city: academy.city.split(",")[0],
       courseId,
-      batchId: batchesForCourse(courseId)[0]?._id || "",
-      initialPayment: 0,
+      batchId: firstOpenBatch(courseId),
     };
   };
   const [form, setForm] = useState(emptyForm);
+  // Reads courses and batches when it opens, so admin changes saved in this browser are included.
+  const openEnroll = () => {
+    if (seatCourses.length === 0) {
+      router.push("/register");
+      return;
+    }
+    setForm(emptyForm());
+    setPhoneError("");
+    setEnrollOpen(true);
+  };
   const [phoneError, setPhoneError] = useState("");
-  const formCourse = courses.find((c) => c._id === form.courseId) || publishedCourses[0];
-  const formFee = formCourse?.offerPrice || 0;
+  const formCourse = seatCourses.find((c) => c._id === form.courseId) || seatCourses[0];
+  const formBatches = openBatchesForCourse(batches, formCourse?._id ?? "");
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,25 +127,24 @@ export default function LandingPage() {
       toast.error("Please fill all required fields.");
       return;
     }
-    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
-    if (!/^[6-9]\d{9}$/.test(digits)) {
+    if (validateIndianPhone(form.phone)) {
       setPhoneError("Enter a 10-digit mobile number");
       toast.error("Please enter a valid 10-digit mobile number.");
       return;
     }
-    const duplicate = students.find(
-      (s) =>
-        s.phone.replace(/\D/g, "").slice(-10) === digits ||
-        (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
-    );
+    const emailError = validateEmail(form.email);
+    if (emailError) {
+      toast.error(emailError);
+      return;
+    }
+    const duplicate = findDuplicateStudent(students, form.phone, form.email);
     if (duplicate) {
       setPhoneError(`Already registered (${duplicate.rollNo})`);
       toast.error(`Student already registered with Roll No ${duplicate.rollNo}.`);
       return;
     }
     const batchObj = batches.find((b) => b._id === form.batchId);
-    const enrolledInBatch = students.filter((s) => s.batchId === form.batchId).length;
-    if (batchObj && enrolledInBatch >= batchObj.capacity) {
+    if (batchObj && seatsLeft(batchObj) <= 0) {
       toast.error(`${batchObj.name} is full (${batchObj.capacity}/${batchObj.capacity} seats).`);
       return;
     }
@@ -146,16 +154,16 @@ export default function LandingPage() {
 
   const executeQuickEnroll = () => {
     if (!formCourse) return;
-    const { student, receiptNo } = registerStudent({
+    const { student } = registerStudent({
       name: form.name.trim(),
-      email: form.email.trim() || `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
+      email: form.email.trim(),
       phone: form.phone.trim(),
-      city: form.city || "Bhopal",
-      education: form.education || "Graduate",
+      city: form.city.trim(),
+      education: "",
       batchId: form.batchId,
       courseId: formCourse._id,
-      totalFee: formFee,
-      initialPayment: Math.min(formFee, Math.max(0, Number(form.initialPayment) || 0)),
+      totalFee: formCourse.offerPrice,
+      initialPayment: 0,
       paymentMode: "UPI",
     });
     setActiveStudentId(student._id);
@@ -170,11 +178,10 @@ export default function LandingPage() {
       details: [
         { label: "Roll Number", value: student.rollNo },
         { label: "Program", value: formCourse.title },
-        { label: "Batch", value: batches.find((b) => b._id === student.batchId)?.code || "FETA-2026" },
-        { label: "Receipt No", value: receiptNo || "Pending Payment" },
+        { label: "Batch", value: batches.find((b) => b._id === student.batchId)?.code || "To be confirmed" },
+        { label: "Pay Later", value: formatINR(formCourse.offerPrice) },
       ],
     });
-    setForm(emptyForm());
   };
 
   return (
@@ -378,9 +385,11 @@ export default function LandingPage() {
                           <span className="text-lg font-extrabold text-teal-600 dark:text-teal-400">
                             {formatINR(course.offerPrice)}
                           </span>
-                          <span className="text-xs line-through text-slate-400">
-                            {formatINR(course.price)}
-                          </span>
+                          {course.price > course.offerPrice && (
+                            <span className="text-xs line-through text-slate-400">
+                              {formatINR(course.price)}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -399,12 +408,12 @@ export default function LandingPage() {
                         >
                           Open Course
                         </Link>
-                      ) : course.deliveryMode === "offline" ? (
+                      ) : course.deliveryMode === "offline" || role !== "student" ? (
                         <Link
                           href={`/register?program=${course._id}`}
                           className={`${buttonVariants({ size: "sm" })} flex-1`}
                         >
-                          {landing.offlineCardCta}
+                          {course.deliveryMode === "offline" ? landing.offlineCardCta : "Buy Now"}
                         </Link>
                       ) : (
                         <Button
@@ -497,7 +506,7 @@ export default function LandingPage() {
                   {c.duration}
                 </button>
               ))}
-              <Button onClick={() => setEnrollOpen(true)}>
+              <Button onClick={openEnroll}>
                 {landing.roadmapCta} <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
@@ -558,11 +567,18 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <AcademyBanner onEnrollClick={() => setEnrollOpen(true)} />
+      <AcademyBanner onEnrollClick={openEnroll} />
 
       <footer className="border-t border-slate-200 bg-white py-8 dark:border-slate-800 dark:bg-slate-950">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
           <FetaLogo size="sm" />
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <Link href="/verify" className="hover:text-teal-600">Verify Certificate</Link>
+            <Link href="/contact" className="hover:text-teal-600">Contact</Link>
+            <Link href="/privacy" className="hover:text-teal-600">Privacy</Link>
+            <Link href="/terms" className="hover:text-teal-600">Terms</Link>
+            <Link href="/refund-policy" className="hover:text-teal-600">Refund Policy</Link>
+          </nav>
           <p className="text-xs text-slate-500">
             {academy.name} ({academy.shortName}){landing.footerNote ? ` · ${landing.footerNote}` : ""} · {academy.city}
             {academy.helpline ? ` · ${academy.helpline}` : ""}
@@ -620,7 +636,7 @@ export default function LandingPage() {
               <div>
                 <label className="text-xs font-semibold">City</label>
                 <Input
-                  placeholder="Bhopal"
+                  placeholder="Your city"
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
                 />
@@ -634,45 +650,45 @@ export default function LandingPage() {
                   setForm({
                     ...form,
                     courseId: e.target.value,
-                    batchId: batchesForCourse(e.target.value)[0]?._id || "",
-                    initialPayment: 0,
+                    batchId: firstOpenBatch(e.target.value),
                   })
                 }
               >
-                {publishedCourses.map((c) => (
+                {seatCourses.map((c) => (
                   <option key={c._id} value={c._id}>
                     {c.title} — {c.duration} · {formatINR(c.offerPrice)}
                   </option>
                 ))}
               </Select>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold">Select Batch</label>
+            <div>
+              <label className="text-xs font-semibold" htmlFor="qe-batch">Select Batch</label>
+              {formBatches.length > 0 ? (
                 <Select
+                  id="qe-batch"
                   value={form.batchId}
                   onChange={(e) => setForm({ ...form, batchId: e.target.value })}
                 >
-                  {batchesForCourse(form.courseId).map((b) => (
-                    <option key={b._id} value={b._id}>
-                      {b.name}
+                  {!form.batchId && <option value="">All batches are full</option>}
+                  {formBatches.map((b) => (
+                    <option key={b._id} value={b._id} disabled={seatsLeft(b) <= 0}>
+                      {b.name} ({formatDate(b.startDate)}{seatsLeft(b) <= 0 ? " · Full" : ""})
                     </option>
                   ))}
                 </Select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold">Pay now (₹0 to reserve)</label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={formFee}
-                  value={form.initialPayment}
-                  onChange={(e) =>
-                    setForm({ ...form, initialPayment: Number(e.target.value) })
-                  }
-                />
-              </div>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">
+                  The next batch is being planned. We will call you to confirm it.
+                </p>
+              )}
             </div>
+            <p className="text-xs text-slate-500">
+              You pay ₹0 today. To pay the full fee now or join an online course,{" "}
+              <Link href={`/register?program=${formCourse?._id ?? ""}`} className="font-semibold text-teal-600 hover:underline">
+                use the full form
+              </Link>
+              .
+            </p>
             <Button type="submit" size="lg" className="w-full">
               Confirm Registration
             </Button>
@@ -713,7 +729,7 @@ export default function LandingPage() {
         open={confirmEnrollOpen}
         onOpenChange={setConfirmEnrollOpen}
         title="Confirm FETA Registration?"
-        description={`Register ${form.name || "student"} in ${formCourse?.title || "FETA"} with ₹${Number(form.initialPayment || 0).toLocaleString("en-IN")} booking payment.`}
+        description={`Register ${form.name || "student"} in ${formCourse?.title || "FETA"} with ₹0 today. The course fee is paid later at the centre or in the student portal.`}
         confirmLabel="Confirm Admission"
         onConfirm={executeQuickEnroll}
       />

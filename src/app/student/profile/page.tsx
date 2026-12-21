@@ -12,12 +12,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { DEFAULT_PORTFOLIO } from "@/data";
 import { validateIndianPhone, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
 export default function StudentProfilePage() {
-  const { activeStudent } = useLMS();
-  return <StudentProfileInner key={activeStudent._id} />;
+  const { activeStudent, hydrated } = useLMS();
+  // The form starts from the saved profile, so it restarts once the saved browser state has loaded.
+  return <StudentProfileInner key={`${activeStudent._id}-${hydrated}`} />;
 }
 
 function StudentProfileInner() {
@@ -106,7 +108,7 @@ function StudentProfileInner() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Email</label>
-                    <Input value={activeStudent.email} disabled />
+                    <Input value={activeStudent.email || "Not added"} disabled />
                   </div>
                 </div>
 
@@ -191,15 +193,7 @@ function StudentProfileInner() {
               <CardTitle>Take-Home Portfolio Checklist</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {(syllabus?.portfolio.length
-                ? syllabus.portfolio
-                : [
-                    { title: "Canva Brand Kit & A+ Content", detail: "Product infographics & banners" },
-                    { title: "Amazon Seller Catalog & Ads", detail: "Listings, keywords & campaign setup" },
-                    { title: "Live Marketplace Project", detail: "Reviewed by FETA mentors" },
-                    { title: "Official FETA Certificate", detail: "Awarded at certification ceremony" },
-                  ]
-              ).map((item) => {
+              {(syllabus?.portfolio.length ? syllabus.portfolio : DEFAULT_PORTFOLIO).map((item) => {
                 const done = (activeStudent.portfolioCompleted || []).includes(item.title);
                 return (
                   <button

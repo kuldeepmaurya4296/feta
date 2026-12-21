@@ -34,9 +34,8 @@ function PreviewContent({ course }: { course: Course }) {
   const courseLessons = lessons
     .filter((l) => l.courseId === course._id)
     .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
-  // Free preview lessons; if none are marked, the first lesson is the sample.
-  const freeLessons = courseLessons.filter((l) => l.isFreePreview);
-  const previews: Lesson[] = freeLessons.length ? freeLessons : courseLessons.slice(0, 1);
+  // Only lessons the admin marked as free preview; everything else is paid content.
+  const previews: Lesson[] = courseLessons.filter((l) => l.isFreePreview);
   const [playing, setPlaying] = useState<string>(previews[0]?._id ?? "");
   const current = previews.find((l) => l._id === playing);
 
@@ -69,7 +68,7 @@ function PreviewContent({ course }: { course: Course }) {
             </Link>
           ) : (
             <Button className="mt-3 w-full" onClick={() => setCheckoutOpen(true)}>
-              Enroll &amp; pay full fee
+              {course.offerPrice === 0 ? "Enroll for free" : "Enroll & pay full fee"}
             </Button>
           )}
           <p className="mt-2 text-[11px] text-slate-500">

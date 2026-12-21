@@ -12,8 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { toISODate } from "@/data";
 import { validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
+
+/** Restarts the form when another student is picked or a new "Ask a doubt" link opens. */
+function StudentSupportKeyed() {
+  const { activeStudent } = useLMS();
+  const searchParams = useSearchParams();
+  return <StudentSupportContent key={`${activeStudent._id}-${searchParams.toString()}`} />;
+}
 
 function StudentSupportContent() {
   const { activeStudent, supportTickets, courses, lessons, getStudentCourseIds, createSupportTicket } = useLMS();
@@ -25,8 +33,8 @@ function StudentSupportContent() {
     (l) => l._id === searchParams.get("lesson") && myCourseIds.includes(l.courseId)
   );
   const [statusTab, setStatusTab] = useState<"all" | "open" | "resolved">("all");
-  const myTickets = supportTickets
-    .filter((t) => t.studentId === activeStudent._id)
+  const allMyTickets = supportTickets.filter((t) => t.studentId === activeStudent._id);
+  const myTickets = allMyTickets
     .filter((t) => statusTab === "all" || (statusTab === "resolved" ? t.status === "resolved" : t.status !== "resolved"));
 
   const [form, setForm] = useState({
@@ -40,6 +48,7 @@ function StudentSupportContent() {
   const formLessons = lessons
     .filter((l) => l.courseId === form.courseId)
     .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
+  const today = toISODate(new Date());
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -51,6 +60,8 @@ function StudentSupportContent() {
       preferredDate:
         form.type === "extended_support" && !form.preferredDate
           ? "Preferred date is required for Extended Support booking."
+          : form.type === "extended_support" && form.preferredDate < today
+          ? "Choose today or a later date."
           : null,
     };
     setErrors(nextErrors);
@@ -69,7 +80,7 @@ function StudentSupportContent() {
             Extended Support &amp; Doubt Resolution
           </h1>
           <p className="text-sm text-slate-500">
-            Ask a curriculum doubt or book your 1-on-1 Extended Support session (Course 03 Days 82–89).
+            Ask a curriculum doubt or book a 1-on-1 Extended Support session with your trainer.
           </p>
         </div>
 
@@ -154,6 +165,7 @@ function StudentSupportContent() {
                     <label className="text-xs font-semibold">Preferred Date *</label>
                     <Input
                       type="date"
+                      min={today}
                       value={form.preferredDate}
                       onChange={(e) => {
                         setErrors((prev) => ({ ...prev, preferredDate: null }));
@@ -189,7 +201,7 @@ function StudentSupportContent() {
 
           <Card className="lg:col-span-7">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-              <CardTitle>My Doubts &amp; Requests ({myTickets.length})</CardTitle>
+              <CardTitle>My Doubts &amp; Requests ({allMyTickets.length})</CardTitle>
               <div className="flex gap-1" role="tablist" aria-label="Request status">
                 {(["all", "open", "resolved"] as const).map((t) => (
                   <button
@@ -209,7 +221,9 @@ function StudentSupportContent() {
             </CardHeader>
             <CardContent className="space-y-3">
               {myTickets.length === 0 ? (
-                <p className="text-xs text-slate-500">No support requests or doubts submitted yet.</p>
+                <p className="text-xs text-slate-500">
+                  {allMyTickets.length === 0 ? "No support requests or doubts submitted yet." : `No ${statusTab} requests.`}
+                </p>
               ) : (
                 myTickets.map((t) => (
                   <div
@@ -283,7 +297,7 @@ function StudentSupportContent() {
             type: form.type,
             topic: form.topic.trim(),
             message: form.message.trim(),
-            preferredDate: form.preferredDate || undefined,
+            preferredDate: (form.type === "extended_support" && form.preferredDate) || undefined,
           });
           setConfirmOpen(false);
           setForm({ ...form, type: "doubt", lessonId: "", topic: "", message: "", preferredDate: "" });
@@ -299,7 +313,7 @@ export default function StudentSupportPage() {
   return (
     <AppShell portal="student">
       <Suspense fallback={null}>
-        <StudentSupportContent />
+        <StudentSupportKeyed />
       </Suspense>
     </AppShell>
   );

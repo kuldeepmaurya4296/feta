@@ -42,9 +42,19 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
-import { FeePayment, getCourseFormat, paymentCategory, paymentStatus, requiresAttendance, Student } from "@/data";
+import {
+  CURRENT_STATUS_OPTIONS,
+  FeePayment,
+  GENDER_OPTIONS,
+  getCourseFormat,
+  paymentCategory,
+  paymentStatus,
+  requiresAttendance,
+  seatsTaken,
+  Student,
+} from "@/data";
 import { cn, downloadCsv, formatDate, formatINR, safeUrl } from "@/lib/utils";
-import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
+import { findDuplicateStudent, validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 
 const TABS = [
   { key: "", label: "Overview" },
@@ -117,6 +127,8 @@ function Student360Content() {
     enrollStudent,
     reviewSubmission,
     addStudentNote,
+    getQuizAccess,
+    resetQuizAttempts,
     academy,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
@@ -131,6 +143,7 @@ function Student360Content() {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [enrollCourseId, setEnrollCourseId] = useState("");
   const [enrollFee, setEnrollFee] = useState<number | null>(null);
+  const [resetQuiz, setResetQuiz] = useState<{ id: string; title: string } | null>(null);
   const [revokeCert, setRevokeCert] = useState<{ id: string; no: string } | null>(null);
 
   const student = students.find((s) => s._id === params.id);
@@ -191,6 +204,7 @@ function Student360Content() {
   const attFor = myAttendance
     .filter((a) => !attCourseId || !a.courseId || a.courseId === attCourseId)
     .sort((a, b) => b.date.localeCompare(a.date));
+  const attCourseRate = attCourseId ? getStudentAttendanceRate(student._id, attCourseId) : null;
   const months = [...new Set(attFor.map((a) => a.date.slice(0, 7)))];
   const month = months.includes(values.month) ? values.month : months[0] ?? "";
   const monthRecords = attFor.filter((a) => a.date.startsWith(month));
@@ -265,7 +279,8 @@ function Student360Content() {
               <Badge variant={student.status === "active" ? "success" : "secondary"}>{student.status}</Badge>
             </div>
             <p className="font-mono text-xs text-slate-500">
-              {student.rollNo} · {student.city} · joined {formatDate(student.joinedAt)}
+              {student.rollNo}
+              {student.city && ` · ${student.city}`} · joined {formatDate(student.joinedAt)}
             </p>
             <p className="text-xs font-semibold text-teal-600">
               {batch ? `${batch.name} · ${batch.timing}` : "No batch"}
@@ -462,9 +477,11 @@ function Student360Content() {
             const enr = enrollments.find((e) => e.studentId === student._id && e.courseId === c._id);
             const courseBatch = batch && (batch.assignedCourseIds ?? []).includes(c._id) ? batch : undefined;
             const trainers = faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
-            const nextLesson = lessons
+            const remaining = lessons
               .filter((l) => l.courseId === c._id && l.status !== "draft" && !student.completedLessonIds.includes(l._id))
-              .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order)[0];
+              .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
+            // The next lesson the student can really open.
+            const nextLesson = remaining.find((l) => isModuleUnlockedForStudent(l.moduleId, student._id).unlocked);
             const courseModules = modules.filter((m) => m.courseId === c._id).sort((a, b) => a.order - b.order);
             return (
               <Card key={c._id}>
@@ -476,7 +493,11 @@ function Student360Content() {
                         <p className="font-bold">{c.title}</p>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        {courseBatch ? `${courseBatch.name} · ${courseBatch.timing}` : "Self-paced (no batch)"}
+                        {courseBatch
+                          ? `${courseBatch.name} · ${courseBatch.timing}`
+                          : requiresAttendance(c)
+                          ? "No batch assigned for this course yet"
+                          : "Self-paced (no batch)"}
                         {enr ? ` · enrolled ${formatDate(enr.enrolledAt)}` : ""}
                       </p>
                       {trainers.length > 0 && (
@@ -492,7 +513,7 @@ function Student360Content() {
                       </p>
                       <Progress value={p.percentage} className="mt-1" />
                       <p className="mt-1 text-slate-500">
-                        {nextLesson ? `Next: Day ${nextLesson.dayNumber} · ${nextLesson.title}` : "All lessons done"}
+                        {nextLesson ? `Next: Day ${nextLesson.dayNumber} · ${nextLesson.title}` : remaining.length > 0 ? "Next module is locked" : "All lessons done"}
                       </p>
                     </div>
                   </div>
@@ -501,6 +522,8 @@ function Student360Content() {
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Module access</p>
                       {courseModules.map((m) => {
                         const st = isModuleUnlockedForStudent(m._id, student._id);
+                        const overridden =
+                          student.unlockedModuleOverrides.includes(m._id) || student.lockedModuleOverrides.includes(m._id);
                         return (
                           <div
                             key={m._id}
@@ -514,6 +537,18 @@ function Student360Content() {
                             </div>
                             <div className="flex items-center gap-2">
                               <Badge variant={st.unlocked ? "success" : "warning"}>{st.unlocked ? "Unlocked" : "Locked"}</Badge>
+                              {isAdmin && overridden && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => {
+                                    toggleStudentModuleOverride(student._id, m._id, "clear");
+                                    toast.info(`${m.title} follows the course rule again`);
+                                  }}
+                                >
+                                  Use course rule
+                                </Button>
+                              )}
                               {isAdmin &&
                                 (st.unlocked ? (
                                   <Button
@@ -607,7 +642,7 @@ function Student360Content() {
               </Button>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Kpi label="Rate" value={`${getStudentAttendanceRate(student._id, attCourseId) ?? "—"}%`} />
+              <Kpi label="Rate" value={attCourseRate === null ? "—" : `${attCourseRate}%`} />
               <Kpi label="Present" value={String(count("present"))} tone="text-emerald-600" />
               <Kpi label="Late" value={String(count("late"))} tone="text-amber-600" />
               <Kpi label="Absent" value={String(count("absent"))} tone="text-rose-500" />
@@ -642,7 +677,7 @@ function Student360Content() {
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-bold">{c.title}</p>
                       <Badge variant={f.status === "paid" ? "success" : f.status === "partial" ? "warning" : "destructive"}>
-                        {f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : f.netFee === 0 ? "Free" : "Unpaid"}
+                        {f.netFee === 0 ? "Free" : f.status === "paid" ? "Paid" : f.status === "partial" ? "Partly paid" : "Unpaid"}
                       </Badge>
                     </div>
                     <div className="grid grid-cols-1 gap-2 text-center text-xs sm:grid-cols-3">
@@ -710,6 +745,17 @@ function Student360Content() {
         <div className="grid gap-4 md:grid-cols-2">
           {myCourses.map((c) => {
             const st = getCertificateStatus(student._id, c._id);
+            // Some courses are set to give no certificate.
+            if (!st.offered && !st.certificate) {
+              return (
+                <Card key={c._id}>
+                  <CardContent className="p-5">
+                    <p className="font-bold">{c.title}</p>
+                    <p className="mt-1 text-xs text-slate-500">This course does not give a certificate.</p>
+                  </CardContent>
+                </Card>
+              );
+            }
             const selfIssued = getCourseFormat(c) === "recorded";
             return (
               <Card key={c._id}>
@@ -817,15 +863,25 @@ function Student360Content() {
                 const list = myAttempts.filter((a) => a.moduleId === mid);
                 const best = Math.max(...list.map((a) => a.percentage));
                 const quiz = quizzes.find((q) => q.moduleId === mid);
+                const outOfAttempts = quiz && getQuizAccess(student._id, mid).blockedBy === "attempts";
                 return (
                   <div key={mid} className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800">
                     <div>
                       <p className="font-semibold">{quiz?.title ?? modules.find((m) => m._id === mid)?.title ?? "Quiz"}</p>
                       <p className="text-slate-500">
-                        {list.length} attempt(s) · last {formatDate(list[list.length - 1].attemptedAt)}
+                        {list.length} attempt(s) · last{" "}
+                        {formatDate(list.reduce((d, a) => (a.attemptedAt > d ? a.attemptedAt : d), ""))}
                       </p>
+                      {outOfAttempts && <p className="font-semibold text-rose-500">No attempts left</p>}
                     </div>
-                    <Badge variant={list.some((a) => a.passed) ? "success" : "destructive"}>Best {best}%</Badge>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={list.some((a) => a.passed) ? "success" : "destructive"}>Best {best}%</Badge>
+                      {quiz && !list.some((a) => a.passed) && (
+                        <Button size="sm" variant="outline" onClick={() => setResetQuiz({ id: quiz._id, title: quiz.title })}>
+                          Reset attempts
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -963,8 +1019,9 @@ function Student360Content() {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={`Remove ${student.name}?`}
-        description="This will remove the student record from the directory."
+        description="Their fees, attendance, quiz results and certificates are deleted too. This can't be undone. To keep the record, set the status to Dropped instead."
         confirmLabel="Remove Student"
+        destructive
         onConfirm={() => {
           deleteStudent(student._id);
           toast.success(`${student.name} removed`);
@@ -987,6 +1044,18 @@ function Student360Content() {
           const certNo = issueCertificate(student._id, issueCourseId);
           setIssueCourseId(null);
           toast.success(`Issued certificate ${certNo}`);
+        }}
+      />
+      <ConfirmDialog
+        open={!!resetQuiz}
+        onOpenChange={(v) => !v && setResetQuiz(null)}
+        title={`Reset attempts for "${resetQuiz?.title}"?`}
+        description={`${student.name}'s past scores for this quiz are deleted and they can take it again from the first attempt.`}
+        confirmLabel="Reset attempts"
+        onConfirm={() => {
+          if (resetQuiz) resetQuizAttempts(student._id, resetQuiz.id);
+          setResetQuiz(null);
+          toast.success("Attempts reset");
         }}
       />
       <ConfirmDialog
@@ -1018,18 +1087,14 @@ function Student360Content() {
                   validateEmail(editForm.email, false) ||
                   (editForm.guardianPhone?.trim() ? validateIndianPhone(editForm.guardianPhone) : null);
                 if (err) return toast.error(err);
-                const digits = editForm.phone.replace(/\D/g, "").slice(-10);
-                const email = editForm.email.trim().toLowerCase();
-                const dup = students.find(
-                  (s) =>
-                    s._id !== student._id &&
-                    (s.phone.replace(/\D/g, "").slice(-10) === digits || (email && s.email.toLowerCase() === email))
-                );
+                const dup = findDuplicateStudent(students, editForm.phone, editForm.email, student._id);
                 if (dup) return toast.error(`That phone or email belongs to ${dup.name} (${dup.rollNo}).`);
-                if (editForm.batchId && editForm.batchId !== student.batchId) {
-                  const target = batches.find((b) => b._id === editForm.batchId);
-                  const taken = students.filter((s) => s.batchId === editForm.batchId).length;
-                  if (target && taken >= target.capacity) return toast.error(`${target.name} is full (${target.capacity} seats).`);
+                // Taking a seat: moving to another batch, or becoming active again in the same one.
+                const takesSeat =
+                  editForm.status === "active" && (student.status !== "active" || editForm.batchId !== student.batchId);
+                const target = batches.find((b) => b._id === editForm.batchId);
+                if (target && takesSeat && seatsTaken(students, target._id) >= target.capacity) {
+                  return toast.error(`${target.name} is full (${target.capacity} seats).`);
                 }
                 updateStudent(student._id, {
                   ...editForm,
@@ -1057,7 +1122,6 @@ function Student360Content() {
                     ["city", "City"],
                     ["education", "Education"],
                     ["careerGoal", "Career goal"],
-                    ["currentRole", "Current role"],
                     ["guardianName", "Guardian name"],
                     ["guardianPhone", "Guardian phone"],
                   ] as const
@@ -1093,10 +1157,29 @@ function Student360Content() {
                     value={editForm.gender ?? ""}
                     onChange={(e) => setEditForm({ ...editForm, gender: e.target.value })}
                   >
-                    <option value="">Prefer not to say</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Other">Other</option>
+                    <option value="">Not given</option>
+                    {withCurrent(GENDER_OPTIONS, editForm.gender).map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold" htmlFor="edit-role">
+                    Currently
+                  </label>
+                  <Select
+                    id="edit-role"
+                    value={editForm.currentRole ?? ""}
+                    onChange={(e) => setEditForm({ ...editForm, currentRole: e.target.value })}
+                  >
+                    <option value="">Not given</option>
+                    {withCurrent(CURRENT_STATUS_OPTIONS.map((o) => o.value), editForm.currentRole).map((v) => (
+                      <option key={v} value={v}>
+                        {CURRENT_STATUS_OPTIONS.find((o) => o.value === v)?.label ?? v}
+                      </option>
+                    ))}
                   </Select>
                 </div>
                 <div>
@@ -1119,6 +1202,7 @@ function Student360Content() {
                     Batch
                   </label>
                   <Select id="edit-batch" value={editForm.batchId} onChange={(e) => setEditForm({ ...editForm, batchId: e.target.value })}>
+                    <option value="">No batch</option>
                     {batches.map((b) => (
                       <option key={b._id} value={b._id}>
                         {b.name}
@@ -1147,6 +1231,11 @@ function Student360Content() {
       </Dialog>
     </div>
   );
+}
+
+/** The list plus the saved value when it is an older one no longer on the list. */
+function withCurrent(options: string[], current?: string) {
+  return current && !options.includes(current) ? [...options, current] : options;
 }
 
 function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {

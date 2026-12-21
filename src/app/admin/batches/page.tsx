@@ -22,7 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { Batch, getCourseFormat, toISODate } from "@/data";
+import { Batch, getCourseFormat, seatsTaken, toISODate } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -92,8 +92,12 @@ export default function AdminBatchesPage() {
       return;
     }
     const normalizedCode = form.code.trim().toLowerCase();
-    if (batches.some((b) => b.code.toLowerCase() === normalizedCode && b._id !== editingBatch?._id)) {
+    if (allBatches.some((b) => b.code.toLowerCase() === normalizedCode && b._id !== editingBatch?._id)) {
       toast.error("A batch with this code already exists.");
+      return;
+    }
+    if (!form.startDate || !form.endDate) {
+      toast.error("Choose the start and end dates.");
       return;
     }
     if (form.endDate < form.startDate) {
@@ -106,7 +110,7 @@ export default function AdminBatchesPage() {
       return;
     }
     if (editingBatch) {
-      const enrolled = students.filter((s) => s.batchId === editingBatch._id).length;
+      const enrolled = seatsTaken(students, editingBatch._id);
       if (cap < enrolled) {
         toast.error(`Capacity cannot be less than currently enrolled students (${enrolled}).`);
         return;
@@ -161,9 +165,14 @@ export default function AdminBatchesPage() {
           )}
         </div>
 
+        {batches.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
+            {canEdit ? "No batches yet. Create one to start enrolling students." : "You are not assigned to any batch yet."}
+          </p>
+        )}
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {batches.map((b) => {
-            const count = students.filter((s) => s.batchId === b._id).length;
+            const count = seatsTaken(students, b._id);
             return (
               <Card key={b._id} className="hover:shadow-md transition-shadow">
                 <CardHeader>
@@ -403,7 +412,7 @@ export default function AdminBatchesPage() {
         open={!!deleteTarget}
         onOpenChange={(v) => !v && setDeleteTarget(null)}
         title={`Delete ${deleteTarget?.code}?`}
-        description="This will remove the batch from the schedule. Students in this batch will remain in the directory."
+        description="Its attendance, notices, live classes and guest lectures are deleted too. Students stay in the directory without a batch."
         confirmLabel="Delete Batch"
         destructive
         onConfirm={() => {

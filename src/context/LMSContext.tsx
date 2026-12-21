@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AcademySettings,
@@ -16,6 +16,7 @@ import {
   CourseModule,
   CourseSyllabus,
   CurriculumDay,
+  Enquiry,
   Enrollment,
   FAQItem,
   FeePayment,
@@ -45,6 +46,7 @@ import {
   groupBy,
   indexById,
   liveWatchedPercent,
+  nextModule,
   requiresAttendance,
   toISODate,
   initialAcademy,
@@ -57,6 +59,7 @@ import {
   initialCategories,
   initialCertificates,
   initialCourses,
+  initialEnquiries,
   initialEnrollments,
   initialFaqs,
   initialFees,
@@ -80,6 +83,7 @@ import {
   initialSubmissions,
   initialSupportTickets,
 } from "@/data";
+import { moduleAccess, quizAccess, type ModuleAccess, type QuizAccess } from "@/lib/learningRules";
 
 interface LMSState {
   role: UserRole;
@@ -100,6 +104,8 @@ interface LMSState {
   assessmentResults: AssessmentResult[];
   guestLectures: GuestLecture[];
   supportTickets: SupportTicket[];
+  /** Messages from the public Contact page. */
+  enquiries: Enquiry[];
   syllabi: CourseSyllabus[];
   categories: CourseCategory[];
   certificates: Certificate[];
@@ -150,6 +156,7 @@ const defaultState: LMSState = {
   assessmentResults: initialAssessmentResults,
   guestLectures: initialGuestLectures,
   supportTickets: initialSupportTickets,
+  enquiries: initialEnquiries,
   syllabi: courseSyllabi,
   categories: initialCategories,
   certificates: initialCertificates,
@@ -165,6 +172,66 @@ const defaultState: LMSState = {
   roadmap: initialRoadmap,
   academy: initialAcademy,
   landing: initialLanding,
+};
+
+/** Changes whenever src/data/* changes, so browsers drop saved state built on the old seed. */
+const CURRENT_SEED_HASH = computeSeedHash(defaultState);
+
+/**
+ * Saved or imported data on top of `base`. Anything missing or of the wrong type keeps the base value,
+ * so an old or damaged save can never crash a page.
+ */
+function normalizeState(raw: unknown, base: LMSState): LMSState {
+  const saved = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const next: Record<string, unknown> = { ...base };
+  for (const key of Object.keys(defaultState) as (keyof LMSState)[]) {
+    const fallback = base[key];
+    const value = saved[key];
+    if (Array.isArray(fallback)) {
+      if (Array.isArray(value)) next[key] = value;
+    } else if (fallback && typeof fallback === "object") {
+      if (value && typeof value === "object" && !Array.isArray(value)) next[key] = { ...fallback, ...value };
+    } else if (typeof value === typeof fallback) {
+      next[key] = value;
+    }
+  }
+  const state = next as unknown as LMSState;
+  return {
+    ...state,
+    courses: state.courses.map((c) => ({
+      ...c,
+      deliveryMode: c.deliveryMode || "offline",
+      progressionMode: c.progressionMode || "sequential",
+    })),
+    students: state.students.map((s) => ({
+      ...s,
+      completedLessonIds: s.completedLessonIds || [],
+      completedStepIds: s.completedStepIds || [],
+      unlockedModuleOverrides: s.unlockedModuleOverrides || [],
+      lockedModuleOverrides: s.lockedModuleOverrides || [],
+    })),
+  };
+}
+
+/** Stand-in when every student has been deleted, so student pages render empty instead of crashing. */
+const NO_STUDENT: Student = {
+  _id: "",
+  rollNo: "",
+  name: "No student",
+  email: "",
+  phone: "",
+  city: "",
+  education: "",
+  batchId: "",
+  status: "inquiry",
+  totalFee: 0,
+  joinedAt: "",
+  completedLessonIds: [],
+  completedStepIds: [],
+  unlockedModuleOverrides: [],
+  lockedModuleOverrides: [],
+  avatarColor: "bg-slate-500",
+  createdAt: "",
 };
 
 interface RegisterStudentInput {
@@ -202,6 +269,8 @@ interface CourseFeeSummary {
 
 export interface CertificateStatus {
   courseId?: string;
+  /** False when the course is set to give no certificate. */
+  offered: boolean;
   checks: CertificateCheck[];
   eligible: boolean;
   metCount: number;
@@ -348,16 +417,18 @@ interface LMSContextValue extends LMSState {
     stepKey: string,
     allLessonStepKeys: string[]
   ) => void;
-  isModuleUnlockedForStudent: (moduleId: string, studentId: string) => {
-    unlocked: boolean;
-    reason: string;
-  };
+  isModuleUnlockedForStudent: (moduleId: string, studentId: string) => ModuleAccess;
+  /** One answer for every page: may this student take the module quiz now, and if not, why. */
+  getQuizAccess: (studentId: string, moduleId: string) => QuizAccess;
+  /** Clears a student's attempts at one quiz so they can try again. */
+  resetQuizAttempts: (studentId: string, quizId: string) => void;
   submitQuizAttempt: (
     studentId: string,
     quizId: string,
     answers: number[]
   ) => {
-    attempt: QuizAttempt;
+    /** null when the quiz can't be taken now (locked or no attempts left). */
+    attempt: QuizAttempt | null;
     unlockedNextModule?: CourseModule;
   };
   submitPractical: (input: {
@@ -400,13 +471,16 @@ interface LMSContextValue extends LMSState {
     ticketId: string,
     patch: Partial<Pick<SupportTicket, "status" | "adminReply" | "preferredDate">>
   ) => void;
+  addEnquiry: (input: Omit<Enquiry, "_id" | "createdAt" | "status">) => Enquiry;
+  updateEnquiry: (enquiryId: string, status: Enquiry["status"]) => void;
+  deleteEnquiry: (enquiryId: string) => void;
   purchaseCourse: (input: {
     studentId: string;
     courseId: string;
     amount: number;
     paymentMode: PaymentMode;
     couponUsed?: string;
-  }) => { enrollment: Enrollment; payment: FeePayment };
+  }) => { enrollment: Enrollment; payment: FeePayment | null };
   addAnnouncement: (input: Omit<Announcement, "_id" | "createdAt">) => Announcement;
   addReel: (input: Omit<Reel, "_id" | "createdAt">) => Reel;
   updateReel: (reelId: string, patch: Partial<Omit<Reel, "_id" | "createdAt">>) => void;
@@ -470,6 +544,50 @@ function nextSequence(existing: string[], prefix: string, start: number, pad = 0
   return `${prefix}${String(max + 1).padStart(pad, "0")}`;
 }
 
+const slugify = (text: string) =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
+/** Slug that no other item uses: "canva", "canva-2", … */
+function uniqueSlug(text: string, taken: string[], fallback: string) {
+  const base = slugify(text) || fallback;
+  let slug = base;
+  for (let n = 2; taken.includes(slug); n += 1) slug = `${base}-${n}`;
+  return slug;
+}
+
+const without = (ids: string[] | undefined, removed: Set<string>) => (ids ?? []).filter((id) => !removed.has(id));
+const withoutKeys = <T,>(map: Record<string, T> | undefined, removed: Set<string>): Record<string, T> =>
+  Object.fromEntries(Object.entries(map ?? {}).filter(([key]) => !removed.has(key)));
+
+/** Removes deleted lessons and modules from a student's progress, bookmarks, notes and overrides. */
+function forgetContent(s: Student, lessonIds: Set<string>, moduleIds: Set<string> = new Set()): Student {
+  return {
+    ...s,
+    completedLessonIds: without(s.completedLessonIds, lessonIds),
+    completedStepIds: (s.completedStepIds || []).filter((k) => !lessonIds.has(k.split(":")[0])),
+    bookmarkedLessonIds: without(s.bookmarkedLessonIds, lessonIds),
+    lessonNotes: withoutKeys(s.lessonNotes, lessonIds),
+    lessonProgress: withoutKeys(s.lessonProgress, lessonIds),
+    unlockedModuleOverrides: without(s.unlockedModuleOverrides, moduleIds),
+    lockedModuleOverrides: without(s.lockedModuleOverrides, moduleIds),
+  };
+}
+
+/** Course an attendance mark belongs to: the classroom/live course the student takes in this batch. */
+function attendanceCourseId(st: LMSState, studentId: string, batchId: string): string | undefined {
+  const assigned = st.batches.find((b) => b._id === batchId)?.assignedCourseIds ?? [];
+  return (
+    assigned.find((id) => {
+      const course = st.courses.find((c) => c._id === id);
+      return (
+        course &&
+        requiresAttendance(course) &&
+        st.enrollments.some((e) => e.studentId === studentId && e.courseId === id)
+      );
+    }) ?? assigned[0]
+  );
+}
+
 /** Blank syllabus for a new course; admins fill it in from Courses → Syllabus. */
 function emptySyllabus(courseId: string, totalDays: number, tagline: string): CourseSyllabus {
   return {
@@ -502,52 +620,23 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   // Live syllabus lookups: admin edits to the day plan apply everywhere.
   const syllabusIndex = useMemo(() => buildSyllabusIndex(state.syllabi), [state.syllabi]);
 
+  // True while applying a change that another tab already saved, so it isn't written back.
+  const fromOtherTab = useRef(false);
+
   useEffect(() => {
     let active = true;
-    const currentSeedHash = computeSeedHash(defaultState);
     queueMicrotask(() => {
       if (!active) return;
       try {
-        const storedHash = localStorage.getItem(SEED_HASH_KEY);
-        if (storedHash !== currentSeedHash) {
+        if (localStorage.getItem(SEED_HASH_KEY) !== CURRENT_SEED_HASH) {
           // src/data/* changed: refresh browser state from centralized data folder automatically.
           localStorage.removeItem(STORAGE_KEY);
-          localStorage.setItem(SEED_HASH_KEY, currentSeedHash);
+          localStorage.setItem(SEED_HASH_KEY, CURRENT_SEED_HASH);
           setState(defaultState);
           return;
         }
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<LMSState>;
-          const normalizedCourses = (Array.isArray(parsed.courses) ? parsed.courses : initialCourses).map((c) => ({
-            ...c,
-            deliveryMode: c.deliveryMode || "offline",
-            progressionMode: c.progressionMode || "sequential",
-          }));
-          const normalizedStudents = (Array.isArray(parsed.students) ? parsed.students : initialStudents).map((s) => ({
-            ...s,
-            completedStepIds: s.completedStepIds || [],
-          }));
-          setState((prev) => ({
-            ...prev,
-            ...parsed,
-            courses: normalizedCourses,
-            students: normalizedStudents,
-            batches: Array.isArray(parsed.batches) ? parsed.batches : prev.batches,
-            modules: Array.isArray(parsed.modules) ? parsed.modules : prev.modules,
-            lessons: Array.isArray(parsed.lessons) ? parsed.lessons : prev.lessons,
-            quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : prev.quizzes,
-            fees: Array.isArray(parsed.fees) ? parsed.fees : prev.fees,
-            attendance: Array.isArray(parsed.attendance) ? parsed.attendance : prev.attendance,
-            enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : prev.enrollments,
-            submissions: Array.isArray(parsed.submissions) ? parsed.submissions : prev.submissions,
-            quizAttempts: Array.isArray(parsed.quizAttempts) ? parsed.quizAttempts : prev.quizAttempts,
-            certificates: Array.isArray(parsed.certificates) ? parsed.certificates : prev.certificates,
-            categories: Array.isArray(parsed.categories) ? parsed.categories : prev.categories,
-            faculty: Array.isArray(parsed.faculty) ? parsed.faculty : prev.faculty,
-            academy: parsed.academy && typeof parsed.academy === "object" ? { ...prev.academy, ...parsed.academy } : prev.academy,
-          }));
-        }
+        if (raw) setState(normalizeState(JSON.parse(raw), defaultState));
       } catch {
         // ignore storage errors
       } finally {
@@ -559,10 +648,37 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Keep open tabs in step (e.g. admin in one, student in another). Who each tab is viewing as stays its own.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      // A tab still running older seed data must not mix its state into this one.
+      if (localStorage.getItem(SEED_HASH_KEY) !== CURRENT_SEED_HASH) return;
+      try {
+        const saved = JSON.parse(e.newValue);
+        fromOtherTab.current = true;
+        setState((prev) => ({
+          ...normalizeState(saved, defaultState),
+          role: prev.role,
+          activeStudentId: prev.activeStudentId,
+          adminViewerId: prev.adminViewerId,
+        }));
+      } catch {
+        // ignore a half-written value
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   useEffect(() => {
     if (!hydrated) return;
+    if (fromOtherTab.current) {
+      fromOtherTab.current = false;
+      return;
+    }
     try {
-      localStorage.setItem(SEED_HASH_KEY, computeSeedHash(defaultState));
+      localStorage.setItem(SEED_HASH_KEY, CURRENT_SEED_HASH);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (err) {
       if (err instanceof DOMException && err.name === "QuotaExceededError") {
@@ -572,7 +688,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   }, [state, hydrated]);
 
   const activeStudent =
-    state.students.find((s) => s._id === state.activeStudentId) || state.students[0];
+    state.students.find((s) => s._id === state.activeStudentId) || state.students[0] || NO_STUDENT;
 
   const setRole = useCallback(
     (role: UserRole) =>
@@ -634,7 +750,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       enrolledAt: new Date().toISOString(),
       amountPaid: input.initialPayment,
       paymentMode: input.initialPayment > 0 ? input.paymentMode : "Pay Later",
-      receiptNo: nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000),
+      // No receipt until money is taken; the first payment gets its own number.
+      receiptNo:
+        input.initialPayment > 0 ? nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000) : "",
       courseFee: input.totalFee,
       discount: 0,
       netFee: input.totalFee,
@@ -697,7 +815,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         _id: `att_${Date.now()}_${studentId}`,
         studentId,
         batchId,
-        courseId: prev.batches.find((b) => b._id === batchId)?.assignedCourseIds?.[0],
+        courseId: attendanceCourseId(prev, studentId, batchId),
         source: "manual",
         date,
         status,
@@ -719,22 +837,19 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       const batchStudents = prev.students.filter(
         (s) => s.batchId === batchId && s.status === "active"
       );
+      const onThisDay = (a: AttendanceRecord) => a.batchId === batchId && a.date === date;
       const autoLiveIds = new Set(
-        prev.attendance
-          .filter((a) => a.batchId === batchId && a.date === date && a.source === "auto_live")
-          .map((a) => a.studentId)
+        prev.attendance.filter((a) => onThisDay(a) && a.source === "auto_live").map((a) => a.studentId)
       );
-      const filtered = prev.attendance.filter(
-        (a) => !(a.batchId === batchId && a.date === date && a.source !== "auto_live")
-      );
-      const batchCourseId = prev.batches.find((b) => b._id === batchId)?.assignedCourseIds?.[0];
-      const newRecords: AttendanceRecord[] = batchStudents
-        .filter((s) => !autoLiveIds.has(s._id))
-        .map((s) => ({
+      const toMark = batchStudents.filter((s) => !autoLiveIds.has(s._id));
+      const markedIds = new Set(toMark.map((s) => s._id));
+      // Only the students being marked are replaced; records of others that day stay.
+      const filtered = prev.attendance.filter((a) => !(onThisDay(a) && markedIds.has(a.studentId)));
+      const newRecords: AttendanceRecord[] = toMark.map((s) => ({
         _id: `att_${Date.now()}_${s._id}`,
         studentId: s._id,
         batchId,
-        courseId: batchCourseId,
+        courseId: attendanceCourseId(prev, s._id, batchId),
         source: "manual" as const,
         date,
         status: "present",
@@ -805,20 +920,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   };
 
   // ---------------- Categories (admin-managed) ----------------
-  const slugify = (s: string) =>
-    s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-
   const addCategory = (
     input: Omit<CourseCategory, "_id" | "createdAt" | "slug" | "order"> & { order?: number }
   ) => {
-    const base = slugify(input.name) || "category";
-    const taken = new Set(state.categories.map((c) => c.slug));
-    let slug = base;
-    for (let n = 2; taken.has(slug); n += 1) slug = `${base}-${n}`;
     const category: CourseCategory = {
       ...input,
       _id: timeId("cat"),
-      slug,
+      slug: uniqueSlug(input.name, state.categories.map((c) => c.slug), "category"),
       order: input.order ?? state.categories.reduce((m, c) => Math.max(m, c.order), 0) + 1,
       createdAt: new Date().toISOString(),
     };
@@ -834,7 +942,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       categories: prev.categories.map((c) =>
         c._id === categoryId
-          ? { ...c, ...patch, slug: patch.name ? slugify(patch.name) || c.slug : c.slug }
+          ? {
+              ...c,
+              ...patch,
+              slug: patch.name
+                ? uniqueSlug(patch.name, prev.categories.filter((x) => x._id !== categoryId).map((x) => x.slug), c.slug)
+                : c.slug,
+            }
           : c
       ),
       // Keep the display label on courses in step with the category name.
@@ -1093,10 +1207,16 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const finalizeLiveSession = (sessionId: string) => {
     const session = state.liveSessions.find((s) => s._id === sessionId);
     if (!session) return { present: 0, absent: 0 };
-    const batchStudents = state.students.filter((s) => s.batchId === session.batchId);
+    const batchStudents = state.students.filter((s) => s.batchId === session.batchId && s.status === "active");
     const date = toISODate(new Date(session.startAt));
+    // A mark the trainer made by hand for that day wins over the watch time.
+    const manual = new Map(
+      state.attendance
+        .filter((a) => a.batchId === session.batchId && a.date === date && a.source !== "auto_live")
+        .map((a) => [a.studentId, a.status])
+    );
     const topic = session.dayNumber ? syllabusIndex.getCurriculumDay(session.courseId, session.dayNumber) : undefined;
-    const records: AttendanceRecord[] = batchStudents.map((s) => {
+    const records: AttendanceRecord[] = batchStudents.filter((s) => !manual.has(s._id)).map((s) => {
       const pct = liveWatchedPercent(
         session,
         state.liveWatchLogs.filter((l) => l.sessionId === sessionId && l.studentId === s._id)
@@ -1127,8 +1247,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         s._id === sessionId ? { ...s, finalizedAt: new Date().toISOString() } : s
       ),
     }));
-    const present = records.filter((r) => r.status === "present").length;
-    return { present, absent: records.length - present };
+    const finalStatus = [
+      ...records.map((r) => r.status),
+      ...batchStudents.flatMap((s) => manual.get(s._id) ?? []),
+    ];
+    const absent = finalStatus.filter((status) => status === "absent").length;
+    return { present: finalStatus.length - absent, absent };
   };
 
   const addLiveSession = (input: Omit<LiveSession, "_id" | "createdAt" | "finalizedAt">) => {
@@ -1181,14 +1305,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     patchSyllabus(courseId, (s) => ({ ...s, days: s.days.filter((d) => d.day !== day) }));
 
   const addCourse = (input: Omit<Course, "_id" | "createdAt" | "slug">) => {
-    const slug = input.title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
     const course: Course = {
       ...input,
       _id: timeId("course"),
-      slug,
+      slug: uniqueSlug(input.title, state.courses.map((c) => c.slug), "course"),
       createdAt: new Date().toISOString(),
     };
     const defaultModule: CourseModule = {
@@ -1235,18 +1355,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     unlockRule: UnlockRule,
     passingScore?: number
   ) => {
-    setState((prev) => ({
-      ...prev,
-      modules: prev.modules.map((m) =>
-        m._id === moduleId
-          ? {
-              ...m,
-              unlockRule,
-              passingScore: passingScore ?? m.passingScore,
-            }
-          : m
-      ),
-    }));
+    updateModule(moduleId, passingScore === undefined ? { unlockRule } : { unlockRule, passingScore });
   };
 
   const toggleStudentModuleOverride = (
@@ -1303,92 +1412,17 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const isModuleUnlockedForStudent = (moduleId: string, studentId: string) => {
-    const mod = state.modules.find((m) => m._id === moduleId);
-    const stu = state.students.find((s) => s._id === studentId);
-    if (!mod || !stu) return { unlocked: false, reason: "Module not found" };
+  const studentOf = (studentId: string) => state.students.find((s) => s._id === studentId);
+  const isModuleUnlockedForStudent = (moduleId: string, studentId: string) =>
+    moduleAccess(state, studentOf(studentId), moduleId);
+  const getQuizAccess = (studentId: string, moduleId: string) =>
+    quizAccess(state, studentOf(studentId), moduleId);
 
-    if (stu.lockedModuleOverrides.includes(moduleId)) {
-      return { unlocked: false, reason: "Manually locked by Admin" };
-    }
-    if (stu.unlockedModuleOverrides.includes(moduleId)) {
-      return { unlocked: true, reason: "Unlocked by Admin" };
-    }
-    if (mod.unlockRule === "open") {
-      return { unlocked: true, reason: "Open access" };
-    }
-    if (mod.unlockRule === "manual_locked") {
-      return { unlocked: false, reason: "Locked by Admin for this batch" };
-    }
-    if (mod.unlockRule === "quiz_gated" && mod.prerequisiteModuleId) {
-      const prereq = state.modules.find((m) => m._id === mod.prerequisiteModuleId);
-      // The prerequisite module (or its quiz) is gone: nothing left to pass.
-      const prereqHasQuiz = state.quizzes.some(
-        (q) => q.moduleId === mod.prerequisiteModuleId && q.questions.length > 0
-      );
-      if (!prereq || !prereqHasQuiz) {
-        return { unlocked: true, reason: "Previous module has no quiz" };
-      }
-      const passed = state.quizAttempts.some(
-        (qa) =>
-          qa.studentId === studentId &&
-          qa.moduleId === mod.prerequisiteModuleId &&
-          qa.passed
-      );
-      if (passed) {
-        return { unlocked: true, reason: "Prerequisite quiz passed" };
-      }
-      return {
-        unlocked: false,
-        reason: `Pass ${prereq ? prereq.title.split(":")[0] : "previous"} Quiz (${mod.passingScore}%+) to unlock`,
-      };
-    }
-    if (mod.unlockRule === "completion_gated" && mod.prerequisiteModuleId) {
-      const prereqLessons = state.lessons.filter(
-        (l) => l.moduleId === mod.prerequisiteModuleId && isPublished(l)
-      );
-      const allDone = prereqLessons.every((l) =>
-        stu.completedLessonIds.includes(l._id)
-      );
-      if (allDone) {
-        return { unlocked: true, reason: "Previous module completed" };
-      }
-      return {
-        unlocked: false,
-        reason: "Complete all lessons in the previous module to unlock",
-      };
-    }
-    return { unlocked: true, reason: "Unlocked" };
-  };
-
-  const submitQuizAttempt = (
-    studentId: string,
-    quizId: string,
-    answers: number[]
-  ) => {
+  const submitQuizAttempt = (studentId: string, quizId: string, answers: number[]) => {
     const quiz = state.quizzes.find((q) => q._id === quizId);
-    if (!quiz) {
-      return {
-        attempt: {
-          _id: timeId("qa"),
-          studentId,
-          quizId,
-          moduleId: "",
-          score: 0,
-          totalQuestions: 0,
-          percentage: 0,
-          passed: false,
-          answers,
-          attemptedAt: new Date().toISOString(),
-        },
-      };
-    }
-    let score = 0;
-    quiz.questions.forEach((q, idx) => {
-      if (answers[idx] === q.correctIndex) score += 1;
-    });
-    const percentage = quiz.questions.length ? Math.round((score / quiz.questions.length) * 100) : 0;
-    const passed = percentage >= quiz.passingScore;
+    if (!quiz || !getQuizAccess(studentId, quiz.moduleId).allowed) return { attempt: null };
+    const score = quiz.questions.filter((q, idx) => answers[idx] === q.correctIndex).length;
+    const percentage = Math.round((score / quiz.questions.length) * 100);
     const attempt: QuizAttempt = {
       _id: timeId("qa"),
       studentId,
@@ -1397,24 +1431,28 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       score,
       totalQuestions: quiz.questions.length,
       percentage,
-      passed,
+      passed: percentage >= quiz.passingScore,
       attemptedAt: new Date().toISOString(),
     };
+    const quizAttempts = [attempt, ...state.quizAttempts];
 
-    const nextModule = passed
-      ? state.modules.find(
-          (m) =>
-            m.courseId === quiz.courseId && m.prerequisiteModuleId === quiz.moduleId
-        )
-      : undefined;
+    // Report the next module only when this attempt is what opened it.
+    const mod = state.modules.find((m) => m._id === quiz.moduleId);
+    const next = mod && nextModule(state.modules, mod);
+    const opened =
+      next &&
+      !isModuleUnlockedForStudent(next._id, studentId).unlocked &&
+      moduleAccess({ ...state, quizAttempts }, studentOf(studentId), next._id).unlocked;
 
+    setState((prev) => ({ ...prev, quizAttempts: [attempt, ...prev.quizAttempts] }));
+    return { attempt, unlockedNextModule: opened ? next : undefined };
+  };
+
+  const resetQuizAttempts = (studentId: string, quizId: string) =>
     setState((prev) => ({
       ...prev,
-      quizAttempts: [attempt, ...prev.quizAttempts],
+      quizAttempts: prev.quizAttempts.filter((a) => !(a.studentId === studentId && a.quizId === quizId)),
     }));
-
-    return { attempt, unlockedNextModule: nextModule };
-  };
 
   const submitPractical = (input: {
     studentId: string;
@@ -1632,6 +1670,26 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
+  const addEnquiry = (input: Omit<Enquiry, "_id" | "createdAt" | "status">) => {
+    const enquiry: Enquiry = {
+      ...input,
+      _id: timeId("enq"),
+      status: "new",
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({ ...prev, enquiries: [enquiry, ...prev.enquiries] }));
+    return enquiry;
+  };
+
+  const updateEnquiry = (enquiryId: string, status: Enquiry["status"]) =>
+    setState((prev) => ({
+      ...prev,
+      enquiries: prev.enquiries.map((e) => (e._id === enquiryId ? { ...e, status } : e)),
+    }));
+
+  const deleteEnquiry = (enquiryId: string) =>
+    setState((prev) => ({ ...prev, enquiries: prev.enquiries.filter((e) => e._id !== enquiryId) }));
+
   const purchaseCourse = (input: {
     studentId: string;
     courseId: string;
@@ -1643,7 +1701,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       (e) => e.studentId === input.studentId && e.courseId === input.courseId
     );
     if (existingEnr) {
-      const existingFee = state.fees.find((f) => f.enrollmentId === existingEnr._id) || state.fees[0];
+      const existingFee = state.fees.find((f) => f.enrollmentId === existingEnr._id) ?? null;
       return { enrollment: existingEnr, payment: existingFee };
     }
     const receiptNo = nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000);
@@ -1798,21 +1856,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         liveSessions: prev.liveSessions.filter((s) => s.courseId !== courseId),
         liveWatchLogs: prev.liveWatchLogs.filter((l) => !removedSessionIds.has(l.sessionId)),
         supportTickets: prev.supportTickets.filter((t) => t.courseId !== courseId),
+        guestLectures: prev.guestLectures.filter((g) => g.courseId !== courseId),
+        attendance: prev.attendance.filter((a) => a.courseId !== courseId),
         feeReminders: prev.feeReminders.filter((fr) => fr.courseId !== courseId),
         batches: prev.batches.map((b) => ({
           ...b,
           assignedCourseIds: (b.assignedCourseIds || []).filter((id) => id !== courseId),
         })),
-        students: prev.students.map((s) => ({
-          ...s,
-          completedLessonIds: s.completedLessonIds.filter((id) => !removedLessonIds.has(id)),
-          completedStepIds: (s.completedStepIds || []).filter((k) => !removedLessonIds.has(k.split(":")[0])),
-          bookmarkedLessonIds: (s.bookmarkedLessonIds || []).filter((id) => !removedLessonIds.has(id)),
-          lessonNotes: Object.fromEntries(Object.entries(s.lessonNotes ?? {}).filter(([k]) => !removedLessonIds.has(k))),
-          lessonProgress: Object.fromEntries(Object.entries(s.lessonProgress ?? {}).filter(([k]) => !removedLessonIds.has(k))),
-          unlockedModuleOverrides: s.unlockedModuleOverrides.filter((id) => !removedModIds.has(id)),
-          lockedModuleOverrides: s.lockedModuleOverrides.filter((id) => !removedModIds.has(id)),
-        })),
+        students: prev.students.map((s) => forgetContent(s, removedLessonIds, removedModIds)),
       };
     });
   };
@@ -1833,14 +1884,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       lessons: prev.lessons.filter((l) => l._id !== lessonId),
       submissions: prev.submissions.filter((sub) => sub.lessonId !== lessonId),
       supportTickets: prev.supportTickets.filter((t) => t.lessonId !== lessonId),
-      students: prev.students.map((s) => ({
-        ...s,
-        completedLessonIds: s.completedLessonIds.filter((id) => id !== lessonId),
-        completedStepIds: (s.completedStepIds || []).filter((k) => !k.startsWith(`${lessonId}:`)),
-        bookmarkedLessonIds: (s.bookmarkedLessonIds || []).filter((id) => id !== lessonId),
-        lessonNotes: Object.fromEntries(Object.entries(s.lessonNotes ?? {}).filter(([k]) => k !== lessonId)),
-        lessonProgress: Object.fromEntries(Object.entries(s.lessonProgress ?? {}).filter(([k]) => k !== lessonId)),
-      })),
+      students: prev.students.map((s) => forgetContent(s, new Set([lessonId]))),
     }));
   };
 
@@ -1879,34 +1923,29 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       modules: prev.modules.map((m) => (m._id === moduleId ? { ...m, ...patch } : m)),
+      // One pass mark per module: the module and its quiz always show the same number.
+      quizzes:
+        patch.passingScore === undefined
+          ? prev.quizzes
+          : prev.quizzes.map((q) => (q.moduleId === moduleId ? { ...q, passingScore: patch.passingScore! } : q)),
     }));
   };
 
   const deleteModule = (moduleId: string) => {
     setState((prev) => {
-      const removed = prev.modules.find((m) => m._id === moduleId);
+      const removedLessonIds = new Set(prev.lessons.filter((l) => l.moduleId === moduleId).map((l) => l._id));
       const removedAssessmentIds = new Set(prev.assessments.filter((a) => a.moduleId === moduleId).map((a) => a._id));
       return {
         ...prev,
-        // Modules gated on the deleted one now follow its own prerequisite.
-        modules: prev.modules
-          .filter((m) => m._id !== moduleId)
-          .map((m) =>
-            m.prerequisiteModuleId === moduleId
-              ? { ...m, prerequisiteModuleId: removed?.prerequisiteModuleId }
-              : m
-          ),
+        modules: prev.modules.filter((m) => m._id !== moduleId),
         lessons: prev.lessons.filter((l) => l.moduleId !== moduleId),
         quizzes: prev.quizzes.filter((q) => q.moduleId !== moduleId),
         assessments: prev.assessments.filter((a) => a.moduleId !== moduleId),
         assessmentResults: prev.assessmentResults.filter((ar) => !removedAssessmentIds.has(ar.assessmentId)),
         submissions: prev.submissions.filter((sub) => sub.moduleId !== moduleId),
         quizAttempts: prev.quizAttempts.filter((qa) => qa.moduleId !== moduleId),
-        students: prev.students.map((s) => ({
-          ...s,
-          unlockedModuleOverrides: s.unlockedModuleOverrides.filter((id) => id !== moduleId),
-          lockedModuleOverrides: s.lockedModuleOverrides.filter((id) => id !== moduleId),
-        })),
+        supportTickets: prev.supportTickets.filter((t) => !t.lessonId || !removedLessonIds.has(t.lessonId)),
+        students: prev.students.map((s) => forgetContent(s, removedLessonIds, new Set([moduleId]))),
         syllabi: prev.syllabi.map((s) =>
           s.days.some((d) => d.moduleId === moduleId)
             ? { ...s, days: s.days.filter((d) => d.moduleId !== moduleId) }
@@ -1954,6 +1993,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       quizzes: prev.quizzes.map((q) => (q._id === quizId ? { ...q, ...patch } : q)),
+      modules:
+        patch.passingScore === undefined
+          ? prev.modules
+          : prev.modules.map((m) =>
+              prev.quizzes.some((q) => q._id === quizId && q.moduleId === m._id)
+                ? { ...m, passingScore: patch.passingScore! }
+                : m
+            ),
     }));
   };
 
@@ -1967,16 +2014,20 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     >
   ) => {
     setState((prev) => {
-      const firstEnrollmentId = prev.enrollments.find((e) => e.studentId === studentId)?._id;
+      // totalFee is the fee of the main course: the first classroom/live one, as in getCourseFeeSummary.
+      const mine = prev.enrollments.filter((e) => e.studentId === studentId);
+      const mainEnrollmentId = (
+        mine.find((e) => prev.courses.some((c) => c._id === e.courseId && requiresAttendance(c))) ?? mine[0]
+      )?._id;
       return {
         ...prev,
         students: prev.students.map((s) =>
           s._id === studentId ? { ...s, ...patch } : s
         ),
         enrollments:
-          patch.totalFee !== undefined && firstEnrollmentId
+          patch.totalFee !== undefined && mainEnrollmentId
             ? prev.enrollments.map((e) =>
-                e._id === firstEnrollmentId ? { ...e, netFee: patch.totalFee! } : e
+                e._id === mainEnrollmentId ? { ...e, netFee: patch.totalFee! } : e
               )
             : prev.enrollments,
       };
@@ -2139,7 +2190,15 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   ) =>
     setState((prev) => ({
       ...prev,
-      fees: prev.fees.map((f) => (f._id === feeId ? { ...f, ...patch } : f)),
+      fees: prev.fees.map((f) => {
+        if (f._id !== feeId) return f;
+        const next = { ...f, ...patch };
+        // A failed or pending attempt that turns out paid gets an official receipt number.
+        if (countsAsPaid(next) && next.receiptNo.startsWith("FETA-TXN-")) {
+          next.receiptNo = nextSequence(prev.fees.map((x) => x.receiptNo), "FETA-RCP-", 1000);
+        }
+        return next;
+      }),
     }));
 
   const addAssessment = (input: Omit<Assessment, "_id" | "createdAt">) => {
@@ -2152,6 +2211,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       assessments: prev.assessments.map((a) => (a._id === assessmentId ? { ...a, ...patch } : a)),
+      // A new pass mark re-checks the scores already given.
+      assessmentResults:
+        patch.passingScore === undefined
+          ? prev.assessmentResults
+          : prev.assessmentResults.map((r) =>
+              r.assessmentId === assessmentId ? { ...r, passed: r.score >= patch.passingScore! } : r
+            ),
     }));
 
   const deleteAssessment = (assessmentId: string) =>
@@ -2438,6 +2504,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const metCount = checks.filter((c) => c.met).length;
     return {
       courseId: targetId || undefined,
+      offered: course?.certificateEnabled !== false,
       checks,
       // An issued certificate stays valid even if data changes later.
       // Without an enrolled course there is nothing to certify.
@@ -2464,20 +2531,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       ) {
         return { ok: false, error: "Invalid FETA LMS backup file structure." };
       }
-      setState((prev) => ({
-        ...prev,
-        ...parsed,
-        courses: parsed.courses!,
-        students: parsed.students!,
-        batches: parsed.batches!,
-        modules: Array.isArray(parsed.modules) ? parsed.modules : prev.modules,
-        lessons: Array.isArray(parsed.lessons) ? parsed.lessons : prev.lessons,
-        quizzes: Array.isArray(parsed.quizzes) ? parsed.quizzes : prev.quizzes,
-        fees: Array.isArray(parsed.fees) ? parsed.fees : prev.fees,
-        attendance: Array.isArray(parsed.attendance) ? parsed.attendance : prev.attendance,
-        enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : prev.enrollments,
-        syllabi: Array.isArray(parsed.syllabi) ? parsed.syllabi : prev.syllabi,
-      }));
+      setState((prev) => normalizeState(parsed, prev));
       return { ok: true };
     } catch {
       return { ok: false, error: "Could not parse JSON backup file." };
@@ -2573,6 +2627,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         toggleStudentModuleOverride,
         markStepComplete,
         isModuleUnlockedForStudent,
+        getQuizAccess,
+        resetQuizAttempts,
         submitQuizAttempt,
         submitPractical,
         reviewSubmission,
@@ -2587,6 +2643,9 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         deleteGuestLecture,
         createSupportTicket,
         updateSupportTicket,
+        addEnquiry,
+        updateEnquiry,
+        deleteEnquiry,
         purchaseCourse,
         addAnnouncement,
         addReel,

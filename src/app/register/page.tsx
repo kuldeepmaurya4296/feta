@@ -22,21 +22,48 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLMS } from "@/context/LMSContext";
-import { CourseDeliveryMode, PaymentMode } from "@/data";
+import {
+  CURRENT_STATUS_OPTIONS,
+  Course,
+  CourseDeliveryMode,
+  DEFAULT_CAREER_GOAL,
+  FORMAT_LABEL,
+  GENDER_OPTIONS,
+  ONLINE_PAYMENT_MODES,
+  PaymentMode,
+  getCourseFormat,
+  openBatchesForCourse,
+  requiresAttendance,
+  seatsTaken,
+} from "@/data";
 import { formatDate, formatINR } from "@/lib/utils";
+import { findDuplicateStudent, validateEmail, validateIndianPhone } from "@/lib/validation";
 
 
-function DetailedStudentRegistrationContent() {
+/** Waits for the saved browser data, so courses and batches edited by admin are the ones offered. */
+function RegistrationGate() {
+  const { hydrated } = useLMS();
+  const program = useSearchParams().get("program") ?? "";
+  if (!hydrated) {
+    return (
+      <div className="min-h-screen bg-slate-50/70 dark:bg-slate-950" aria-busy="true">
+        <PublicNavbar />
+        <p className="mx-auto max-w-7xl px-4 py-10 text-sm text-slate-500 sm:px-6">Loading registration form...</p>
+      </div>
+    );
+  }
+  return <DetailedStudentRegistrationContent key={program} programParam={program} />;
+}
+
+function DetailedStudentRegistrationContent({ programParam }: { programParam: string }) {
   const router = useRouter();
-  const { batches, courses, students, landing, registerStudent, setActiveStudentId } = useLMS();
+  const { academy, batches, courses, students, landing, registerStudent, setActiveStudentId } = useLMS();
   // Offline classroom fee choices (text from Website CMS → Landing Text). Online payment is always
   // the full fee; part payments (installments) are taken at the centre only.
   const offlineFeePlans = [
     { id: "zero", amount: 0, title: landing.feePlans.payLaterTitle, desc: landing.feePlans.payLaterText, badge: landing.feePlans.payLaterBadge },
     { id: "full", amount: 0, title: "Full Course Fee", desc: landing.feePlans.fullText, badge: "" },
   ];
-  const searchParams = useSearchParams();
-  const programParam = searchParams.get("program");
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const publishedCourses = courses.filter((c) => c.published);
@@ -44,7 +71,7 @@ function DetailedStudentRegistrationContent() {
     ? publishedCourses.find((c) => c._id === programParam || c.slug === programParam)
     : undefined;
   const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>(
-    matchedProgram?.deliveryMode ?? "offline"
+    matchedProgram?.deliveryMode ?? publishedCourses.find((c) => c.deliveryMode === "offline")?.deliveryMode ?? "online"
   );
 
   const modeCourses = publishedCourses.filter(
@@ -58,20 +85,23 @@ function DetailedStudentRegistrationContent() {
       ""
   );
 
-  // Only batches that teach the chosen program (and haven't finished) are offered.
-  const batchesForCourse = (courseId: string) => {
-    const open = batches.filter((b) => b.status !== "completed");
-    const matching = open.filter((b) => (b.assignedCourseIds || []).includes(courseId));
-    return matching.length ? matching : open;
-  };
+  // Classroom and live courses meet in a batch; recorded courses have none.
+  const batchesFor = (course?: Course) =>
+    course && requiresAttendance(course) ? openBatchesForCourse(batches, course._id) : [];
+  const seatsLeft = (batch: (typeof batches)[number]) =>
+    Math.max(0, batch.capacity - seatsTaken(students, batch._id));
+  const firstOpenBatch = (course?: Course) => batchesFor(course).find((b) => seatsLeft(b) > 0)?._id ?? "";
   const [phoneError, setPhoneError] = useState("");
+  const [guardianPhoneError, setGuardianPhoneError] = useState("");
 
   const selectedCourse =
     modeCourses.find((c) => c._id === selectedCourseId) ||
     modeCourses[0] ||
     publishedCourses[0];
 
-  const totalCourseFee = selectedCourse?.offerPrice || 14500;
+  const totalCourseFee = selectedCourse?.offerPrice ?? 0;
+  const needsBatch = Boolean(selectedCourse && requiresAttendance(selectedCourse));
+  const courseBatches = batchesFor(selectedCourse);
   const [selectedPlan, setSelectedPlan] = useState("zero");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI");
   const [form, setForm] = useState({
@@ -79,15 +109,15 @@ function DetailedStudentRegistrationContent() {
     phone: "",
     email: "",
     dob: "",
-    gender: "Prefer not to say",
-    city: "Bhopal",
+    gender: GENDER_OPTIONS[GENDER_OPTIONS.length - 1],
+    city: academy.city.split(",")[0],
     address: "",
     education: "",
-    currentRole: "Student",
-    careerGoal: "Start an eCommerce Business",
+    currentRole: CURRENT_STATUS_OPTIONS[0].value,
+    careerGoal: DEFAULT_CAREER_GOAL,
     guardianName: "",
     guardianPhone: "",
-    batchId: batchesForCourse(selectedCourseId)[0]?._id || "",
+    batchId: firstOpenBatch(selectedCourse),
   });
 
   const [celebration, setCelebration] = useState<{
@@ -116,11 +146,11 @@ function DetailedStudentRegistrationContent() {
       : offlineFeePlans.find((p) => p.id === selectedPlan)?.amount ?? 0;
 
   const remainingDue = Math.max(0, totalCourseFee - initialPayment);
-  const selectedBatch = batches.find((b) => b._id === form.batchId);
+  const selectedBatch = needsBatch ? courseBatches.find((b) => b._id === form.batchId) : undefined;
 
   const chooseCourse = (courseId: string) => {
     setSelectedCourseId(courseId);
-    setForm((f) => ({ ...f, batchId: batchesForCourse(courseId)[0]?._id || "" }));
+    setForm((f) => ({ ...f, batchId: firstOpenBatch(courses.find((c) => c._id === courseId)) }));
   };
 
   const handleModeChange = (mode: CourseDeliveryMode) => {
@@ -135,33 +165,32 @@ function DetailedStudentRegistrationContent() {
       toast.error("Please fill in your name, phone number, and course.");
       return;
     }
-    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
-    if (!/^[6-9]\d{9}$/.test(digits)) {
+    if (validateIndianPhone(form.phone)) {
       setPhoneError("Enter a 10-digit mobile number");
       toast.error("Please enter a valid 10-digit mobile number.");
       document.getElementById("reg-phone")?.focus();
       return;
     }
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      toast.error("Please enter a valid email address.");
+    const emailError = validateEmail(form.email);
+    if (emailError) {
+      toast.error(emailError);
       return;
     }
-    const duplicate = students.find(
-      (s) =>
-        s.phone.replace(/\D/g, "").slice(-10) === digits ||
-        (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
-    );
+    if (form.guardianPhone.trim() && validateIndianPhone(form.guardianPhone)) {
+      setGuardianPhoneError("Enter a 10-digit mobile number or leave it blank");
+      toast.error("Please check the guardian phone number.");
+      document.getElementById("reg-guardian-phone")?.focus();
+      return;
+    }
+    const duplicate = findDuplicateStudent(students, form.phone, form.email);
     if (duplicate) {
       setPhoneError(`Already registered (${duplicate.rollNo})`);
       toast.error(`Already registered with Roll No ${duplicate.rollNo}. Please Sign In instead.`);
       return;
     }
-    if (deliveryMode === "offline" && selectedBatch) {
-      const enrolledCount = students.filter((s) => s.batchId === selectedBatch._id).length;
-      if (enrolledCount >= selectedBatch.capacity) {
-        toast.error(`${selectedBatch.name} is currently full. Please select another batch.`);
-        return;
-      }
+    if (selectedBatch && seatsLeft(selectedBatch) === 0) {
+      toast.error(`${selectedBatch.name} is currently full. Please select another batch.`);
+      return;
     }
     setPhoneError("");
     setConfirmOpen(true);
@@ -172,10 +201,9 @@ function DetailedStudentRegistrationContent() {
     const { student } = registerStudent({
       ...form,
       name: form.name.trim(),
-      email:
-        form.email.trim() ||
-        `${form.name.toLowerCase().replace(/\s+/g, ".")}@example.com`,
-      education: form.education || "Graduate",
+      email: form.email.trim(),
+      education: form.education.trim(),
+      batchId: selectedBatch?._id ?? "",
       courseId: selectedCourse._id,
       totalFee: totalCourseFee,
       initialPayment,
@@ -224,7 +252,7 @@ function DetailedStudentRegistrationContent() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <button
+                  {publishedCourses.some((c) => c.deliveryMode === "offline") && <button
                     type="button"
                     onClick={() => handleModeChange("offline")}
                     className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
@@ -242,7 +270,7 @@ function DetailedStudentRegistrationContent() {
                         Register with <strong className="text-teal-700 dark:text-teal-300">₹0 fee</strong> & pay course fees later when batch starts.
                       </p>
                     </div>
-                  </button>
+                  </button>}
 
                   {publishedCourses.some((c) => c.deliveryMode === "online") && (
                     <button
@@ -258,9 +286,9 @@ function DetailedStudentRegistrationContent() {
                         <Laptop className="h-5 w-5" />
                       </div>
                       <div>
-                        <p className="font-bold text-sm">Online Self-Paced Course</p>
+                        <p className="font-bold text-sm">Online Course</p>
                         <p className="mt-0.5 text-xs text-slate-500">
-                          Pay complete course fee upfront & unlock all videos, PDFs, and quizzes instantly.
+                          Recorded or live online. Pay the complete fee upfront and start in your student portal right away.
                         </p>
                       </div>
                     </button>
@@ -276,29 +304,37 @@ function DetailedStudentRegistrationContent() {
                     >
                       {modeCourses.map((c) => (
                         <option key={c._id} value={c._id}>
-                          {c.title} — {formatINR(c.offerPrice)}
+                          {c.title} — {c.offerPrice === 0 ? "Free" : formatINR(c.offerPrice)}
                         </option>
                       ))}
                     </Select>
                   </div>
 
-                  {deliveryMode === "offline" && (
+                  {needsBatch && (
                     <div>
-                      <label className="text-xs font-semibold">Preferred Classroom Batch</label>
-                      <Select
-                        value={form.batchId}
-                        onChange={(e) => setForm({ ...form, batchId: e.target.value })}
-                      >
-                        {batchesForCourse(selectedCourse?._id || "").map((b) => {
-                          const count = students.filter((s) => s.batchId === b._id).length;
-                          const seatsLeft = Math.max(0, b.capacity - count);
-                          return (
-                            <option key={b._id} value={b._id} disabled={seatsLeft === 0}>
-                              {b.name} ({formatDate(b.startDate)} · {seatsLeft > 0 ? `${seatsLeft} seats left` : "Full"})
+                      <label className="text-xs font-semibold" htmlFor="reg-batch">
+                        {selectedCourse && getCourseFormat(selectedCourse) === "live"
+                          ? "Preferred Live Batch"
+                          : "Preferred Classroom Batch"}
+                      </label>
+                      {courseBatches.length > 0 ? (
+                        <Select
+                          id="reg-batch"
+                          value={form.batchId}
+                          onChange={(e) => setForm({ ...form, batchId: e.target.value })}
+                        >
+                          {!form.batchId && <option value="">All batches are full</option>}
+                          {courseBatches.map((b) => (
+                            <option key={b._id} value={b._id} disabled={seatsLeft(b) === 0}>
+                              {b.name} ({formatDate(b.startDate)} · {seatsLeft(b) > 0 ? `${seatsLeft(b)} seats left` : "Full"})
                             </option>
-                          );
-                        })}
-                      </Select>
+                          ))}
+                        </Select>
+                      ) : (
+                        <p className="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                          The next batch is being planned. We will call you to confirm your batch and timing.
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>
@@ -370,9 +406,11 @@ function DetailedStudentRegistrationContent() {
                       value={form.gender}
                       onChange={(e) => setForm({ ...form, gender: e.target.value })}
                     >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Prefer not to say">Prefer not to say</option>
+                      {GENDER_OPTIONS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
                     </Select>
                   </div>
                 </div>
@@ -421,10 +459,11 @@ function DetailedStudentRegistrationContent() {
                       value={form.currentRole}
                       onChange={(e) => setForm({ ...form, currentRole: e.target.value })}
                     >
-                      <option value="Student">College Student</option>
-                      <option value="Job Seeker">Job Seeker / Fresher</option>
-                      <option value="Working Professional">Working Professional</option>
-                      <option value="Business Owner">Business Owner / Entrepreneur</option>
+                      {CURRENT_STATUS_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
                     </Select>
                   </div>
                 </div>
@@ -440,12 +479,22 @@ function DetailedStudentRegistrationContent() {
                   <div>
                     <label className="text-xs font-semibold">Guardian Phone</label>
                     <Input
+                      id="reg-guardian-phone"
                       type="tel"
                       inputMode="numeric"
                       placeholder="+91 98..."
                       value={form.guardianPhone}
-                      onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })}
+                      onChange={(e) => {
+                        setGuardianPhoneError("");
+                        setForm({ ...form, guardianPhone: e.target.value });
+                      }}
+                      aria-invalid={guardianPhoneError ? true : undefined}
                     />
+                    {guardianPhoneError && (
+                      <p role="alert" className="mt-1 text-xs font-medium text-red-600">
+                        {guardianPhoneError}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div>
@@ -502,10 +551,14 @@ function DetailedStudentRegistrationContent() {
                 ) : (
                   <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4 text-xs dark:border-teal-900 dark:bg-teal-950/40">
                     <p className="font-bold text-sm text-teal-800 dark:text-teal-200">
-                      Online Course — Complete Fee Required Upfront ({formatINR(totalCourseFee)})
+                      {totalCourseFee === 0
+                        ? "This course is free"
+                        : `Online Course — Complete Fee Required Upfront (${formatINR(totalCourseFee)})`}
                     </p>
                     <p className="mt-1 text-slate-600 dark:text-slate-300">
-                      Online self-paced courses require full payment at registration to immediately unlock all modules, videos, and quizzes.
+                      {totalCourseFee === 0
+                        ? "Nothing to pay. The course opens as soon as you register."
+                        : "Online courses need the full fee at registration. The course opens in your student portal right after."}
                     </p>
                   </div>
                 )}
@@ -518,9 +571,11 @@ function DetailedStudentRegistrationContent() {
                       onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
                       className="mt-1"
                     >
-                      <option value="UPI">UPI</option>
-                      <option value="Card">Card</option>
-                      <option value="Net Banking">Net Banking</option>
+                      {ONLINE_PAYMENT_MODES.map(({ mode }) => (
+                        <option key={mode} value={mode}>
+                          {mode}
+                        </option>
+                      ))}
                     </Select>
                   </div>
                 )}
@@ -534,7 +589,7 @@ function DetailedStudentRegistrationContent() {
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-extrabold">Admission Summary</h2>
                 <Badge variant={deliveryMode === "offline" ? "default" : "navy"} className="uppercase">
-                  {deliveryMode}
+                  {selectedCourse ? FORMAT_LABEL[getCourseFormat(selectedCourse)] : deliveryMode}
                 </Badge>
               </div>
 
@@ -543,10 +598,10 @@ function DetailedStudentRegistrationContent() {
                   <span className="text-slate-500">Course</span>
                   <span className="font-bold text-right">{selectedCourse?.title}</span>
                 </div>
-                {deliveryMode === "offline" && (
+                {needsBatch && (
                   <div className="flex justify-between">
                     <span className="text-slate-500">Batch</span>
-                    <span className="font-bold">{selectedBatch?.code}</span>
+                    <span className="font-bold">{selectedBatch?.code ?? "To be confirmed"}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -589,7 +644,7 @@ function DetailedStudentRegistrationContent() {
 
               <Button type="submit" size="lg" className="w-full">
                 {initialPayment === 0
-                  ? "Complete ₹0 Offline Registration"
+                  ? "Complete ₹0 Registration"
                   : `Register & Pay ${formatINR(initialPayment)}`}
               </Button>
             </div>
@@ -604,7 +659,7 @@ function DetailedStudentRegistrationContent() {
         subtitle={
           celebration.mode === "offline" && celebration.paid === 0
             ? "Your offline seat is reserved with ₹0 registration fee! Pay course fees later when the batch starts."
-            : `Your ${celebration.mode} enrollment is confirmed and unlocked!`
+            : "Your enrollment is confirmed. Open your student portal to start."
         }
         badgeText={
           celebration.mode === "offline"
@@ -625,7 +680,7 @@ function DetailedStudentRegistrationContent() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Confirm FETA Admission?"
-        description={`Enroll ${form.name || "student"} in ${selectedCourse?.title || "program"} (${selectedBatch?.name || "batch"}) — Paid Now: ${formatINR(initialPayment)}, Pay Later: ${formatINR(remainingDue)}.`}
+        description={`Enroll ${form.name || "student"} in ${selectedCourse?.title || "program"}${needsBatch ? ` (${selectedBatch?.name ?? "batch to be confirmed"})` : ""} — Paid Now: ${formatINR(initialPayment)}, Pay Later: ${formatINR(remainingDue)}.`}
         confirmLabel="Confirm & Generate Roll No"
         onConfirm={executeRegistration}
       />
@@ -636,7 +691,7 @@ function DetailedStudentRegistrationContent() {
 export default function DetailedStudentRegistrationPage() {
   return (
     <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading registration form...</div>}>
-      <DetailedStudentRegistrationContent />
+      <RegistrationGate />
     </Suspense>
   );
 }

@@ -1,4 +1,13 @@
-import { Course, CourseCategory, CourseFormat, CourseLevel, CourseLevelItem, getCourseFormat } from "@/data";
+import {
+  Course,
+  CourseCategory,
+  CourseFormat,
+  CourseLevel,
+  CourseLevelItem,
+  FORMAT_LABEL,
+  PRICE_BUCKETS,
+  getCourseFormat,
+} from "@/data";
 
 /** Tailwind classes for each admin-pickable category colour. */
 export const CATEGORY_TINT: Record<string, string> = {
@@ -21,9 +30,9 @@ export const CATEGORY_DOT: Record<string, string> = {
 };
 
 export const FORMAT_OPTIONS: { value: CourseFormat; label: string }[] = [
-  { value: "offline", label: "Offline Classroom" },
-  { value: "live", label: "Live Online" },
-  { value: "recorded", label: "Recorded" },
+  { value: "offline", label: FORMAT_LABEL.offline },
+  { value: "live", label: FORMAT_LABEL.live },
+  { value: "recorded", label: FORMAT_LABEL.recorded },
 ];
 
 /** Level names in admin order (Admin → Courses → Manage levels). */
@@ -35,12 +44,6 @@ export function levelNames(levels: CourseLevelItem[]): CourseLevel[] {
 export function levelRankMap(levels: CourseLevelItem[]): Record<CourseLevel, number> {
   return Object.fromEntries(levelNames(levels).map((name, i) => [name, i + 1]));
 }
-
-export const PRICE_BUCKETS = [
-  { value: "lt15", label: "Under ₹15,000", test: (p: number) => p < 15000 },
-  { value: "15to20", label: "₹15,000 – ₹20,000", test: (p: number) => p >= 15000 && p <= 20000 },
-  { value: "gt20", label: "Above ₹20,000", test: (p: number) => p > 20000 },
-] as const;
 
 export function courseDurationDays(c: Pick<Course, "durationDays" | "duration">): number {
   return c.durationDays ?? (Number.parseInt(c.duration, 10) || 0);
@@ -83,7 +86,7 @@ export function matchesCourseFilters(
   if (f.duration && String(courseDurationDays(course)) !== f.duration) return false;
   if (f.price) {
     const bucket = PRICE_BUCKETS.find((b) => b.value === f.price);
-    if (bucket && !bucket.test(course.offerPrice)) return false;
+    if (bucket && (course.offerPrice < (bucket.min ?? 0) || course.offerPrice > (bucket.max ?? Infinity))) return false;
   }
   const q = f.q?.trim().toLowerCase();
   if (q) {

@@ -13,7 +13,14 @@ import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatINR, safeUrl } from "@/lib/utils";
-import { formatDayRange } from "@/data/lookup";
+import { COUPONS, UnlockRule, formatDayRange } from "@/data";
+
+const UNLOCK_LABEL: Record<UnlockRule, string> = {
+  open: "Open Access",
+  quiz_gated: "Opens after the previous quiz",
+  completion_gated: "Opens after the previous module",
+  manual_locked: "Opened by your trainer",
+};
 
 function CourseDetailContent() {
   const params = useParams<{ id: string }>();
@@ -52,7 +59,7 @@ function CourseDetailContent() {
     .filter((m) => m.courseId === course._id)
     .sort((a, b) => a.order - b.order);
   const courseLessons = lessons.filter((l) => l.courseId === course._id && l.status !== "draft");
-  const previewLesson = courseLessons.find((l) => l.isFreePreview) || courseLessons[0];
+  const previewLesson = courseLessons.find((l) => l.isFreePreview && l.videoUrl);
   const isEnrolled = role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
   const syllabus = getSyllabus(course._id);
 
@@ -131,9 +138,7 @@ function CourseDetailContent() {
                         </h3>
                       </div>
                       <Badge variant={mod.unlockRule === "open" ? "success" : "warning"}>
-                        {mod.unlockRule === "open"
-                          ? "Open Access"
-                          : `Quiz Gated (${mod.passingScore}%+)`}
+                        {UNLOCK_LABEL[mod.unlockRule]}
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-slate-500">{mod.description}</p>
@@ -235,13 +240,15 @@ function CourseDetailContent() {
                 <span className="text-3xl font-extrabold text-teal-600">
                   {formatINR(course.offerPrice)}
                 </span>
-                <span className="text-sm line-through text-slate-400">
-                  {formatINR(course.price)}
-                </span>
                 {course.price > course.offerPrice && (
-                  <span className="text-xs font-bold text-emerald-600">
-                    {Math.round((1 - course.offerPrice / course.price) * 100)}% OFF
-                  </span>
+                  <>
+                    <span className="text-sm line-through text-slate-400">
+                      {formatINR(course.price)}
+                    </span>
+                    <span className="text-xs font-bold text-emerald-600">
+                      {Math.round((1 - course.offerPrice / course.price) * 100)}% OFF
+                    </span>
+                  </>
                 )}
               </div>
               {syllabus && (
@@ -251,9 +258,12 @@ function CourseDetailContent() {
                 </p>
               )}
               {course.deliveryMode === "online" ? (
-                <p className="mt-1 text-xs font-semibold text-emerald-600">
-                  Use coupon code FETA20 for extra 20% off!
-                </p>
+                // Coupons are applied in the signed-in checkout.
+                role === "student" && !isEnrolled && COUPONS[0] && course.offerPrice > 0 && (
+                  <p className="mt-1 text-xs font-semibold text-emerald-600">
+                    Use coupon code {COUPONS[0].code} for extra {COUPONS[0].percent}% off!
+                  </p>
+                )
               ) : (
                 <p className="mt-1 text-xs font-semibold text-emerald-600">
                   Reserve your classroom seat with ₹0 today. Pay when your batch starts.
@@ -287,12 +297,12 @@ function CourseDetailContent() {
                   >
                     Go to Course Workspace
                   </Link>
-                ) : course.deliveryMode === "offline" ? (
+                ) : course.deliveryMode === "offline" || role !== "student" ? (
                   <Link
                     href={`/register?program=${course._id}`}
                     className={`${buttonVariants({ size: "lg" })} w-full`}
                   >
-                    Register with ₹0 Fee
+                    {course.deliveryMode === "offline" ? "Register with ₹0 Fee" : "Enroll & Buy Now"}
                   </Link>
                 ) : (
                   <Button

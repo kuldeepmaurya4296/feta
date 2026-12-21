@@ -32,7 +32,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType, Quiz } from "@/data";
+import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType } from "@/data";
 import { cn, DynamicLessonStep, getLessonSteps, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -47,7 +47,6 @@ const stepIconMap: Record<LessonStepType, typeof PlayCircle> = {
 function DynamicCurriculumSidebar({
   courseMods,
   courseLessons,
-  quizzes,
   activeStudentId,
   completedLessonIds,
   completedStepIds,
@@ -60,7 +59,6 @@ function DynamicCurriculumSidebar({
 }: {
   courseMods: CourseModule[];
   courseLessons: Lesson[];
-  quizzes: Quiz[];
   activeStudentId: string;
   completedLessonIds: string[];
   completedStepIds: string[];
@@ -74,6 +72,7 @@ function DynamicCurriculumSidebar({
   ) => { unlocked: boolean; reason: string };
   onSelectStep: (lessonId: string, stepKey: string, stepType: LessonStepType) => void;
 }) {
+  const { getQuizAccess } = useLMS();
   const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
 
   return (
@@ -92,11 +91,7 @@ function DynamicCurriculumSidebar({
         const modLessons = courseLessons
           .filter((l) => l.moduleId === mod._id)
           .sort((a, b) => a.order - b.order);
-        const modQuiz = quizzes.find((q) => q.moduleId === mod._id && q.questions.length > 0);
-        const allModLessonsDone = modLessons.every((l) =>
-          completedLessonIds.includes(l._id)
-        );
-        const quizLocked = isSequential && !allModLessonsDone;
+        const quiz = getQuizAccess(activeStudentId, mod._id);
 
         return (
           <div key={mod._id} className="space-y-1.5">
@@ -234,16 +229,13 @@ function DynamicCurriculumSidebar({
                 );
               })}
 
-              {modQuiz && lockState.unlocked && (
+              {quiz.quiz && lockState.unlocked && (
                 <div className="pt-1">
-                  {quizLocked ? (
+                  {!quiz.allowed && !quiz.passed ? (
                     <button
                       type="button"
-                      onClick={() =>
-                        toast.warning(
-                          "Complete all lessons in this module to unlock the Module Quiz!"
-                        )
-                      }
+                      title={quiz.reason}
+                      onClick={() => toast.warning(quiz.reason)}
                       className="w-full flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 cursor-not-allowed dark:border-slate-800 dark:bg-slate-900"
                     >
                       <Lock className="h-3.5 w-3.5 text-amber-500" /> Take Module Quiz
@@ -253,7 +245,15 @@ function DynamicCurriculumSidebar({
                       href={`/student/quiz/${mod._id}`}
                       className={`${buttonVariants({ size: "sm", variant: "mint" })} w-full justify-start`}
                     >
-                      <HelpCircle className="h-3.5 w-3.5" /> Take Module Quiz
+                      {quiz.passed ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Quiz passed · {quiz.best}%
+                        </>
+                      ) : (
+                        <>
+                          <HelpCircle className="h-3.5 w-3.5" /> {quiz.attemptsUsed ? "Retry Module Quiz" : "Take Module Quiz"}
+                        </>
+                      )}
                     </Link>
                   )}
                 </div>
@@ -317,13 +317,14 @@ function LessonViewerInner({ course }: { course: Course }) {
     activeStudent,
     modules,
     lessons,
-    quizzes,
     submissions,
     isModuleUnlockedForStudent,
     markStepComplete,
     submitPractical,
     resubmitPractical,
     saveLessonProgress,
+    getQuizAccess,
+    getCourseProgress,
   } = useLMS();
   const [confirmPracticalOpen, setConfirmPracticalOpen] = useState(false);
   const isRecorded = getCourseFormat(course) === "recorded";
@@ -461,6 +462,23 @@ function LessonViewerInner({ course }: { course: Course }) {
       )
     : undefined;
 
+  // Each lesson starts with its own practical form; a task sent back opens with what was submitted.
+  const practicalKey = `${currentLesson?._id ?? ""}:${existingSub?.status ?? ""}`;
+  const [prevPracticalKey, setPrevPracticalKey] = useState("");
+  if (practicalKey !== prevPracticalKey) {
+    setPrevPracticalKey(practicalKey);
+    const redo = existingSub?.status === "needs_revision";
+    setProjectUrl(redo ? existingSub.projectUrl : "");
+    setNotes(redo ? existingSub.notes : "");
+    setUrlError("");
+  }
+
+  // What comes after the last step of a module: its quiz, then (at the very end) the certificate.
+  const endOfModule = !nextStepItem || nextStepItem.lesson.moduleId !== currentLesson?.moduleId;
+  const moduleQuiz = currentLesson ? getQuizAccess(activeStudent._id, currentLesson.moduleId) : undefined;
+  const quizIsNext = Boolean(endOfModule && isStepDone && moduleQuiz?.allowed && !moduleQuiz.passed);
+  const courseDone = !nextStepItem && getCourseProgress(activeStudent._id, course._id).percentage === 100;
+
   const handleCompleteAndContinue = (bypassGate = false) => {
     if (!currentLesson || !activeStep) return;
     if (!bypassGate) {
@@ -565,7 +583,6 @@ function LessonViewerInner({ course }: { course: Course }) {
                   <DynamicCurriculumSidebar
                     courseMods={courseMods}
                     courseLessons={courseLessons}
-                    quizzes={quizzes}
                     activeStudentId={activeStudent._id}
                     completedLessonIds={activeStudent.completedLessonIds}
                     completedStepIds={activeStudent.completedStepIds}
@@ -593,7 +610,6 @@ function LessonViewerInner({ course }: { course: Course }) {
             <DynamicCurriculumSidebar
               courseMods={courseMods}
               courseLessons={courseLessons}
-              quizzes={quizzes}
               activeStudentId={activeStudent._id}
               completedLessonIds={activeStudent.completedLessonIds}
               completedStepIds={activeStudent.completedStepIds}
@@ -677,7 +693,7 @@ function LessonViewerInner({ course }: { course: Course }) {
                         if (preQuizChoice === currentLesson.preQuiz?.correctIndex) {
                           handleCompleteAndContinue(true);
                         } else {
-                          toast.error("Not quite! Try another option to unlock the video.");
+                          toast.error("Not quite! Try another option.");
                         }
                       }}
                     >
@@ -704,10 +720,18 @@ function LessonViewerInner({ course }: { course: Course }) {
                 {activeStep.type === "notes" && (
                   <div className="space-y-4">
                     <div className="rounded-2xl bg-slate-50 p-5 dark:bg-slate-950">
-                      <RichNotesRenderer content={currentLesson.content} />
+                      {currentLesson.content.trim() ? (
+                        <RichNotesRenderer content={currentLesson.content} />
+                      ) : (
+                        <p className="text-sm text-slate-500">
+                          {currentLesson.resources.length > 0
+                            ? "Open the attached resources below."
+                            : "No study material here yet. Your trainer covers this topic in class. Mark it complete when you have learnt it."}
+                        </p>
+                      )}
                     </div>
                     {currentLesson.resources
-                      .filter((r) => r.label === "Lesson Visual / Image" && safeUrl(r.url, { allowBlob: true, allowRelative: true }))
+                      .filter((r) => r.label === "Lesson Visual / Image" && safeUrl(r.url, { allowBlob: true, allowRelative: true, allowImageData: true }))
                       .map((imgRes, idx) => (
                         <div
                           key={`${imgRes.url}-${idx}`}
@@ -715,7 +739,7 @@ function LessonViewerInner({ course }: { course: Course }) {
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={safeUrl(imgRes.url, { allowBlob: true, allowRelative: true })}
+                            src={safeUrl(imgRes.url, { allowBlob: true, allowRelative: true, allowImageData: true })}
                             alt={currentLesson.title}
                             className="w-full max-h-72 object-cover"
                           />
@@ -850,9 +874,27 @@ function LessonViewerInner({ course }: { course: Course }) {
                     <ArrowLeft className="h-3.5 w-3.5" /> Previous Step
                   </Button>
 
-                  <Button
+                  {quizIsNext && currentLesson && (
+                    <Link href={`/student/quiz/${currentLesson.moduleId}`} className={buttonVariants({ size: "sm" })}>
+                      <HelpCircle className="h-3.5 w-3.5" /> Take module quiz
+                    </Link>
+                  )}
+                  {!quizIsNext && courseDone && (
+                    <Link
+                      href={`/student/courses/${course._id}?tab=certificate`}
+                      className={buttonVariants({ size: "sm" })}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> All lessons done · See certificate
+                    </Link>
+                  )}
+                  {!nextStepItem && isStepDone && !quizIsNext && !courseDone && (
+                    <Link href={`/student/courses/${course._id}?tab=path`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                      See what unlocks next
+                    </Link>
+                  )}
+                  {nextStepItem && <Button
                     size="sm"
-                    disabled={!nextStepItem}
+                    variant={quizIsNext ? "outline" : "default"}
                     onClick={() => {
                       if (!nextStepItem) return;
                       if (isSequential && !unlockedStepKeys.has(nextStepItem.step.key)) {
@@ -865,7 +907,7 @@ function LessonViewerInner({ course }: { course: Course }) {
                     }}
                   >
                     Next Step <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
+                  </Button>}
                 </div>
               </div>
             ) : (

@@ -3,10 +3,13 @@ export function validateRequired(value: string, label: string): string | null {
   return null;
 }
 
+/** "+91 98765 43210", "09876543210" and "9876543210" are the same number: the last 10 digits. */
+export function phoneDigits(value: string): string {
+  return value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+}
+
 export function validateIndianPhone(value: string): string | null {
-  const digits = value.replace(/\D/g, "");
-  const normalized = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
-  if (normalized.length !== 10 || !/^[6-9]\d{9}$/.test(normalized)) {
+  if (!/^[6-9]\d{9}$/.test(phoneDigits(value))) {
     return "Enter a valid 10-digit Indian mobile number.";
   }
   return null;
@@ -43,4 +46,20 @@ export function validateNumberRange(
     return `${label} must be between ${min} and ${max}.`;
   }
   return null;
+}
+
+/** The student already registered with this phone or email, if any. */
+export function findDuplicateStudent<T extends { _id: string; phone: string; email: string }>(
+  students: T[],
+  phone: string,
+  email: string,
+  exceptId?: string
+): T | undefined {
+  const digits = phoneDigits(phone);
+  const mail = email.trim().toLowerCase();
+  return students.find(
+    (s) =>
+      s._id !== exceptId &&
+      ((digits !== "" && phoneDigits(s.phone) === digits) || (mail !== "" && s.email.toLowerCase() === mail))
+  );
 }

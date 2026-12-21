@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { Award, CheckCircle2, Circle, Printer } from "lucide-react";
+import Link from "next/link";
+import { Award, CheckCircle2, Circle, ExternalLink, Printer } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { FetaLogo } from "@/components/shared/FetaLogo";
@@ -15,32 +16,33 @@ export function CertificateModal({
   student,
   course,
   checks = [],
-  eligible = true,
+  eligible = false,
   certificate,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   student: Student;
   course?: Course;
-  /** Eligibility checklist; when not eligible the certificate shows as a watermarked preview. */
+  /** Eligibility checklist, shown under the title. */
   checks?: CertificateCheck[];
   eligible?: boolean;
-  /** The issued certificate record (number, verify code, dates, grade). */
+  /** The issued certificate record (number, verify code, dates, grade). Without it only a watermarked preview shows. */
   certificate?: Certificate;
 }) {
   const { academy } = useLMS();
+  const issued = Boolean(certificate);
   const courseTitle = course?.title ?? `${academy.shortName} Program`;
   useEffect(() => {
-    if (open && eligible) {
+    if (open && issued) {
       triggerCelebrationConfetti();
     }
-  }, [open, eligible]);
+  }, [open, issued]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{eligible ? `Official ${academy.shortName} Certificate` : "Certificate Preview"}</DialogTitle>
+          <DialogTitle>{issued ? `Official ${academy.shortName} Certificate` : "Certificate Preview"}</DialogTitle>
         </DialogHeader>
 
         {checks.length > 0 && (
@@ -65,7 +67,7 @@ export function CertificateModal({
         )}
 
         <div className="print-target relative overflow-hidden rounded-2xl border-4 border-teal-600/30 bg-gradient-to-br from-white via-teal-50/40 to-white p-4 sm:p-8 text-center shadow-inner dark:from-slate-900 dark:via-teal-950/30 dark:to-slate-900">
-          {!eligible && (
+          {!issued && (
             <span
               aria-hidden
               className="pointer-events-none absolute inset-0 flex items-center justify-center text-6xl font-extrabold uppercase tracking-widest text-slate-900/[0.06] -rotate-12 dark:text-white/[0.07]"
@@ -117,26 +119,38 @@ export function CertificateModal({
             </div>
             <div className="text-center font-mono text-[10px] text-slate-500">
               <p className="font-bold text-slate-700 dark:text-slate-300">
-                {certificate?.certificateNo ?? "FETA-CERT-PENDING"}
+                {certificate?.certificateNo ?? "Number given when issued"}
               </p>
               <p>Issued: {certificate?.issuedAt.slice(0, 10) ?? "Upon completion"}</p>
               {certificate?.ceremonyDate && <p>Ceremony: {certificate.ceremonyDate}</p>}
-              {certificate && <p>Verify code: {certificate.verifyCode}</p>}
+              {certificate && (
+                <p className="flex items-center justify-center gap-1.5">
+                  <span>Verify code: {certificate.verifyCode}</span>
+                  <Link
+                    href={`/verify?code=${encodeURIComponent(certificate.verifyCode)}`}
+                    className="inline-flex items-center gap-0.5 font-sans font-semibold text-teal-600 hover:underline print:hidden"
+                  >
+                    Verify <ExternalLink className="h-2.5 w-2.5" />
+                  </Link>
+                </p>
+              )}
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">
-              <Award className="h-3.5 w-3.5" /> Verified {academy.shortName} Graduate
+              <Award className="h-3.5 w-3.5" /> {issued ? `Verified ${academy.shortName} Graduate` : "Not issued yet"}
             </div>
           </div>
         </div>
 
         <div className="mt-3 flex justify-end gap-2">
-          {eligible ? (
+          {issued ? (
             <Button variant="outline" onClick={() => window.print()}>
               <Printer className="h-4 w-4" /> Print / Save PDF
             </Button>
           ) : (
             <p className="mr-auto self-center text-xs text-slate-500">
-              Printing opens once every condition above is met.
+              {eligible
+                ? "Every condition is met. Printing opens once the certificate is issued."
+                : "Printing opens once every condition above is met and the certificate is issued."}
             </p>
           )}
           <Button onClick={() => onOpenChange(false)}>Close</Button>

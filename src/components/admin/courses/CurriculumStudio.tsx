@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Course, CourseModule, Lesson, UnlockRule } from "@/data";
+import { Course, CourseModule, Lesson, UnlockRule, nextOrder } from "@/data";
 import { getLessonSteps } from "@/lib/utils";
 
 export function CurriculumStudio({
@@ -95,20 +95,20 @@ export function CurriculumStudio({
     setLessonModal(true);
   };
 
-  const moveModule = (index: number, dir: -1 | 1) => {
-    const a = courseModules[index];
-    const b = courseModules[index + dir];
-    if (!a || !b) return;
-    updateModule(a._id, { order: b.order });
-    updateModule(b._id, { order: a.order });
+  /** Swaps two neighbours and renumbers the list, so equal or missing order numbers still move. */
+  const move = <T extends { _id: string; order: number }>(
+    list: T[],
+    index: number,
+    dir: -1 | 1,
+    save: (id: string, patch: { order: number }) => void
+  ) => {
+    const next = [...list];
+    if (!next[index] || !next[index + dir]) return;
+    [next[index], next[index + dir]] = [next[index + dir], next[index]];
+    next.forEach((item, i) => item.order !== i + 1 && save(item._id, { order: i + 1 }));
   };
-  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => {
-    const a = list[index];
-    const b = list[index + dir];
-    if (!a || !b) return;
-    updateLesson(a._id, { order: b.order });
-    updateLesson(b._id, { order: a.order });
-  };
+  const moveModule = (index: number, dir: -1 | 1) => move(courseModules, index, dir, updateModule);
+  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => move(list, index, dir, updateLesson);
   const duplicateModule = (m: CourseModule) => {
     const modLessons = lessons
       .filter((l) => l.moduleId === m._id)
@@ -118,10 +118,9 @@ export function CurriculumStudio({
       title: `${m.title} (copy)`,
       dayRange: m.dayRange,
       description: m.description,
-      order: courseModules.length + 1,
+      order: nextOrder(courseModules),
       unlockRule: m.unlockRule,
       passingScore: m.passingScore,
-      prerequisiteModuleId: m.prerequisiteModuleId,
     });
     modLessons.forEach((l, i) => {
       const { _id, createdAt, ...rest } = l;
@@ -136,11 +135,11 @@ export function CurriculumStudio({
     });
     toast.success(`Module copied with ${modLessons.length} draft lesson(s)`);
   };
-  const duplicateLesson = (l: Lesson, count: number) => {
+  const duplicateLesson = (l: Lesson, siblings: Lesson[]) => {
     const { _id, createdAt, ...rest } = l;
     void _id;
     void createdAt;
-    addLesson({ ...rest, title: `${l.title} (copy)`, order: count + 1, status: "draft" });
+    addLesson({ ...rest, title: `${l.title} (copy)`, order: nextOrder(siblings), status: "draft" });
     toast.success("Lesson copied as a draft");
   };
 
@@ -270,7 +269,7 @@ export function CurriculumStudio({
                           className="w-40 h-8 text-xs"
                         >
                           <option value="open">Open Access</option>
-                          <option value="quiz_gated">Quiz Gated ({mod.passingScore}%+)</option>
+                          <option value="quiz_gated">After Previous Quiz</option>
                           <option value="completion_gated">Complete Prev Module</option>
                           <option value="manual_locked">Manual Lock (Admin)</option>
                         </Select>
@@ -387,7 +386,7 @@ export function CurriculumStudio({
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => duplicateLesson(les, modLessons.length)}
+                                    onClick={() => duplicateLesson(les, modLessons)}
                                     aria-label={`Duplicate ${les.title}`}
                                     className="rounded p-1.5 sm:p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
                                   >

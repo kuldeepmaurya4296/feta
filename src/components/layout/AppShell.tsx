@@ -20,6 +20,7 @@ import {
   LineChart,
   LayoutDashboard,
   LifeBuoy,
+  LogOut,
   Medal,
   Mic2,
   Moon,
@@ -32,6 +33,7 @@ import {
   User,
   Users,
   UserCog,
+  Wrench,
 } from "lucide-react";
 import { Command } from "cmdk";
 import { useLMS } from "@/context/LMSContext";
@@ -56,8 +58,9 @@ const adminNav: StudentNavItem[] = [
   { href: "/admin/attendance", label: "Attendance", short: "Attend.", icon: CalendarCheck, primary: true },
   { href: "/admin/fees", label: "Fees & Receipts", short: "Fees", icon: CreditCard, primary: true },
   { href: "/admin/courses", label: "Courses", short: "Courses", icon: BookOpen },
+  { href: "/admin/practicals", label: "Practicals", short: "Practicals", icon: Wrench },
   { href: "/admin/assessments", label: "Assessments", short: "Assess.", icon: ClipboardCheck },
-  { href: "/admin/guest-lectures", label: "Guest Lectures", short: "Guests", icon: Mic2 },
+  { href: "/admin/guest-lectures", label: "Guests & Support", short: "Support", icon: Mic2 },
   { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
 ];
 
@@ -105,11 +108,13 @@ export function AppShell({
     studentHasAttendance,
     getStudentCertificates,
     getStudentFeeSummary,
+    isStudentEnrolledInCourse,
     faculty,
     adminViewerId,
     activeFaculty,
     setAdminViewerId,
   } = useLMS();
+  const showDemoSwitcher = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
   const [cmdOpen, setCmdOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -155,9 +160,78 @@ export function AppShell({
       : studentNav;
   const blockedForFaculty =
     portal === "admin" && Boolean(activeFaculty) && FACULTY_HIDDEN.some((h) => pathname.startsWith(h));
+  // Students search what they own plus the published catalogue; drafts stay in the admin panel.
+  const searchCourses =
+    portal === "admin"
+      ? courses
+      : courses.filter((c) => c.published || isStudentEnrolledInCourse(activeStudent._id, c._id));
   const primaryItems = navItems.filter((i) => i.primary);
   const moreItems = navItems.filter((i) => !i.primary);
   const moreActive = moreItems.some((i) => isActive(pathname, i.href));
+
+  const signOut = () => {
+    setRole("student");
+    setAdminViewerId("admin");
+    toast.info("Signed out");
+    router.push("/login");
+  };
+
+  // Demo only: look at the panel as another trainer or student. Shown in the sidebar and the phone menu.
+  const viewingAs =
+    !showDemoSwitcher || !hydrated ? null : portal === "admin" ? (
+      <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
+        <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+          Viewing as (demo)
+        </p>
+        <div className="mt-1.5 flex items-center gap-2">
+          {activeFaculty && (
+            <Avatar name={activeFaculty.name} photoUrl={activeFaculty.photoUrl} color={activeFaculty.avatarColor} size="xs" />
+          )}
+          <select
+            value={adminViewerId}
+            onChange={(e) => {
+              setAdminViewerId(e.target.value);
+              const f = faculty.find((x) => x._id === e.target.value);
+              toast.success(f ? `Viewing as ${f.name} (trainer)` : "Viewing as FETA Admin");
+            }}
+            aria-label="Viewing as"
+            className="w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
+          >
+            <option value="admin">FETA Admin (full access)</option>
+            {faculty
+              .filter((f) => f.status !== "inactive")
+              .map((f) => (
+                <option key={f._id} value={f._id}>
+                  {f.name} (trainer)
+                </option>
+              ))}
+          </select>
+        </div>
+      </div>
+    ) : (
+      <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
+        <div className="flex items-center gap-2">
+          {hydrated && (
+            <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="xs" />
+          )}
+          <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
+            Viewing as (demo)
+          </p>
+        </div>
+        <select
+          aria-label="Viewing as"
+          value={activeStudent._id}
+          onChange={(e) => setActiveStudentId(e.target.value)}
+          className="mt-1.5 w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
+        >
+          {students.map((s) => (
+            <option key={s._id} value={s._id}>
+              {s.name} ({s.rollNo})
+            </option>
+          ))}
+        </select>
+      </div>
+    );
 
   return (
     <div className="min-h-screen flex bg-slate-50/70 dark:bg-slate-950">
@@ -169,7 +243,7 @@ export function AppShell({
           </Link>
         </div>
 
-        <div className="p-4 flex-1 space-y-1.5">
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-4">
           <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             {portal === "admin" ? "Admin Workspace" : "Student Portal"}
           </p>
@@ -209,61 +283,7 @@ export function AppShell({
         </div>
 
         <div className="border-t border-slate-200 p-4 space-y-2.5 dark:border-slate-800">
-          {portal === "admin" && hydrated && (
-            <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                Viewing as (demo)
-              </p>
-              <div className="mt-1.5 flex items-center gap-2">
-                {activeFaculty && (
-                  <Avatar name={activeFaculty.name} photoUrl={activeFaculty.photoUrl} color={activeFaculty.avatarColor} size="xs" />
-                )}
-                <select
-                  value={adminViewerId}
-                  onChange={(e) => {
-                    setAdminViewerId(e.target.value);
-                    const f = faculty.find((x) => x._id === e.target.value);
-                    toast.success(f ? `Viewing as ${f.name} (trainer)` : "Viewing as FETA Admin");
-                  }}
-                  aria-label="Viewing as"
-                  className="w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
-                >
-                  <option value="admin">FETA Admin (full access)</option>
-                  {faculty
-                    .filter((f) => f.status !== "inactive")
-                    .map((f) => (
-                      <option key={f._id} value={f._id}>
-                        {f.name} (trainer)
-                      </option>
-                    ))}
-                </select>
-              </div>
-            </div>
-          )}
-
-          {portal === "student" && (
-            <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
-              <div className="flex items-center gap-2">
-                {hydrated && (
-                  <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="xs" />
-                )}
-                <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-                  Viewing as (demo)
-                </p>
-              </div>
-              <select
-                value={activeStudent._id}
-                onChange={(e) => setActiveStudentId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
-              >
-                {students.map((s) => (
-                  <option key={s._id} value={s._id}>
-                    {s.name} ({s.rollNo})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          {viewingAs}
 
           {portal === "admin" && (
             <div className="mb-3 flex items-center gap-1.5">
@@ -314,14 +334,21 @@ export function AppShell({
             <Link href="/" className="text-xs font-semibold text-slate-500 hover:text-teal-600">
               ← Landing Page
             </Link>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setResetConfirmOpen(true)}
-              title="Reset Demo Data"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Reset
-            </Button>
+            <div className="flex items-center gap-1">
+              {showDemoSwitcher && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setResetConfirmOpen(true)}
+                  title="Reset Demo Data"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" aria-label="Sign out" onClick={signOut} title="Sign Out">
+                <LogOut className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </div>
         </div>
       </aside>
@@ -332,7 +359,8 @@ export function AppShell({
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md sm:px-6 dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex items-center gap-3">
             <Link href="/" className="lg:hidden">
-              <FetaLogo size="sm" showSubtitle={false} />
+              {/* Phones have room for the icon only. */}
+              <FetaLogo size="sm" showSubtitle={false} className="max-sm:[&>div:last-child]:hidden" />
             </Link>
             <button
               type="button"
@@ -340,7 +368,7 @@ export function AppShell({
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
-              <span>Quick search students, courses...</span>
+              <span>{portal === "admin" ? "Search students, courses, pages..." : "Search courses or pages..."}</span>
               <kbd className="rounded bg-white px-1.5 py-0.5 text-[10px] font-mono shadow-sm dark:bg-slate-900">
                 ⌘K
               </kbd>
@@ -348,33 +376,35 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Instant Role Switcher Pill */}
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
-              <button
-                type="button"
-                onClick={() => switchPortal("admin")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
-                  portal === "admin"
-                    ? "bg-slate-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
-                )}
-              >
-                <Shield className="h-3.5 w-3.5" /> Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => switchPortal("student")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
-                  portal === "student"
-                    ? "bg-teal-600 text-white shadow-sm"
-                    : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
-                )}
-              >
-                <GraduationCap className="h-3.5 w-3.5" /> Student
-              </button>
-            </div>
+            {/* Instant Role Switcher Pill (Demo Mode) */}
+            {showDemoSwitcher && (
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => switchPortal("admin")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
+                    portal === "admin"
+                      ? "bg-slate-900 text-white shadow-sm dark:bg-teal-500 dark:text-slate-950"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                  )}
+                >
+                  <Shield className="h-3.5 w-3.5" /> Admin
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchPortal("student")}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer",
+                    portal === "student"
+                      ? "bg-teal-600 text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                  )}
+                >
+                  <GraduationCap className="h-3.5 w-3.5" /> Student
+                </button>
+              </div>
+            )}
 
             {portal === "student" && hydrated && <NotificationBell />}
 
@@ -402,6 +432,14 @@ export function AppShell({
                 </p>
                 <Button className="mt-4" size="sm" onClick={() => router.push("/admin")}>
                   Go to dashboard
+                </Button>
+              </div>
+            ) : portal === "student" && !activeStudent._id ? (
+              <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
+                <p className="font-bold">No student account to show</p>
+                <p className="mt-1 text-sm text-slate-500">Register a student to open the student portal.</p>
+                <Button className="mt-4" size="sm" onClick={() => router.push("/register")}>
+                  Register now
                 </Button>
               </div>
             ) : (
@@ -463,7 +501,7 @@ export function AppShell({
 
       {/* Mobile "More" menu */}
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
-        <DialogContent className="max-w-sm p-4">
+        <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto p-4">
           <DialogTitle className="text-sm">More</DialogTitle>
           <div className="mt-2 grid gap-1">
             {moreItems.map((item) => {
@@ -488,6 +526,25 @@ export function AppShell({
               );
             })}
           </div>
+          <div className="mt-3 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800">
+            {viewingAs}
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setCmdOpen(true);
+                }}
+              >
+                <Search className="h-3.5 w-3.5" /> Search
+              </Button>
+              <Button variant="outline" size="sm" className="flex-1" onClick={signOut}>
+                <LogOut className="h-3.5 w-3.5" /> Sign out
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -499,7 +556,7 @@ export function AppShell({
             <div className="flex items-center border-b border-slate-200 px-3 dark:border-slate-800">
               <Search className="mr-2 h-4 w-4 text-slate-400" />
               <Command.Input
-                placeholder="Search students, courses, or pages..."
+                placeholder={portal === "admin" ? "Search students, courses, or pages..." : "Search courses or pages..."}
                 className="flex h-11 w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
               />
             </div>
@@ -507,36 +564,61 @@ export function AppShell({
               <Command.Empty className="py-6 text-center text-xs text-slate-500">
                 No results found.
               </Command.Empty>
-              <Command.Group heading="Courses" className="text-[11px] font-bold text-slate-400 px-2 py-1">
-                {courses.map((c) => (
+              <Command.Group heading="Pages" className="text-[11px] font-bold text-slate-500 px-2 py-1">
+                {navItems.map((item) => (
                   <Command.Item
-                    key={c._id}
+                    key={item.href}
                     onSelect={() => {
                       setCmdOpen(false);
-                      router.push(`/courses/${c._id}`);
+                      router.push(item.href);
                     }}
                     className="flex items-center justify-between rounded-lg px-3 py-2 text-sm cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/50"
                   >
-                    <span>{c.title}</span>
-                    <span className="text-xs text-teal-600">{c.duration}</span>
+                    <span>{item.label}</span>
+                    <span className="text-xs text-slate-400 font-mono">{item.href}</span>
                   </Command.Item>
                 ))}
               </Command.Group>
-              <Command.Group heading="Students" className="text-[11px] font-bold text-slate-400 px-2 py-1 mt-1">
-                {students.map((s) => (
-                  <Command.Item
-                    key={s._id}
-                    onSelect={() => {
-                      setCmdOpen(false);
-                      router.push(`/admin/students/${s._id}`);
-                    }}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/50"
-                  >
-                    <span>{s.name}</span>
-                    <span className="text-xs font-mono text-slate-500">{s.rollNo}</span>
-                  </Command.Item>
-                ))}
+              <Command.Group heading="Courses" className="text-[11px] font-bold text-slate-500 px-2 py-1 mt-1">
+                {searchCourses.map((c) => {
+                  const target =
+                    portal === "admin"
+                      ? `/admin/courses/${c._id}`
+                      : isStudentEnrolledInCourse(activeStudent._id, c._id)
+                      ? `/student/courses/${c._id}`
+                      : `/student/explore/${c._id}`;
+                  return (
+                    <Command.Item
+                      key={c._id}
+                      onSelect={() => {
+                        setCmdOpen(false);
+                        router.push(target);
+                      }}
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-sm cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/50"
+                    >
+                      <span>{c.title}</span>
+                      <span className="text-xs text-teal-600">{c.duration}</span>
+                    </Command.Item>
+                  );
+                })}
               </Command.Group>
+              {portal === "admin" && (
+                <Command.Group heading="Students" className="text-[11px] font-bold text-slate-500 px-2 py-1 mt-1">
+                  {students.map((s) => (
+                    <Command.Item
+                      key={s._id}
+                      onSelect={() => {
+                        setCmdOpen(false);
+                        router.push(`/admin/students/${s._id}`);
+                      }}
+                      className="flex items-center justify-between rounded-lg px-3 py-2 text-sm cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/50"
+                    >
+                      <span>{s.name}</span>
+                      <span className="text-xs font-mono text-slate-500">{s.rollNo}</span>
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
             </Command.List>
           </Command>
         </DialogContent>

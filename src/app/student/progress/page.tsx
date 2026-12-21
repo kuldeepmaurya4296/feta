@@ -37,7 +37,7 @@ function ProgressContent() {
     getStudentCourseIds,
     getCourseProgress,
     getStudentAttendanceRate,
-    isModuleUnlockedForStudent,
+    getQuizAccess,
     academy,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
@@ -82,24 +82,30 @@ function ProgressContent() {
         score: best ?? 0,
         pass: quiz.passingScore,
         attempts,
-        unlocked: isModuleUnlockedForStudent(m._id, activeStudent._id).unlocked,
+        access: getQuizAccess(activeStudent._id, m._id),
       };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
+  // Modules can have different pass marks; one line is only right when they all match.
+  const samePassMark = moduleRows.every((r) => r.pass === moduleRows[0].pass);
   const strong = moduleRows.filter((r) => r.best !== null && r.best >= 85);
-  const practise = moduleRows.filter((r) => r.unlocked && (r.best === null || r.best < r.pass));
+  const practise = moduleRows.filter((r) => r.access.blockedBy !== "module" && !r.access.passed);
 
   const progress = getCourseProgress(activeStudent._id, course._id);
   const myAvg = quizAvg(activeStudent._id);
-  const passed = moduleRows.filter((r) => r.best !== null && r.best >= r.pass).length;
+  const passed = moduleRows.filter((r) => r.access.passed).length;
   const subs = submissions.filter((s) => s.studentId === activeStudent._id && courseMods.some((m) => m._id === s.moduleId));
   const approved = subs.filter((s) => s.status === "approved").length;
   const attRate = requiresAttendance(course) ? getStudentAttendanceRate(activeStudent._id, course._id) : undefined;
   const streak = learningStreak(activeStudent.activityDates);
 
-  // Leaderboard among everyone studying this course
+  // Leaderboard among everyone studying (or finished with) this course
   const board = students
-    .filter((s) => getStudentCourseIds(s._id).includes(course._id))
+    .filter(
+      (s) =>
+        (s.status === "active" || s.status === "completed" || s._id === activeStudent._id) &&
+        getStudentCourseIds(s._id).includes(course._id)
+    )
     .map((s) => {
       const avg = quizAvg(s._id);
       const pct = getCourseProgress(s._id, course._id).percentage;
@@ -121,7 +127,7 @@ function ProgressContent() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">My Progress</h1>
-          <p className="text-sm text-slate-500">Scores, strengths, what to practise next, and where you stand in your batch.</p>
+          <p className="text-sm text-slate-500">Scores, strengths, what to practise next, and where you stand in your course.</p>
         </div>
         {myRank > 0 && (
           <Badge variant="navy" className="px-4 py-1.5 text-sm">
@@ -154,7 +160,7 @@ function ProgressContent() {
         <Card className="lg:col-span-7">
           <CardHeader>
             <CardTitle>Module quiz scores</CardTitle>
-            <p className="text-xs text-slate-500">Best attempt per module. The dashed line is the pass mark.</p>
+            <p className="text-xs text-slate-500">Best attempt per module. Green is passed, amber is below the pass mark{samePassMark ? " (dashed line)" : ""}.</p>
           </CardHeader>
           <CardContent>
             {moduleRows.length === 0 ? (
@@ -169,10 +175,10 @@ function ProgressContent() {
                       formatter={(v) => [`${v}%`, "Best score"]}
                       labelFormatter={(_, p) => p?.[0]?.payload?.title ?? ""}
                     />
-                    <ReferenceLine y={moduleRows[0].pass} stroke="#94a3b8" strokeDasharray="4 4" />
+                    {samePassMark && <ReferenceLine y={moduleRows[0].pass} stroke="#94a3b8" strokeDasharray="4 4" />}
                     <Bar dataKey="score" radius={[6, 6, 0, 0]}>
                       {moduleRows.map((r) => (
-                        <Cell key={r.moduleId} fill={r.best === null ? "#e2e8f0" : r.best >= r.pass ? "#0d9488" : "#f59e0b"} />
+                        <Cell key={r.moduleId} fill={r.best === null ? "#e2e8f0" : r.access.passed ? "#0d9488" : "#f59e0b"} />
                       ))}
                     </Bar>
                   </BarChart>
@@ -198,9 +204,19 @@ function ProgressContent() {
                       <span className="min-w-0 truncate">
                         {r.title} · {r.best === null ? "not attempted" : `best ${r.best}% (pass ${r.pass}%)`}
                       </span>
-                      <Link href={`/student/quiz/${r.moduleId}`} className={buttonVariants({ size: "sm", variant: "mint" })}>
-                        {r.attempts ? "Retry" : "Start"}
-                      </Link>
+                      {r.access.allowed ? (
+                        <Link href={`/student/quiz/${r.moduleId}`} className={buttonVariants({ size: "sm", variant: "mint" })}>
+                          {r.attempts ? "Retry" : "Start"}
+                        </Link>
+                      ) : (
+                        <Link
+                          href={r.access.blockedBy === "attempts" ? "/student/support" : `/student/learn/${course._id}`}
+                          title={r.access.reason}
+                          className={buttonVariants({ size: "sm", variant: "outline" })}
+                        >
+                          {r.access.blockedBy === "attempts" ? "Ask trainer" : "Finish lessons"}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

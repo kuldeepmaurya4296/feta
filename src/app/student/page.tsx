@@ -23,13 +23,15 @@ import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
-import { formatINR, safeUrl } from "@/lib/utils";
+import { formatDate, formatINR, safeUrl } from "@/lib/utils";
 import { recommendCourses } from "@/lib/studentSelectors";
 import {
   getBatchDayNumber,
   getCourseFormat,
+  isBatchClassDay,
   learningStreak,
   requiresAttendance,
+  toISODate,
 } from "@/data";
 
 export default function StudentHomePage() {
@@ -42,6 +44,7 @@ export default function StudentHomePage() {
     lessons,
     announcements,
     assessments,
+    assessmentResults,
     guestLectures,
     syllabi,
     getStudentCourseIds,
@@ -73,10 +76,14 @@ export default function StudentHomePage() {
   const totalDone = myCourses.reduce((s, c) => s + progressOf(c._id).completedLessons, 0);
   const totalLessons = myCourses.reduce((s, c) => s + progressOf(c._id).totalLessons, 0);
 
-  const batch = batches.find((b) => b._id === activeStudent.batchId);
   const scheduled = primary && requiresAttendance(primary) ? primary : undefined;
+  // The batch only sets the timetable when it teaches this course.
+  const batch = batches.find(
+    (b) => b._id === activeStudent.batchId && (!scheduled || (b.assignedCourseIds ?? []).includes(scheduled._id))
+  );
   const syllabus = scheduled ? syllabi.find((s) => s.courseId === scheduled._id) : undefined;
   const classDay = batch && syllabus ? getBatchDayNumber(batch, syllabus.totalDays) : null;
+  const classToday = Boolean(batch && isBatchClassDay(batch));
   const todayTopic = scheduled && classDay ? getCurriculumDay(scheduled._id, classDay) : undefined;
 
   // Recorded courses: resume the lesson touched most recently.
@@ -86,6 +93,23 @@ export default function StudentHomePage() {
     .filter((x) => x.lesson && recordedIds.has(x.lesson.courseId))
     .sort((a, b) => b.p.updatedAt.localeCompare(a.p.updatedAt))[0];
   const continueCourse = lastWatched?.lesson ? courses.find((c) => c._id === lastWatched.lesson!.courseId) : undefined;
+
+  // Still ahead of this student: assessments not graded yet, and guest lectures of their own batch.
+  const upcomingAssessments = scheduled
+    ? assessments.filter(
+        (a) =>
+          a.courseId === scheduled._id &&
+          a.dayNumber >= (classDay ?? 1) &&
+          !assessmentResults.some((r) => r.assessmentId === a._id && r.studentId === activeStudent._id)
+      )
+    : [];
+  const today = toISODate(new Date());
+  const upcomingLectures = scheduled
+    ? guestLectures
+        .filter((g) => g.courseId === scheduled._id && g.batchId === activeStudent.batchId && g.scheduledDate >= today)
+        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
+        .slice(0, 2)
+    : [];
 
   const liveCourses = myCourses.filter((c) => getCourseFormat(c) === "live");
   const topPick = recommendCourses({
@@ -136,8 +160,8 @@ export default function StudentHomePage() {
               {scheduled && syllabus && batch && (
                 <p className="mt-2 text-sm text-teal-100">
                   {classDay === null
-                    ? `Batch starts on ${batch.startDate} · Day 1: ${getCurriculumDay(scheduled._id, 1)?.title ?? ""}`
-                    : `Today in class · Day ${classDay} of ${syllabus.totalDays}${todayTopic ? `: ${todayTopic.title}` : ""}`}
+                    ? `Batch starts on ${formatDate(batch.startDate)} · Day 1: ${getCurriculumDay(scheduled._id, 1)?.title ?? ""}`
+                    : `${classToday ? "Today in class" : "No class today"} · Day ${classDay} of ${syllabus.totalDays}${todayTopic ? `: ${todayTopic.title}` : ""}`}
                 </p>
               )}
             </div>
@@ -209,7 +233,7 @@ export default function StudentHomePage() {
         <TodayPlan
           courses={myCourses.filter((c) => progressOf(c._id).percentage < 100)}
           classCourse={scheduled && getCourseFormat(scheduled) === "offline" ? scheduled : undefined}
-          classDay={classDay}
+          classDay={classToday ? classDay : null}
         />
 
         {lastWatched?.lesson && continueCourse && (
@@ -281,9 +305,7 @@ export default function StudentHomePage() {
                 <CardTitle>Upcoming Assessments &amp; Guest Sessions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2.5">
-                {assessments
-                  .filter((a) => a.courseId === scheduled._id)
-                  .map((a) => (
+                {upcomingAssessments.map((a) => (
                     <Link
                       key={a._id}
                       href={`/student/courses/${scheduled._id}?tab=quizzes`}
@@ -295,19 +317,15 @@ export default function StudentHomePage() {
                       </p>
                     </Link>
                   ))}
-                {guestLectures
-                  .filter((g) => g.courseId === scheduled._id)
-                  .slice(0, 2)
-                  .map((g) => (
+                {upcomingLectures.map((g) => (
                     <div key={g._id} className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3 text-xs dark:border-teal-900/50 dark:bg-teal-950/20">
                       <p className="font-bold text-slate-900 dark:text-white">Guest Lecture: {g.title}</p>
                       <p className="text-slate-500">
-                        Day {g.dayNumber} · {g.speakerName} ({g.scheduledDate})
+                        Day {g.dayNumber} · {g.speakerName} ({formatDate(g.scheduledDate)})
                       </p>
                     </div>
                   ))}
-                {assessments.filter((a) => a.courseId === scheduled._id).length === 0 &&
-                  guestLectures.filter((g) => g.courseId === scheduled._id).length === 0 && (
+                {upcomingAssessments.length === 0 && upcomingLectures.length === 0 && (
                     <p className="text-xs text-slate-500">No upcoming special sessions.</p>
                   )}
               </CardContent>

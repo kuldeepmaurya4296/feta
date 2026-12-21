@@ -47,7 +47,6 @@ function initialForm(c: Course | null | undefined, defaults: { categoryId: strin
     durationDays: c?.durationDays ?? (c ? Number.parseInt(c.duration, 10) || 30 : 30),
     duration: c?.duration ?? "30 Days",
     progressionMode: (c?.progressionMode ?? "sequential") as CourseProgressionMode,
-    maxSeats: c?.maxSeats ?? 0,
     price: c?.price ?? 9999,
     offerPrice: c?.offerPrice ?? 6999,
     split: (c?.methodologySplit ?? { theory: 30, practical: 40, live: 30 }) as Split,
@@ -169,7 +168,6 @@ export function CourseForm({
       language: form.language || undefined,
       targetAudience: list(form.audienceText),
       prerequisites: list(form.prerequisitesText),
-      maxSeats: form.format === "recorded" ? undefined : Number(form.maxSeats) || undefined,
       certificateEnabled: form.certificateEnabled,
       isFlagship: form.isFlagship,
       showSplitOnPage: form.showSplitOnPage,
@@ -450,18 +448,7 @@ export function CourseForm({
                       </Select>
                     </div>
                     {form.format !== "recorded" && (
-                      <div>
-                        <label className={label} htmlFor="cf-seats">
-                          Seats per batch (0 = no limit)
-                        </label>
-                        <Input
-                          id="cf-seats"
-                          type="number"
-                          min={0}
-                          value={form.maxSeats}
-                          onChange={(e) => set("maxSeats", Math.max(0, Number(e.target.value)))}
-                        />
-                      </div>
+                      <p className="self-end pb-2 text-[11px] text-slate-500">Seats are set on each batch (Batches → capacity).</p>
                     )}
                   </div>
                   <div className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-3 dark:bg-slate-800/40">

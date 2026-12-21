@@ -41,7 +41,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
   const sessions = liveSessions
     .filter((s) => s.batchId === batchId)
     .sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const batchStudents = students.filter((s) => s.batchId === batchId);
+  const batchStudents = students.filter((s) => s.batchId === batchId && s.status === "active");
   const now = new Date();
 
   const blank = () => ({
@@ -80,6 +80,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     const startAt = new Date(`${form.date}T${form.start}:00`);
     const endAt = new Date(`${form.date}T${form.end}:00`);
     if (!form.courseId) return toast.error("Assign a course to this batch first.");
+    if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) return toast.error("Choose the date and times.");
     if (!(endAt > startAt)) return toast.error("End time must be after the start time.");
     if (!/^https?:\/\//.test(form.joinUrl.trim())) return toast.error("Add the Zoom / Meet link (https://…).");
     const title = form.title.trim() || (topic ? `Day ${dayNumber}: ${topic.title}` : "Live class");
@@ -204,7 +205,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
                     <Badge variant="success">Attendance saved</Badge>
                   ) : (
                     <Badge variant={state === "live" ? "destructive" : state === "ended" ? "warning" : "secondary"}>
-                      {state === "live" ? "Live now" : state === "ended" ? "Ended · not finalized" : "Upcoming"}
+                      {state === "live" ? "Live now" : state === "ended" ? "Ended · not finalized" : state === "joinable" ? "Starting soon" : "Upcoming"}
                     </Badge>
                   )}
                   {!session.finalizedAt && (
@@ -237,7 +238,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
                   )}
                 </div>
               </div>
-              {state !== "upcoming" && rows.length > 0 && (
+              {(state === "live" || state === "ended") && rows.length > 0 && (
                 <ul className="mt-2 grid gap-1 sm:grid-cols-2">
                   {rows.map(({ student, pct }) => (
                     <li key={student._id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs dark:bg-slate-800/60">

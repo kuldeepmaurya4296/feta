@@ -7,24 +7,50 @@ interface UploadedMediaResult {
   provider: "local-preview" | "vercel-blob";
 }
 
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Shrinks a picture to at most 1280 px wide so it fits in browser storage. GIFs keep their animation. */
+async function shrinkImage(file: File): Promise<string> {
+  if (file.type === "image/gif") return "";
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1280 / bitmap.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    return canvas.toDataURL("image/webp", 0.82);
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Centralized media upload adapter.
- * Currently generates lightweight browser ObjectURLs for frontend preview.
- * Future Vercel Blob integration: replace the body with a POST to `/api/upload`
- * using `@vercel/blob/client` (`upload(...)`) without changing any UI components.
+ * Images are shrunk and saved as Data URLs, so they survive a reload.
+ * Videos and PDFs are too big for browser storage: they play from a temporary ObjectURL until the
+ * page is reloaded, until this is wired to `/api/upload` (Vercel Blob).
  */
 export async function uploadMediaAsset(
   file: File,
-  _kind: MediaKind
+  kind: MediaKind
 ): Promise<UploadedMediaResult> {
-  void _kind;
-  const objectUrl = URL.createObjectURL(file);
-  return {
-    url: objectUrl,
-    fileName: file.name,
-    sizeBytes: file.size,
-    provider: "local-preview",
-  };
+  const info = { fileName: file.name, sizeBytes: file.size, provider: "local-preview" as const };
+  if (kind === "image") {
+    const small = await shrinkImage(file);
+    if (small) return { ...info, url: small };
+    if (file.size > 1_000_000) throw new Error("This image is too large. Use one under 1 MB or paste a link.");
+    return { ...info, url: await readAsDataUrl(file) };
+  }
+  return { ...info, url: URL.createObjectURL(file) };
 }
 
 export function formatFileSize(bytes: number): string {

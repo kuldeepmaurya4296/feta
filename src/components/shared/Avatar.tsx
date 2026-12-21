@@ -44,6 +44,7 @@ export function Avatar({
   }
   return (
     <span
+      role="img"
       aria-label={name}
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white",

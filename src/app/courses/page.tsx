@@ -108,7 +108,7 @@ export default function CoursesCatalogPage() {
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((course) => {
             const modCount = modules.filter((m) => m.courseId === course._id).length;
-            const lesCount = lessons.filter((l) => l.courseId === course._id).length;
+            const lesCount = lessons.filter((l) => l.courseId === course._id && l.status !== "draft").length;
             // Visitors aren't signed in: only a student session can be "enrolled".
             const isEnrolled =
               role === "student" && isStudentEnrolledInCourse(activeStudent._id, course._id);
@@ -161,9 +161,11 @@ export default function CoursesCatalogPage() {
                       <span className="text-2xl font-extrabold text-teal-600">
                         {formatINR(course.offerPrice)}
                       </span>
-                      <span className="text-xs line-through text-slate-500 dark:text-slate-400">
-                        {formatINR(course.price)}
-                      </span>
+                      {course.price > course.offerPrice && (
+                        <span className="text-xs line-through text-slate-500 dark:text-slate-400">
+                          {formatINR(course.price)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -182,12 +184,12 @@ export default function CoursesCatalogPage() {
                     >
                       Open Course
                     </Link>
-                  ) : course.deliveryMode === "offline" ? (
+                  ) : course.deliveryMode === "offline" || role !== "student" ? (
                     <Link
                       href={`/register?program=${course._id}`}
                       className={`${buttonVariants()} flex-1`}
                     >
-                      Register (₹0 Fee)
+                      {course.deliveryMode === "offline" ? "Register (₹0 Fee)" : "Buy Now"}
                     </Link>
                   ) : (
                     <Button

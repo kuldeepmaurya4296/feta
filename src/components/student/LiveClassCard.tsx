@@ -34,7 +34,7 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
   }, []);
 
   const session = liveSessions
-    .filter((s) => s.courseId === courseId && liveSessionState(s, now) !== "ended")
+    .filter((s) => s.courseId === courseId && s.batchId === activeStudent.batchId && liveSessionState(s, now) !== "ended")
     .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
 
   if (!session) {

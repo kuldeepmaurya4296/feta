@@ -57,6 +57,7 @@ function MyCoursesContent() {
     getStudentAttendanceRate,
     getStudentCertificates,
     studentHasAttendance,
+    isModuleUnlockedForStudent,
     academy,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
@@ -78,7 +79,12 @@ function MyCoursesContent() {
               ? "in_progress"
               : "not_started";
           const nextLesson = lessons
-            .filter((l) => l.courseId === course._id && !activeStudent.completedLessonIds.includes(l._id))
+            .filter(
+              (l) =>
+                l.courseId === course._id &&
+                !activeStudent.completedLessonIds.includes(l._id) &&
+                isModuleUnlockedForStudent(l.moduleId, activeStudent._id).unlocked
+            )
             .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order)[0];
           const enrolledAt =
             enrollments.find((e) => e.studentId === activeStudent._id && e.courseId === course._id)?.enrolledAt ??

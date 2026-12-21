@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { CourseModule, UnlockRule } from "@/data";
+import { CourseModule, UnlockRule, nextOrder } from "@/data";
 
 /** "Days 8 – 30" → { start: 8, end: 30 }. A single "Day 5" gives start = end = 5. */
 export function parseDayRange(label: string): { start: number; end: number } {
@@ -96,19 +96,19 @@ export function ModuleForm({
     if (form.start < 1 || form.end < form.start) return toast.error("End day must be on or after the start day.");
     if (totalDays && form.end > totalDays) return toast.error(`This course has ${totalDays} days.`);
     if (overlap) return toast.error(`Days overlap with "${overlap.title}" (${overlap.dayRange}).`);
+    if (!(form.passingScore >= 1 && form.passingScore <= 100)) return toast.error("Pass mark must be between 1 and 100.");
     const patch = {
       title: form.title.trim(),
       description: form.description.trim() || "Module topics and hands-on tasks.",
       dayRange: dayRangeLabel(form.start, form.end),
       unlockRule: form.unlockRule,
-      passingScore: Number(form.passingScore) || 70,
+      passingScore: Number(form.passingScore),
     };
     if (module) {
       updateModule(module._id, patch);
       toast.success("Module updated");
     } else {
-      const prev = siblings[siblings.length - 1];
-      addModule({ ...patch, courseId, order: siblings.length + 1, prerequisiteModuleId: prev?._id });
+      addModule({ ...patch, courseId, order: nextOrder(siblings) });
       toast.success("Module added");
     }
     onOpenChange(false);
@@ -200,21 +200,19 @@ export function ModuleForm({
                 <option value="manual_locked">Admin unlocks</option>
               </Select>
             </div>
-            {form.unlockRule === "quiz_gated" && (
-              <div>
-                <label className={label} htmlFor="mf-pass">
-                  Pass mark (%)
-                </label>
-                <Input
-                  id="mf-pass"
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={form.passingScore}
-                  onChange={(e) => setForm({ ...form, passingScore: Number(e.target.value) })}
-                />
-              </div>
-            )}
+            <div>
+              <label className={label} htmlFor="mf-pass">
+                Pass mark for this module&apos;s quiz (%)
+              </label>
+              <Input
+                id="mf-pass"
+                type="number"
+                min={1}
+                max={100}
+                value={form.passingScore}
+                onChange={(e) => setForm({ ...form, passingScore: Number(e.target.value) })}
+              />
+            </div>
           </div>
           <p className="text-[11px] text-slate-500">{RULE_HELP[form.unlockRule]}</p>
           <Button type="submit" className="w-full">

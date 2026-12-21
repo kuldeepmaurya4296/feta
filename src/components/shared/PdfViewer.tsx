@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, FileText, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useDeadUpload } from "@/hooks/useDeadUpload";
 import { safeUrl } from "@/lib/utils";
 
 export function PdfViewer({
@@ -17,12 +18,18 @@ export function PdfViewer({
 
   const safePdfUrl = safeUrl(url || "", { allowBlob: true, allowRelative: true });
 
-  if (!safePdfUrl) {
+  const deadUpload = useDeadUpload(safePdfUrl);
+  // Browsers refuse to show PDFs in sandboxed frames, so only non-PDF pages (e.g. Drive previews) get one.
+  const isPdfFile = safePdfUrl.startsWith("blob:") || /\.pdf($|[?#])/i.test(safePdfUrl);
+
+  if (!safePdfUrl || deadUpload) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center dark:border-slate-700 dark:bg-slate-900/60">
         <FileText className="mb-3 h-10 w-10 text-slate-400" />
         <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          No PDF Workbook attached for this lesson
+          {deadUpload
+            ? "This PDF was uploaded for preview only and is no longer available"
+            : "No PDF Workbook attached for this lesson"}
         </p>
         <p className="mt-1 text-xs text-slate-500">
           Check the Reading Notes or Resources tab for additional study material.
@@ -90,7 +97,7 @@ export function PdfViewer({
         <iframe
           src={`${safePdfUrl}#toolbar=0`}
           title={title}
-          sandbox="allow-same-origin allow-scripts"
+          sandbox={isPdfFile ? undefined : "allow-same-origin allow-scripts"}
           className="h-full w-full origin-top-left transition-transform"
           style={{
             transform: `scale(${zoom / 100})`,

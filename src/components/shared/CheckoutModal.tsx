@@ -7,13 +7,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Course, PaymentMode, requiresAttendance } from "@/data";
+import { COUPONS, Course, ONLINE_PAYMENT_MODES, PaymentMode, requiresAttendance } from "@/data";
 import { useLMS } from "@/context/LMSContext";
 import { formatINR } from "@/lib/utils";
 import { toast } from "sonner";
-
-// Online checkout only — cash and part payments happen at the FETA centre.
-const paymentModes: PaymentMode[] = ["UPI", "Card", "Net Banking"];
 
 export function CheckoutModal({
   open,
@@ -36,25 +33,17 @@ export function CheckoutModal({
 
   if (!course) return null;
 
-  const basePrice = course.offerPrice || course.price;
+  const basePrice = course.offerPrice;
   const discountAmount = Math.round((basePrice * appliedDiscount) / 100);
   const finalAmount = Math.max(0, basePrice - discountAmount);
 
   const applyCoupon = () => {
     const code = coupon.trim().toUpperCase();
-    if (code === "FETA20") {
-      setAppliedDiscount(20);
-      setAppliedCode(code);
-      toast.success("Coupon FETA20 applied! 20% instant discount.");
-    } else if (code === "FAKHRI10") {
-      setAppliedDiscount(10);
-      setAppliedCode(code);
-      toast.success("Coupon FAKHRI10 applied! 10% instant discount.");
-    } else {
-      setAppliedDiscount(0);
-      setAppliedCode("");
-      toast.error("Try demo coupon: FETA20 or FAKHRI10");
-    }
+    const match = COUPONS.find((c) => c.code === code);
+    setAppliedDiscount(match?.percent ?? 0);
+    setAppliedCode(match?.code ?? "");
+    if (match) toast.success(`Coupon ${match.code} applied! ${match.percent}% instant discount.`);
+    else toast.error(code ? "This coupon code is not valid." : "Enter a coupon code first.");
   };
 
   const resetForm = () => {
@@ -80,7 +69,7 @@ export function CheckoutModal({
     });
     resetForm();
     onOpenChange(false);
-    onSuccess?.(payment.receiptNo);
+    onSuccess?.(payment?.receiptNo ?? "");
   };
 
   return (
@@ -97,7 +86,7 @@ export function CheckoutModal({
           <DialogDescription>
             Enrolling as <strong>{activeStudent.name}</strong> ({activeStudent.rollNo}) ·{" "}
             <Link
-              href="/register"
+              href={`/register?program=${course._id}`}
               onClick={() => onOpenChange(false)}
               className="font-semibold text-teal-600 hover:underline"
             >
@@ -128,7 +117,13 @@ export function CheckoutModal({
 
           <div>
             <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Promo / Coupon Code (Try <code className="text-teal-600">FETA20</code>)
+              Promo / Coupon Code
+              {COUPONS[0] && (
+                <>
+                  {" "}
+                  (Try <code className="text-teal-600">{COUPONS[0].code}</code>)
+                </>
+              )}
             </label>
             <div className="mt-1.5 flex gap-2">
               <div className="relative flex-1">
@@ -136,7 +131,7 @@ export function CheckoutModal({
                 <Input
                   value={coupon}
                   onChange={(e) => setCoupon(e.target.value)}
-                  placeholder="Enter FETA20"
+                  placeholder="Enter coupon code"
                   className="pl-9 uppercase"
                 />
               </div>
@@ -151,7 +146,7 @@ export function CheckoutModal({
               Select Payment Method
             </label>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {paymentModes.map((pm) => (
+              {ONLINE_PAYMENT_MODES.map(({ mode: pm }) => (
                 <button
                   key={pm}
                   type="button"
@@ -181,7 +176,7 @@ export function CheckoutModal({
           </div>
 
           <Button className="w-full" size="lg" onClick={() => setConfirmOpen(true)}>
-            Complete Purchase · {formatINR(finalAmount)}
+            {finalAmount === 0 ? "Enroll for Free" : `Complete Purchase · ${formatINR(finalAmount)}`}
           </Button>
         </div>
       </DialogContent>
@@ -190,8 +185,12 @@ export function CheckoutModal({
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Confirm Course Purchase?"
-        description={`Pay ${formatINR(finalAmount)} via ${mode} to unlock "${course.title}" for ${activeStudent.name}.`}
-        confirmLabel="Pay & Unlock"
+        description={
+          finalAmount === 0
+            ? `Add "${course.title}" to ${activeStudent.name}'s courses for free.`
+            : `Pay ${formatINR(finalAmount)} via ${mode} to unlock "${course.title}" for ${activeStudent.name}.`
+        }
+        confirmLabel={finalAmount === 0 ? "Enroll" : "Pay & Unlock"}
         onConfirm={() => {
           setConfirmOpen(false);
           handleCheckout();

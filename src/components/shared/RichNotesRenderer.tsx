@@ -59,6 +59,16 @@ export function RichNotesRenderer({ content }: { content: string }) {
             </h4>
           );
         }
+        if (line.startsWith("# ")) {
+          return (
+            <h2
+              key={i}
+              className="pt-2 text-xl font-extrabold tracking-tight text-slate-900 dark:text-white"
+            >
+              {line.slice(2)}
+            </h2>
+          );
+        }
         if (line.startsWith("## ")) {
           return (
             <h3

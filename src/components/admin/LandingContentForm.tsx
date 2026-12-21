@@ -46,6 +46,9 @@ export function LandingContentForm() {
     e.preventDefault();
     const options = clean(f.demoQuiz.options);
     if (options.length < 2) return toast.error("The demo quiz needs at least two answers.");
+    // Blank lines are dropped, so point at the same answer in the cleaned list.
+    const correctText = f.demoQuiz.options[f.demoQuiz.correctIndex]?.trim() ?? "";
+    const correctIndex = Math.max(0, options.indexOf(correctText));
     updateLanding({
       ...f,
       methodology: {
@@ -54,7 +57,7 @@ export function LandingContentForm() {
           .filter((p) => p.label.trim() || p.title.trim())
           .map((p) => ({ ...p, points: clean(p.points) })),
       },
-      demoQuiz: { ...f.demoQuiz, options, correctIndex: Math.min(f.demoQuiz.correctIndex, options.length - 1) },
+      demoQuiz: { ...f.demoQuiz, options, correctIndex },
       portals: { ...f.portals, studentPoints: clean(f.portals.studentPoints), adminPoints: clean(f.portals.adminPoints) },
       features: { ...f.features, items: f.features.items.filter((i) => i.title.trim()) },
       banner: { ...f.banner, points: clean(f.banner.points) },

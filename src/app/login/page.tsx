@@ -159,8 +159,12 @@ export default function LoginPage() {
                 <Input
                   type="password"
                   required
+                  placeholder="Enter your password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError("");
+                  }}
                   className="pl-9"
                 />
               </div>

@@ -208,6 +208,9 @@ export default function AdminAssessmentsPage() {
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
+              {eligibleStudents.length === 0 && (
+                <p className="text-xs text-slate-500">No students are enrolled in this course yet.</p>
+              )}
               {eligibleStudents.map((s) => {
                 const res = assessmentResults.find(
                   (r) => r.assessmentId === selectedAssessment._id && r.studentId === s._id

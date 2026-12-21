@@ -54,6 +54,13 @@ html {
   scroll-behavior: smooth;
 }
 
+@layer base {
+  /* Grid items may shrink below their content, so long titles truncate instead of widening the page on phones. */
+  .grid > * {
+    min-width: 0;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

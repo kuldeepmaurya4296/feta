@@ -33,7 +33,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
-import { getCourseFormat } from "@/data";
+import { getCourseFormat, seatsTaken } from "@/data";
 import { cn, formatDate, safeUrl } from "@/lib/utils";
 
 const TABS = [
@@ -93,7 +93,7 @@ function FacultyProfileContent() {
   const myCourses = getFacultyCourses(f._id);
   const myBatches = getFacultyBatches(f._id);
   const batchIds = new Set(myBatches.map((b) => b._id));
-  const myStudents = students.filter((s) => batchIds.has(s.batchId));
+  const myStudents = students.filter((s) => batchIds.has(s.batchId) && s.status === "active");
   const marked = attendance.filter((a) => a.markedBy === f._id);
   const reviewed = submissions.filter((s) => s.reviewedBy === f._id);
   const rates = myStudents.map((s) => getStudentAttendanceRate(s._id)).filter((r): r is number => r !== null);
@@ -323,7 +323,7 @@ function FacultyProfileContent() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{b.name}</p>
                       <p className="text-xs text-slate-500">
-                        {b.timing} · {students.filter((s) => s.batchId === b._id).length}/{b.capacity} students
+                        {b.timing} · {seatsTaken(students, b._id)}/{b.capacity} students
                       </p>
                     </div>
                     <Badge variant={b.status === "active" ? "success" : "secondary"}>{b.status}</Badge>

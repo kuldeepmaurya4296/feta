@@ -283,7 +283,7 @@ function FeesContent() {
           {history.length === 0 ? (
             <EmptyState icon={Receipt} title="No payments match" description="Try another tab or clear the filters." />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>

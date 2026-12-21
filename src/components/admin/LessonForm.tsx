@@ -11,7 +11,7 @@ import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { parseDayRange } from "@/components/admin/ModuleForm";
 import { useLMS } from "@/context/LMSContext";
-import { getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag } from "@/data";
+import { getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag, nextOrder } from "@/data";
 import { cn, safeUrl } from "@/lib/utils";
 
 const STEP_META: Record<LessonStepType, { label: string; icon: typeof Video; help: string }> = {
@@ -183,11 +183,11 @@ export function LessonForm({
       const moved = editing.moduleId !== form.moduleId;
       updateLesson(editing._id, {
         ...payload,
-        ...(moved ? { order: lessons.filter((l) => l.moduleId === form.moduleId).length + 1 } : {}),
+        ...(moved ? { order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) } : {}),
       });
       toast.success("Lesson saved");
     } else {
-      addLesson({ ...payload, courseId, order: lessons.filter((l) => l.moduleId === form.moduleId).length + 1 });
+      addLesson({ ...payload, courseId, order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) });
       toast.success(`Lesson added${form.status === "draft" ? " as a draft" : ""}`);
     }
     if (addNext) {

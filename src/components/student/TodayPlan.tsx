@@ -19,7 +19,7 @@ interface Task {
  * a quiz that is open but not passed, and practicals that need changes.
  */
 export function TodayPlan({ courses, classCourse, classDay }: { courses: Course[]; classCourse?: Course; classDay: number | null }) {
-  const { activeStudent, getCurriculumDay, lessons, quizzes, quizAttempts, submissions, isModuleUnlockedForStudent } = useLMS();
+  const { activeStudent, getCurriculumDay, lessons, quizzes, submissions, isModuleUnlockedForStudent, getQuizAccess } = useLMS();
   const done = new Set(activeStudent.completedLessonIds);
   const tasks: Task[] = [];
 
@@ -47,15 +47,16 @@ export function TodayPlan({ courses, classCourse, classDay }: { courses: Course[
         href: `/student/learn/${c._id}?lesson=${next._id}`,
       });
     }
-    const openQuiz = quizzes.find(
-      (q) =>
-        q.courseId === c._id &&
-        q.questions.length > 0 &&
-        isModuleUnlockedForStudent(q.moduleId, activeStudent._id).unlocked &&
-        !quizAttempts.some((a) => a.studentId === activeStudent._id && a.quizId === q._id && a.passed) &&
+    const openQuiz = quizzes.find((q) => {
+      if (q.courseId !== c._id) return false;
+      const access = getQuizAccess(activeStudent._id, q.moduleId);
+      return (
+        access.allowed &&
+        !access.passed &&
         // only once the module's lessons are done, so the quiz is the real next step
         lessons.filter((l) => l.moduleId === q.moduleId).every((l) => done.has(l._id))
-    );
+      );
+    });
     if (openQuiz) {
       tasks.push({
         key: `quiz-${openQuiz._id}`,

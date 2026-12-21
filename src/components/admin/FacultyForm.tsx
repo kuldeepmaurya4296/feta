@@ -49,7 +49,7 @@ const emptyForm = (): FormState => ({
   languages: ["Hindi", "English"],
   email: "",
   phone: "",
-  city: "Bhopal",
+  city: "",
   linkedinUrl: "",
   employmentType: "full_time",
   status: "active",
@@ -78,7 +78,7 @@ export function FacultyForm({
   faculty?: Faculty;
   onSaved?: (f: Faculty) => void;
 }) {
-  const { categories, faculty: allFaculty, addFaculty, updateFaculty } = useLMS();
+  const { academy, categories, faculty: allFaculty, addFaculty, updateFaculty } = useLMS();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [skillsText, setSkillsText] = useState("");
@@ -90,7 +90,7 @@ export function FacultyForm({
   if (key !== prevKey) {
     setPrevKey(key);
     if (key) {
-      const base = faculty ? { ...emptyForm(), ...faculty } : emptyForm();
+      const base = faculty ? { ...emptyForm(), ...faculty } : { ...emptyForm(), city: academy.city.split(",")[0] };
       setForm(base);
       setSkillsText(base.skills.join(", "));
       setLangText(base.languages.join(", "));

@@ -27,7 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { FAQItem, Reel, RoadmapStep } from "@/data";
+import { FAQItem, Reel, RoadmapStep, nextOrder } from "@/data";
 import { cn, parseVideoUrl, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -152,7 +152,7 @@ export default function AdminWebsiteContentPage() {
       gradient: gradients[0].value,
       thumbnailUrl: "",
       videoUrl: "https://www.youtube.com/watch?v=M7lc1UVf-VE",
-      order: reels.length + 1,
+      order: nextOrder(reels),
       published: true,
     });
     setReelModal(true);
@@ -185,7 +185,7 @@ export default function AdminWebsiteContentPage() {
       toast.error("Enter a valid http(s) or uploaded video URL.");
       return;
     }
-    if (reelForm.thumbnailUrl.trim() && !safeUrl(reelForm.thumbnailUrl, { allowBlob: true, allowRelative: true })) {
+    if (reelForm.thumbnailUrl.trim() && !safeUrl(reelForm.thumbnailUrl, { allowBlob: true, allowRelative: true, allowImageData: true })) {
       toast.error("Enter a valid http(s) or uploaded thumbnail URL.");
       return;
     }
@@ -657,7 +657,7 @@ export default function AdminWebsiteContentPage() {
                     question: "",
                     answer: "",
                     category: "Admissions & Fees",
-                    order: faqs.length + 1,
+                    order: nextOrder(faqs),
                     published: true,
                   });
                   setFaqModal(true);
@@ -758,7 +758,7 @@ export default function AdminWebsiteContentPage() {
                     title: "",
                     description: "",
                     tag: "Theory",
-                    order: roadmap.length + 1,
+                    order: nextOrder(roadmap),
                     published: true,
                   });
                   setRoadModal(true);

@@ -256,7 +256,7 @@ export default function AdminStudentsPage() {
         open={!!deleteTarget}
         onOpenChange={(v) => !v && setDeleteTarget(null)}
         title={`Remove ${deleteTarget?.name}?`}
-        description="This will remove the student from the directory."
+        description="Their fees, attendance, quiz results and certificates are deleted too. This can't be undone. To keep the record, set the status to Dropped instead."
         confirmLabel="Remove Student"
         destructive
         onConfirm={() => {

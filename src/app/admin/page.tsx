@@ -8,6 +8,7 @@ import {
   CalendarCheck,
   ClipboardCheck,
   CreditCard,
+  Mail,
   Megaphone,
   Users,
 } from "lucide-react";
@@ -29,8 +30,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { paymentStatus } from "@/data";
-import { formatINR, safeUrl } from "@/lib/utils";
+import { Enquiry, FORMAT_LABEL, getCourseFormat, paymentStatus } from "@/data";
+import { formatDate, formatINR, safeUrl } from "@/lib/utils";
 import { validateUrl } from "@/lib/validation";
 import { toast } from "sonner";
 
@@ -48,6 +49,9 @@ export default function AdminDashboardPage() {
     getStudentAttendanceRate,
     reviewSubmission,
     addAnnouncement,
+    enquiries,
+    updateEnquiry,
+    deleteEnquiry,
     academy,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
@@ -60,15 +64,20 @@ export default function AdminDashboardPage() {
   const students = activeFaculty ? allStudents.filter((s) => batchIdSet.has(s.batchId)) : allStudents;
   const studentIdSet = new Set(students.map((s) => s._id));
   const submissions = activeFaculty ? allSubmissions.filter((s) => studentIdSet.has(s.studentId)) : allSubmissions;
+  // The card shows what still needs a review; the full list is in the review queue.
+  const pendingSubmissions = submissions.filter((s) => s.status === "pending");
+  const publishedCourses = courses.filter((c) => c.published);
+  const newEnquiries = enquiries.filter((e) => e.status === "new").length;
 
   const [annOpen, setAnnOpen] = useState(false);
-  const [annForm, setAnnForm] = useState({
-    title: "",
-    message: "",
-    liveLink: "",
-    batchId: "all",
-    type: "live_class" as "live_class" | "notice" | "assignment",
-  });
+  // Trainers post to their own batches; academy-wide notices come from FETA Admin.
+  const blankNotice = { title: "", message: "", liveLink: "", batchId: activeFaculty ? "" : "all" };
+  const [annForm, setAnnForm] = useState(blankNotice);
+  const annBatchId = batches.some((b) => b._id === annForm.batchId)
+    ? annForm.batchId
+    : activeFaculty
+    ? batches[0]?._id ?? ""
+    : "all";
   const [reviewTarget, setReviewTarget] = useState<{
     id: string;
     studentName: string;
@@ -85,18 +94,13 @@ export default function AdminDashboardPage() {
   const totalCollected = fees
     .filter((f) => paymentStatus(f) === "success")
     .reduce((s, f) => s + f.amount, 0);
-  const totalExpected = students.reduce((s, st) => sumExpected(s, st), 0);
-  function sumExpected(acc: number, st: { totalFee: number }) {
-    return acc + st.totalFee;
-  }
-  const totalPending = Math.max(0, totalExpected - totalCollected);
   // Average only over students who have had at least one class marked.
   const markedRates = students
     .map((s) => getStudentAttendanceRate(s._id))
     .filter((r): r is number => r !== null);
   const avgAttendance = markedRates.length
     ? Math.round(markedRates.reduce((sum, r) => sum + r, 0) / markedRates.length)
-    : 0;
+    : null;
 
   const chartData = students.slice(0, 7).map((s) => {
     const fee = getStudentFeeSummary(s._id);
@@ -125,7 +129,9 @@ export default function AdminDashboardPage() {
       const fee = getStudentFeeSummary(s._id);
       return { student: s, paid: fee.paidFee, due: fee.pendingDue };
     })
-    .filter((item) => item.due > 0);
+    .filter((item) => item.due > 0)
+    .sort((a, b) => b.due - a.due);
+  const totalPending = dueStudents.reduce((sum, d) => sum + d.due, 0);
 
   const handleAddAnnouncement = (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,20 +146,20 @@ export default function AdminDashboardPage() {
         return;
       }
     }
+    if (!annBatchId) {
+      toast.error("You have no batch to post to yet.");
+      return;
+    }
+    const liveLink = annForm.liveLink.trim();
     addAnnouncement({
-      ...annForm,
       title: annForm.title.trim(),
       message: annForm.message.trim(),
-      liveLink: annForm.liveLink.trim(),
+      liveLink: liveLink || undefined,
+      batchId: annBatchId,
+      type: liveLink ? "live_class" : "notice",
     });
     setAnnOpen(false);
-    setAnnForm({
-      title: "",
-      message: "",
-      liveLink: "",
-      batchId: "all",
-      type: "live_class",
-    });
+    setAnnForm(blankNotice);
     toast.success("Announcement posted to Student Portal!");
   };
 
@@ -221,7 +227,7 @@ export default function AdminDashboardPage() {
           <StatCard
             index={2}
             title="Avg Attendance"
-            value={`${avgAttendance}%`}
+            value={avgAttendance === null ? "—" : `${avgAttendance}%`}
             subtitle={`${attNeed}%+ required for certificate`}
             icon={CalendarCheck}
             accent="navy"
@@ -229,8 +235,10 @@ export default function AdminDashboardPage() {
           <StatCard
             index={3}
             title="Published Courses"
-            value={courses.filter((c) => c.published).length}
-            subtitle={`${courses.filter((c) => c.deliveryMode === "offline").length} Offline · ${courses.filter((c) => c.deliveryMode === "online").length} Online`}
+            value={publishedCourses.length}
+            subtitle={(["offline", "live", "recorded"] as const)
+              .map((k) => `${publishedCourses.filter((c) => getCourseFormat(c) === k).length} ${FORMAT_LABEL[k].split(" ")[0]}`)
+              .join(" · ")}
             icon={BookOpen}
             accent="amber"
           />
@@ -290,18 +298,20 @@ export default function AdminDashboardPage() {
               <CardTitle className="flex items-center gap-2">
                 <AlertCircle className="h-4 w-4 text-amber-500" /> Pending Course Fees ({dueStudents.length})
               </CardTitle>
-              <Link
-                href="/admin/fees"
-                className={buttonVariants({ size: "sm", variant: "outline" })}
-              >
-                Manage Fees
-              </Link>
+              {!activeFaculty && (
+                <Link
+                  href="/admin/fees"
+                  className={buttonVariants({ size: "sm", variant: "outline" })}
+                >
+                  Manage Fees
+                </Link>
+              )}
             </CardHeader>
             <CardContent className="space-y-2.5">
               {dueStudents.length === 0 ? (
                 <p className="text-xs text-slate-500">All student fees are cleared!</p>
               ) : (
-                dueStudents.map(({ student, paid, due }) => (
+                dueStudents.slice(0, 6).map(({ student, paid, due }) => (
                   <div
                     key={student._id}
                     className="flex items-center justify-between rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
@@ -323,15 +333,29 @@ export default function AdminDashboardPage() {
                   </div>
                 ))
               )}
+              {dueStudents.length > 6 && (
+                <p className="text-xs text-slate-500">
+                  {dueStudents.length - 6} more{activeFaculty ? "." : " in Manage Fees."}
+                </p>
+              )}
             </CardContent>
           </Card>
 
           <Card className="lg:col-span-6">
-            <CardHeader>
-              <CardTitle>Practical Submissions & Latest Notice</CardTitle>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle>Practical Submissions &amp; Latest Notice</CardTitle>
+              <Link
+                href="/admin/practicals"
+                className={buttonVariants({ size: "sm", variant: "outline" })}
+              >
+                Review Queue
+              </Link>
             </CardHeader>
             <CardContent className="space-y-4">
-              {submissions.map((sub) => {
+              {pendingSubmissions.length === 0 && (
+                <p className="text-xs text-slate-500">No practicals waiting for review.</p>
+              )}
+              {pendingSubmissions.slice(0, 3).map((sub) => {
                 const st = students.find((s) => s._id === sub.studentId);
                 return (
                   <div
@@ -340,17 +364,7 @@ export default function AdminDashboardPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold">{st?.name || "Student"}</span>
-                      <Badge
-                        variant={
-                          sub.status === "approved"
-                            ? "success"
-                            : sub.status === "needs_revision"
-                            ? "destructive"
-                            : "warning"
-                        }
-                      >
-                        {sub.status}
-                      </Badge>
+                      <Badge variant="warning">pending</Badge>
                     </div>
                     <p className="mt-1 text-slate-500">{sub.notes}</p>
                     <div className="mt-2 flex items-center justify-between gap-2">
@@ -416,6 +430,65 @@ export default function AdminDashboardPage() {
               )}
             </CardContent>
           </Card>
+
+          {!activeFaculty && (
+            <Card className="lg:col-span-12">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Mail className="h-4 w-4 text-teal-600" /> Website Enquiries ({newEnquiries} new)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {enquiries.length === 0 && (
+                  <p className="text-xs text-slate-500">Messages from the Contact page appear here.</p>
+                )}
+                {enquiries.map((enq) => (
+                  <div
+                    key={enq._id}
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold">
+                        {enq.name} <span className="font-normal text-slate-500">· {formatDate(enq.createdAt)}</span>
+                      </p>
+                      <p className="text-slate-500">
+                        <a href={`tel:${enq.phone.replace(/[^\d+]/g, "")}`} className="font-semibold text-teal-600 hover:underline">
+                          {enq.phone}
+                        </a>
+                        {enq.email && ` · ${enq.email}`}
+                      </p>
+                      <p className="mt-1 break-words text-slate-600 dark:text-slate-300">{enq.message}</p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Select
+                        aria-label={`Status of enquiry from ${enq.name}`}
+                        value={enq.status}
+                        onChange={(e) => updateEnquiry(enq._id, e.target.value as Enquiry["status"])}
+                        className="h-8 w-32 text-xs"
+                      >
+                        <option value="new">New</option>
+                        <option value="contacted">Contacted</option>
+                        <option value="closed">Closed</option>
+                      </Select>
+                      {enq.status === "closed" && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-rose-600"
+                          onClick={() => {
+                            deleteEnquiry(enq._id);
+                            toast.success("Enquiry deleted");
+                          }}
+                        >
+                          Delete
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
 
@@ -454,10 +527,10 @@ export default function AdminDashboardPage() {
               <div>
                 <label className="text-xs font-semibold">Target Batch</label>
                 <Select
-                  value={annForm.batchId}
+                  value={annBatchId}
                   onChange={(e) => setAnnForm({ ...annForm, batchId: e.target.value })}
                 >
-                  <option value="all">All Batches</option>
+                  {!activeFaculty && <option value="all">All Batches</option>}
                   {batches.map((b) => (
                     <option key={b._id} value={b._id}>
                       {b.code}

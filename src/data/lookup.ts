@@ -1,12 +1,14 @@
-import {
+import type {
   Batch,
   Course,
   CourseFormat,
+  CourseModule,
   CourseSyllabus,
   CurriculumDay,
   FeePayment,
   LiveSession,
   LiveWatchLog,
+  Student,
 } from "./types";
 
 /**
@@ -91,6 +93,50 @@ export function getBatchDayNumber(
     cursor.setDate(cursor.getDate() + 1);
   }
   return Math.min(Math.max(classDays, 1), totalDays);
+}
+
+/** True when the batch meets on this date: after it starts, before it ends, not a Sunday or holiday. */
+export function isBatchClassDay(
+  batch: Pick<Batch, "startDate" | "endDate" | "holidays">,
+  date: Date = new Date()
+): boolean {
+  const iso = toISODate(date);
+  return (
+    iso >= batch.startDate &&
+    (!batch.endDate || iso <= batch.endDate) &&
+    date.getDay() !== 0 &&
+    !(batch.holidays ?? []).includes(iso)
+  );
+}
+
+/** Seats in use: only active students hold one (dropped, completed and inquiry students do not). */
+export function seatsTaken(students: Pick<Student, "batchId" | "status">[], batchId: string): number {
+  return students.filter((s) => s.batchId === batchId && s.status === "active").length;
+}
+
+/** Batches a new student can pick for a course: they teach it and have not finished. */
+export function openBatchesForCourse(batches: Batch[], courseId: string): Batch[] {
+  return batches.filter((b) => b.status !== "completed" && (b.assignedCourseIds ?? []).includes(courseId));
+}
+
+// ---------------------------------------------------------------------------
+// Module order — quiz and completion rules always look at the module just before.
+// ---------------------------------------------------------------------------
+export function previousModule(modules: CourseModule[], mod: CourseModule): CourseModule | undefined {
+  return modules
+    .filter((m) => m.courseId === mod.courseId && m._id !== mod._id && m.order < mod.order)
+    .sort((a, b) => b.order - a.order)[0];
+}
+
+export function nextModule(modules: CourseModule[], mod: CourseModule): CourseModule | undefined {
+  return modules
+    .filter((m) => m.courseId === mod.courseId && m._id !== mod._id && m.order > mod.order)
+    .sort((a, b) => a.order - b.order)[0];
+}
+
+/** Order for an item added at the end (highest + 1, so deleting items never causes repeats). */
+export function nextOrder(items: { order: number }[]): number {
+  return items.reduce((max, i) => Math.max(max, i.order), 0) + 1;
 }
 
 // ---------------------------------------------------------------------------

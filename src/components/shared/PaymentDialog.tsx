@@ -5,15 +5,14 @@ import { Building2, CheckCircle2, CreditCard, Loader2, ShieldCheck, Smartphone, 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
-import { Course, FeePayment, PaymentMode } from "@/data";
+import { Course, FeePayment, ONLINE_PAYMENT_MODES, PaymentMode } from "@/data";
 import { cn, formatINR } from "@/lib/utils";
 
-/** Students pay online only by these methods, and only the full remaining fee (cash/partial = at the centre). */
-const ONLINE_PAYMENT_MODES: { mode: PaymentMode; icon: typeof CreditCard; hint: string }[] = [
-  { mode: "UPI", icon: Smartphone, hint: "GPay, PhonePe, Paytm" },
-  { mode: "Card", icon: CreditCard, hint: "Debit or credit card" },
-  { mode: "Net Banking", icon: Building2, hint: "All major banks" },
-];
+const MODE_ICON: Partial<Record<PaymentMode, typeof CreditCard>> = {
+  UPI: Smartphone,
+  Card: CreditCard,
+  "Net Banking": Building2,
+};
 
 type Step = "review" | "method" | "processing" | "done";
 
@@ -117,7 +116,9 @@ export function PaymentDialog({
             <fieldset>
               <legend className="text-xs font-semibold text-slate-600 dark:text-slate-300">Payment method</legend>
               <div className="mt-2 grid gap-2">
-                {ONLINE_PAYMENT_MODES.map(({ mode: m, icon: Icon, hint }) => (
+                {ONLINE_PAYMENT_MODES.map(({ mode: m, hint }) => {
+                  const Icon = MODE_ICON[m] ?? CreditCard;
+                  return (
                   <label
                     key={m}
                     className={cn(
@@ -139,7 +140,8 @@ export function PaymentDialog({
                     <span className="flex-1 font-semibold">{m}</span>
                     <span className="text-xs text-slate-500">{hint}</span>
                   </label>
-                ))}
+                  );
+                })}
               </div>
             </fieldset>
             <label className="flex items-center gap-2 text-xs text-slate-500">

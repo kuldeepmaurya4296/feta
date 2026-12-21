@@ -1,6 +1,7 @@
 "use client";
 
 import { ExternalLink, Film } from "lucide-react";
+import { useDeadUpload } from "@/hooks/useDeadUpload";
 import { parseVideoUrl } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
@@ -15,12 +16,16 @@ export function UniversalVideoPlayer({
 }) {
   const parsed = parseVideoUrl(url);
 
-  if (!parsed.embedUrl) {
+  const deadUpload = useDeadUpload(parsed.embedUrl);
+
+  if (!parsed.embedUrl || deadUpload) {
     return (
       <div className="flex aspect-video flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-700 dark:bg-slate-900">
         <Film className="mb-2 h-10 w-10 text-slate-400" />
         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-          No video link attached to this lesson yet
+          {deadUpload
+            ? "This video was uploaded for preview only and is no longer available. Ask your trainer for the link."
+            : "No video link attached to this lesson yet"}
         </p>
       </div>
     );

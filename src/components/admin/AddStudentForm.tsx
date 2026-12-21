@@ -11,23 +11,31 @@ import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Avatar } from "@/components/shared/Avatar";
 import { FormatBadge } from "@/components/shared/CourseCard";
 import { useLMS } from "@/context/LMSContext";
-import { getCourseFormat, Student } from "@/data";
-import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
+import {
+  CURRENT_STATUS_OPTIONS,
+  GENDER_OPTIONS,
+  getCourseFormat,
+  openBatchesForCourse,
+  requiresAttendance,
+  seatsTaken,
+  Student,
+} from "@/data";
+import { findDuplicateStudent, validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 import { cn, formatINR } from "@/lib/utils";
 
 const STEPS = ["Personal", "Education & goal", "Guardian", "Course & batch"] as const;
 
-const blank = (courseId: string, batchId: string) => ({
+const blank = (courseId: string, batchId: string, city: string) => ({
   photoUrl: "",
   name: "",
   phone: "",
   email: "",
   dob: "",
-  gender: "Prefer not to say",
-  city: "Bhopal",
+  gender: GENDER_OPTIONS[GENDER_OPTIONS.length - 1],
+  city,
   address: "",
   education: "",
-  currentRole: "Student",
+  currentRole: CURRENT_STATUS_OPTIONS[0].value,
   careerGoal: "",
   guardianName: "",
   guardianPhone: "",
@@ -40,11 +48,19 @@ const blank = (courseId: string, batchId: string) => ({
  * becomes the student's due, and the first payment is taken from Fees afterwards.
  */
 export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { students, courses, batches, registerStudent } = useLMS();
+  const { academy, students, courses, batches, registerStudent } = useLMS();
+  const homeCity = academy.city.split(",")[0];
   const firstCourse = courses.find((c) => c.published) ?? courses[0];
-  const batchFor = (courseId: string) => batches.find((b) => (b.assignedCourseIds ?? []).includes(courseId));
+  // Classroom and live courses offer the open batches that teach them; recorded courses have none.
+  const batchesFor = (courseId: string) => {
+    const c = courses.find((x) => x._id === courseId);
+    return c && requiresAttendance(c) ? openBatchesForCourse(batches, courseId) : [];
+  };
+  const isFull = (b: (typeof batches)[number]) => seatsTaken(students, b._id) >= b.capacity;
+  const batchFor = (courseId: string) => batchesFor(courseId).find((b) => !isFull(b))?._id ?? "";
+  const firstForm = () => blank(firstCourse?._id ?? "", batchFor(firstCourse?._id ?? ""), homeCity);
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState(() => blank(firstCourse?._id ?? "", batchFor(firstCourse?._id ?? "")?._id ?? ""));
+  const [form, setForm] = useState(firstForm);
   const [done, setDone] = useState<{ student: Student; courseId: string } | null>(null);
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
@@ -52,7 +68,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
     if (open) {
       setStep(0);
       setDone(null);
-      setForm(blank(firstCourse?._id ?? "", batchFor(firstCourse?._id ?? "")?._id ?? batches[0]?._id ?? ""));
+      setForm(firstForm());
     }
   }
 
@@ -60,30 +76,19 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
   const course = courses.find((c) => c._id === form.courseId);
   const format = course ? getCourseFormat(course) : "offline";
   const batch = batches.find((b) => b._id === form.batchId);
-  const seatsTaken = students.filter((s) => s.batchId === form.batchId).length;
-  // Batches that teach the course come first.
-  const sortedBatches = [...batches].sort(
-    (a, b) =>
-      Number((b.assignedCourseIds ?? []).includes(form.courseId)) - Number((a.assignedCourseIds ?? []).includes(form.courseId))
-  );
+  const courseBatches = batchesFor(form.courseId);
 
   const stepError = (i: number): string | null => {
     if (i === 0) {
       const err = validateRequired(form.name, "Student name") || validateIndianPhone(form.phone) || validateEmail(form.email, false);
       if (err) return err;
-      const digits = form.phone.replace(/\D/g, "").slice(-10);
-      const dup = students.find(
-        (s) =>
-          s.phone.replace(/\D/g, "").slice(-10) === digits ||
-          (form.email.trim() && s.email.toLowerCase() === form.email.trim().toLowerCase())
-      );
+      const dup = findDuplicateStudent(students, form.phone, form.email);
       if (dup) return `Student already exists (${dup.rollNo} · ${dup.name}).`;
     }
     if (i === 2 && form.guardianPhone.trim()) return validateIndianPhone(form.guardianPhone);
     if (i === 3) {
       if (!form.courseId) return "Choose a course.";
-      if (!form.batchId) return "Choose a batch.";
-      if (batch && seatsTaken >= batch.capacity) return `${batch.name} is full (${batch.capacity}/${batch.capacity}).`;
+      if (batch && isFull(batch)) return `${batch.name} is full (${batch.capacity}/${batch.capacity}).`;
     }
     return null;
   };
@@ -157,7 +162,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                 onClick={() => {
                   setDone(null);
                   setStep(0);
-                  setForm(blank(form.courseId, form.batchId));
+                  setForm(blank(form.courseId, batchFor(form.courseId), homeCity));
                 }}
               >
                 <UserPlus className="h-4 w-4" /> Add another
@@ -233,9 +238,11 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                       Gender
                     </label>
                     <Select id="as-gender" value={form.gender} onChange={(e) => set("gender", e.target.value)}>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Prefer not to say">Prefer not to say</option>
+                      {GENDER_OPTIONS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
                     </Select>
                   </div>
                   <div>
@@ -272,10 +279,11 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     Currently
                   </label>
                   <Select id="as-role" value={form.currentRole} onChange={(e) => set("currentRole", e.target.value)}>
-                    <option value="Student">Student</option>
-                    <option value="Job Seeker">Job seeker</option>
-                    <option value="Working Professional">Working</option>
-                    <option value="Business Owner">Business owner</option>
+                    {CURRENT_STATUS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </Select>
                 </div>
                 <div className="sm:col-span-2">
@@ -320,7 +328,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     id="as-course"
                     value={form.courseId}
                     onChange={(e) =>
-                      setForm((f) => ({ ...f, courseId: e.target.value, batchId: batchFor(e.target.value)?._id ?? f.batchId }))
+                      setForm((f) => ({ ...f, courseId: e.target.value, batchId: batchFor(e.target.value) }))
                     }
                   >
                     {courses.map((c) => (
@@ -331,19 +339,27 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     ))}
                   </Select>
                 </div>
-                <div>
-                  <label className={label} htmlFor="as-batch">
-                    Batch
-                  </label>
-                  <Select id="as-batch" value={form.batchId} onChange={(e) => set("batchId", e.target.value)}>
-                    {sortedBatches.map((b) => (
-                      <option key={b._id} value={b._id}>
-                        {b.name} · {students.filter((s) => s.batchId === b._id).length}/{b.capacity}
-                        {(b.assignedCourseIds ?? []).includes(form.courseId) ? "" : " (other course)"}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
+                {course && requiresAttendance(course) && (
+                  <div>
+                    <label className={label} htmlFor="as-batch">
+                      Batch
+                    </label>
+                    <Select id="as-batch" value={form.batchId} onChange={(e) => set("batchId", e.target.value)}>
+                      <option value="">Assign later</option>
+                      {courseBatches.map((b) => (
+                        <option key={b._id} value={b._id} disabled={isFull(b)}>
+                          {b.name} · {seatsTaken(students, b._id)}/{b.capacity}
+                          {isFull(b) ? " (full)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                    {courseBatches.length === 0 && (
+                      <p className="mt-1 text-[11px] text-amber-600">
+                        No open batch teaches this course yet. Create one in Batches, then assign the student.
+                      </p>
+                    )}
+                  </div>
+                )}
                 {course && (
                   <div className="rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/50">
                     <div className="flex items-center gap-2">

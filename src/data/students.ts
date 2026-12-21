@@ -140,7 +140,7 @@ export const initialStudents: Student[] = [
   },
   {
     _id: "stu_07",
-    rollNo: "FETA-2027-007",
+    rollNo: "FETA-2026-007",
     name: "Sana Mirza",
     email: "sana.mirza@example.com",
     phone: "+91 98270 77890",

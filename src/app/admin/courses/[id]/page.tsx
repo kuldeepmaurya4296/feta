@@ -167,9 +167,11 @@ function CourseManagementContent() {
               </h1>
 
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {course.deliveryMode === "offline"
-                  ? "Offline Classroom: Supports ₹0 registration fee + pay later"
-                  : "Online Course: Full fee upfront for instant access"}{" "}
+                {getCourseFormat(course) === "offline"
+                  ? "Offline classroom: ₹0 registration, fee paid later"
+                  : getCourseFormat(course) === "live"
+                  ? "Live online classes in a batch: full fee upfront"
+                  : "Recorded: full fee upfront for instant access"}{" "}
                 · Price:{" "}
                 <strong className="text-teal-600">{formatINR(course.offerPrice)}</strong>
                 {" "}· {courseModules.length} Modules · {courseLessons.length} Lessons ·{" "}
@@ -530,8 +532,11 @@ function CourseManagementContent() {
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete "${course.title}"?`}
-        description="All modules and lessons inside this course will be removed."
+        description={`Its modules, lessons, quizzes and syllabus are deleted for good.${
+          enrolledStudents.length ? ` ${enrolledStudents.length} enrolled student(s) will lose access.` : ""
+        } To hide it from the website, use Unpublish instead.`}
         confirmLabel="Delete"
+        destructive
         onConfirm={() => {
           deleteCourse(course._id);
           toast.success("Course removed");

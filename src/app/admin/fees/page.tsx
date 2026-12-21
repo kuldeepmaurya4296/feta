@@ -15,12 +15,11 @@ import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { FeePayment, PaymentMode, paymentCategory, paymentChannel, paymentStatus } from "@/data";
+import { CENTRE_PAYMENT_MODES, FeePayment, PaymentMode, paymentCategory, paymentChannel, paymentStatus } from "@/data";
 import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
 import { toast } from "sonner";
 
 type FeeStatus = NonNullable<FeePayment["status"]>;
-const CENTRE_MODES: PaymentMode[] = ["Cash", "UPI", "Card", "Bank Transfer", "Net Banking"];
 const STATUS_VARIANT = { success: "success", pending: "warning", failed: "destructive", refunded: "secondary" } as const;
 const STATUS_LABEL = { success: "Paid", pending: "Pending", failed: "Failed", refunded: "Refunded" } as const;
 const PAGE_SIZE = 10;
@@ -97,7 +96,16 @@ function AdminFeesContent() {
     if (!editFee) return;
     const amount = Number(editForm.amount);
     if (!(amount > 0)) return toast.error("Amount must be more than ₹0.");
-    updateFeePayment(editFee._id, { ...editForm, amount, referenceId: editForm.referenceId.trim(), note: editForm.note.trim() });
+    if (!editForm.paidAt) return toast.error("Choose the payment date.");
+    if (editForm.status === "success" && editFee.courseId) {
+      // Room left on this course once this receipt itself is taken out.
+      const fee = getCourseFeeSummary(editFee.studentId, editFee.courseId);
+      const max = fee.netFee - (fee.paid - (paymentStatus(editFee) === "success" ? editFee.amount : 0));
+      if (amount > max) return toast.error(`Amount can't be more than ${formatINR(Math.max(0, max))} for this course.`);
+    }
+    // Keep the original time when the day has not changed.
+    const paidAt = editForm.paidAt === editFee.paidAt.slice(0, 10) ? editFee.paidAt : editForm.paidAt;
+    updateFeePayment(editFee._id, { ...editForm, paidAt, amount, referenceId: editForm.referenceId.trim(), note: editForm.note.trim() });
     toast.success(`Receipt ${editFee.receiptNo} updated`);
     setEditFee(null);
   };
@@ -333,7 +341,7 @@ function AdminFeesContent() {
             >
               <Download className="h-4 w-4" /> Export CSV
             </Button>
-            <Button onClick={() => openCollect(students[0]?._id ?? "")}>
+            <Button onClick={() => openCollect(dueRowsAll[0]?.student._id ?? students[0]?._id ?? "")}>
               <Plus className="h-4 w-4" /> Record Centre Payment
             </Button>
           </div>
@@ -387,7 +395,7 @@ function AdminFeesContent() {
               resultLabel={`${receipts.length} receipts`}
               selects={[
                 { key: "course", label: "Course", options: courseOptions },
-                { key: "mode", label: "Mode", options: CENTRE_MODES.map((m) => ({ value: m, label: m })) },
+                { key: "mode", label: "Mode", options: CENTRE_PAYMENT_MODES.map((m) => ({ value: m, label: m })) },
                 { key: "channel", label: "Paid via", options: [{ value: "online", label: "Online" }, { value: "centre", label: "Centre" }] },
                 { key: "status", label: "Status", options: Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label })) },
                 { key: "sort", label: "Sort", options: [{ value: "oldest", label: "Oldest first" }, { value: "amount_desc", label: "Highest amount" }] },
@@ -652,7 +660,7 @@ function AdminFeesContent() {
               <div>
                 <label htmlFor="fee-mode" className="text-xs font-semibold">Mode</label>
                 <Select id="fee-mode" value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value as PaymentMode })}>
-                  {CENTRE_MODES.map((m) => (
+                  {CENTRE_PAYMENT_MODES.map((m) => (
                     <option key={m} value={m}>{m}</option>
                   ))}
                 </Select>
@@ -718,7 +726,7 @@ function AdminFeesContent() {
                   value={editForm.mode}
                   onChange={(e) => setEditForm({ ...editForm, mode: e.target.value as PaymentMode })}
                 >
-                  {CENTRE_MODES.map((m) => (
+                  {CENTRE_PAYMENT_MODES.map((m) => (
                     <option key={m} value={m}>
                       {m}
                     </option>

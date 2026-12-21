@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
@@ -42,6 +42,9 @@ import {
   MethodologyTag,
   UnlockRule,
   getBatchDayNumber,
+  nextOrder,
+  requiresAttendance,
+  seatsTaken,
   toISODate,
 } from "@/data";
 import { formatDate, formatINR, safeUrl } from "@/lib/utils";
@@ -87,9 +90,12 @@ function BatchContentManager() {
   const [draftCourseIds, setDraftCourseIds] = useState<string[]>(assignedIds);
   const [manageCoursesOpen, setManageCoursesOpen] = useState(false);
 
+  // Recorded courses are self-paced, so they never belong to a batch.
+  const pickableCourses = courses.filter((c) => requiresAttendance(c) || assignedIds.includes(c._id));
   const hasCourseChanges =
-    draftCourseIds.length !== assignedIds.length ||
-    draftCourseIds.some((id) => !assignedIds.includes(id));
+    manageCoursesOpen &&
+    (draftCourseIds.length !== assignedIds.length ||
+    draftCourseIds.some((id) => !assignedIds.includes(id)));
 
   const assignedCourses = courses.filter((c) => assignedIds.includes(c._id));
   const primaryCourse = assignedCourses[0];
@@ -106,15 +112,16 @@ function BatchContentManager() {
     batchDay && primaryCourse
       ? getCurriculumDay(primaryCourse._id, batchDay)
       : undefined;
+  const batchStarted = attDate >= batch.startDate;
   const attMeta = {
     dayNumber: batchDay ?? undefined,
     topicTitle: dayTopic?.title,
   };
 
-  const batchStudents = useMemo(
-    () => students.filter((s) => s.batchId === batch._id),
-    [students, batch._id]
-  );
+  const batchStudents = students.filter((s) => s.batchId === batch._id);
+  // Only active students hold a seat and get attendance.
+  const activeStudents = batchStudents.filter((s) => s.status === "active");
+  const usedSeats = seatsTaken(students, batch._id);
 
   const batchNotices = announcements.filter(
     (a) => a.batchId === batch._id || a.batchId === "all"
@@ -202,9 +209,10 @@ function BatchContentManager() {
     liveLink: "",
   });
 
-  const selectedCourseMods = modules.filter(
-    (m) => m.courseId === lessonForm.courseId
-  );
+  const modulesOf = (courseId: string) =>
+    modules.filter((m) => m.courseId === courseId).sort((a, b) => a.order - b.order);
+  const selectedCourseMods = modulesOf(lessonForm.courseId);
+  const lessonMaxDay = getSyllabus(lessonForm.courseId)?.totalDays;
 
   const openEditCourseModal = (c: Course) => {
     setEditingCourse(c);
@@ -225,14 +233,22 @@ function BatchContentManager() {
       toast.error("Course title is required.");
       return;
     }
+    if (!(courseForm.price >= 0) || !(courseForm.offerPrice >= 0)) {
+      toast.error("Prices cannot be negative.");
+      return;
+    }
     if (courseForm.offerPrice > courseForm.price) {
       toast.error("Offer price cannot exceed MRP.");
       return;
     }
+    // "45 Days" also sets the program length used by the day plan.
+    const duration = courseForm.duration.trim();
+    const days = Number.parseInt(duration, 10);
     updateCourse(editingCourse._id, {
+      ...(duration !== editingCourse.duration && days > 0 ? { durationDays: days } : {}),
       title: courseForm.title.trim(),
       subtitle: courseForm.subtitle.trim(),
-      duration: courseForm.duration.trim(),
+      duration: duration || editingCourse.duration,
       price: Number(courseForm.price),
       offerPrice: Number(courseForm.offerPrice),
       badgeText: courseForm.badgeText.trim(),
@@ -251,6 +267,10 @@ function BatchContentManager() {
       toast.error("Day number must be at least 1 and duration cannot be negative.");
       return;
     }
+    if (lessonMaxDay && Number(lessonForm.dayNumber) > lessonMaxDay) {
+      toast.error(`This course runs for ${lessonMaxDay} days.`);
+      return;
+    }
     if (lessonForm.videoUrl.trim() && !safeUrl(lessonForm.videoUrl, { allowBlob: true, allowRelative: true })) {
       toast.error("Enter a valid http(s) or uploaded video URL.");
       return;
@@ -259,13 +279,10 @@ function BatchContentManager() {
       toast.error("Enter a valid http(s) or uploaded PDF URL.");
       return;
     }
-    const existingCount = lessons.filter(
-      (l) => l.moduleId === lessonForm.moduleId
-    ).length;
     addLesson({
       courseId: lessonForm.courseId,
       moduleId: lessonForm.moduleId,
-      order: existingCount + 1,
+      order: nextOrder(lessons.filter((l) => l.moduleId === lessonForm.moduleId)),
       dayNumber: Number(lessonForm.dayNumber),
       title: lessonForm.title.trim(),
       methodologyTag: lessonForm.methodologyTag,
@@ -274,17 +291,18 @@ function BatchContentManager() {
       pdfUrl: lessonForm.pdfUrl.trim() || undefined,
       content:
         lessonForm.content ||
-        `# ${lessonForm.title}\n\nClassroom & practical guide for ${batch.name}.`,
+        `# ${lessonForm.title.trim()}\n\nClassroom & practical guide.`,
       resources: [],
     });
     setLessonModal(false);
     setLessonForm({
       ...lessonForm,
       title: "",
+      videoUrl: "",
       pdfUrl: "",
       content: "",
     });
-    toast.success(`Added lesson to ${batch.code}!`);
+    toast.success("Lesson added to the course");
   };
 
   const handleAddNotice = (e: React.FormEvent) => {
@@ -315,7 +333,7 @@ function BatchContentManager() {
     setNoticeModal(true);
   };
 
-  const todayPresentCount = batchStudents.filter((s) => {
+  const todayPresentCount = activeStudents.filter((s) => {
     const rec = attendance.find(
       (a) => a.studentId === s._id && a.batchId === batch._id && a.date === attDate
     );
@@ -339,11 +357,11 @@ function BatchContentManager() {
                 <span className="font-mono text-xs font-bold text-teal-600">
                   {batch.code}
                 </span>
-                <Badge variant="success" className="uppercase">
+                <Badge variant={batch.status === "active" ? "success" : "secondary"} className="uppercase">
                   {batch.status}
                 </Badge>
                 <Badge variant="secondary">
-                  {batchStudents.length}/{batch.capacity} Seats
+                  {usedSeats}/{batch.capacity} Seats
                 </Badge>
                 {batchDay && syllabus && (
                   <Badge variant="default">
@@ -397,8 +415,7 @@ function BatchContentManager() {
                 size="sm"
                 onClick={() => {
                   const firstCourse = assignedCourses[0]?._id || courses[0]?._id || "";
-                  const firstMod =
-                    modules.find((m) => m.courseId === firstCourse)?._id || "";
+                  const firstMod = modulesOf(firstCourse)[0]?._id || "";
                   setLessonForm((f) => ({
                     ...f,
                     courseId: firstCourse,
@@ -421,7 +438,11 @@ function BatchContentManager() {
               Current Day Topic
             </p>
             <p className="mt-1 text-sm font-extrabold text-slate-900 dark:text-white truncate">
-              {batchDay && dayTopic ? `Day ${batchDay}: ${dayTopic.title}` : "Not started"}
+              {!batchStarted
+                ? `Starts ${formatDate(batch.startDate)}`
+                : batchDay
+                ? `Day ${batchDay}${dayTopic ? `: ${dayTopic.title}` : " · no topic planned"}`
+                : "No day plan"}
             </p>
             <p className="mt-0.5 text-[11px] text-teal-600">
               {syllabus ? `${syllabus.totalDays}-Day Program` : "Assign a course"}
@@ -432,10 +453,10 @@ function BatchContentManager() {
               Registered Students
             </p>
             <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
-              {batchStudents.length} <span className="text-sm font-semibold text-slate-400">/ {batch.capacity}</span>
+              {usedSeats} <span className="text-sm font-semibold text-slate-400">/ {batch.capacity}</span>
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              {Math.max(0, batch.capacity - batchStudents.length)} seats remaining
+              {Math.max(0, batch.capacity - usedSeats)} seats remaining
             </p>
           </div>
           {canEdit && (
@@ -459,7 +480,7 @@ function BatchContentManager() {
               {batchStats.avgAtt === null ? "—" : `${batchStats.avgAtt}%`}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              {todayPresentCount}/{batchStudents.length} marked on {attDate}
+              {todayPresentCount}/{activeStudents.length} present on {formatDate(attDate)}
             </p>
           </div>
         </div>
@@ -507,7 +528,11 @@ function BatchContentManager() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setManageCoursesOpen((v) => !v)}
+                onClick={() => {
+                  // Always start from what is saved now.
+                  setDraftCourseIds(assignedIds);
+                  setManageCoursesOpen((v) => !v);
+                }}
               >
                 {manageCoursesOpen ? "Hide Course Picker" : "Change Assigned Courses"}
               </Button>
@@ -542,9 +567,11 @@ function BatchContentManager() {
                             <span className="text-base font-extrabold text-teal-700 dark:text-teal-300">
                               {formatINR(course.offerPrice)}
                             </span>
-                            <span className="text-xs line-through text-slate-400">
-                              {formatINR(course.price)}
-                            </span>
+                            {course.price > course.offerPrice && (
+                              <span className="text-xs line-through text-slate-400">
+                                {formatINR(course.price)}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <h3 className="mt-2.5 text-base font-extrabold text-slate-900 dark:text-white">
@@ -584,7 +611,7 @@ function BatchContentManager() {
 
             {manageCoursesOpen && (
               <div className="grid gap-3 pt-3 border-t border-slate-100 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
-                {courses.map((c) => {
+                {pickableCourses.map((c) => {
                   const active = draftCourseIds.includes(c._id);
                   const wasSaved = assignedIds.includes(c._id);
                   const pendingChange = active !== wasSaved;
@@ -640,7 +667,11 @@ function BatchContentManager() {
                 Registered Students &amp; Attendance ({batchStudents.length})
               </CardTitle>
               <p className="mt-0.5 text-xs text-slate-500">
-                {isSunday || isHoliday ? (
+                {!batchStarted ? (
+                  <span className="font-semibold text-amber-600">
+                    This batch starts on {formatDate(batch.startDate)}. Pick a later date to mark attendance.
+                  </span>
+                ) : isSunday || isHoliday ? (
                   <span className="font-semibold text-amber-600">
                     {attDate} is a {isSunday ? "Sunday" : "Batch Holiday"}.
                   </span>
@@ -670,12 +701,12 @@ function BatchContentManager() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={batchStudents.length === 0}
+                disabled={activeStudents.length === 0 || !batchStarted}
                 onClick={() =>
                   setConfirmState({
                     open: true,
                     title: "Mark All Students Present?",
-                    description: `Mark all ${batchStudents.length} students in ${batch.code} as Present for ${attDate}.`,
+                    description: `Mark all ${activeStudents.length} active students in ${batch.code} as Present for ${attDate}.`,
                     confirmLabel: "Mark All Present",
                     destructive: false,
                     onConfirm: () => {
@@ -708,7 +739,7 @@ function BatchContentManager() {
                   disabled={!transferStudentId}
                   onClick={() => {
                     if (!transferStudentId) return;
-                    if (batchStudents.length >= batch.capacity) {
+                    if (usedSeats >= batch.capacity) {
                       toast.error(`${batch.code} is full (${batch.capacity} seats). Raise capacity in Edit Batch first.`);
                       return;
                     }
@@ -798,14 +829,20 @@ function BatchContentManager() {
                           </Badge>
                         </td>
                         <td className="py-3 pr-4">
-                          <AttendanceToggle
-                            id={`batch-${s._id}-${attDate}`}
-                            value={rec?.status}
-                            onChange={(status) => {
-                              setAttendanceStatus(s._id, batch._id, attDate, status, attMeta);
-                              toast.success(`${s.name} marked ${status} (${attDate})`);
-                            }}
-                          />
+                          {s.status !== "active" ? (
+                            <Badge variant="secondary">{s.status}</Badge>
+                          ) : batchStarted ? (
+                            <AttendanceToggle
+                              id={`batch-${s._id}-${attDate}`}
+                              value={rec?.status}
+                              onChange={(status) => {
+                                setAttendanceStatus(s._id, batch._id, attDate, status, attMeta);
+                                toast.success(`${s.name} marked ${status} (${attDate})`);
+                              }}
+                            />
+                          ) : (
+                            <span className="text-slate-400">Not started</span>
+                          )}
                         </td>
                         <td className="py-3 text-right">
                           <div className="inline-flex items-center gap-1">
@@ -927,7 +964,7 @@ function BatchContentManager() {
                                   className="h-8 w-44 text-xs"
                                 >
                                   <option value="open">Open Access</option>
-                                  <option value="quiz_gated">Quiz Gated</option>
+                                  <option value="quiz_gated">After Previous Quiz</option>
                                   <option value="completion_gated">Complete Prev Module</option>
                                   <option value="manual_locked">Manual Lock</option>
                                 </Select>
@@ -1158,6 +1195,7 @@ function BatchContentManager() {
                 <label className="text-xs font-semibold">MRP (₹)</label>
                 <Input
                   type="number"
+                  min={0}
                   value={courseForm.price}
                   onChange={(e) => setCourseForm({ ...courseForm, price: Number(e.target.value) })}
                 />
@@ -1166,6 +1204,7 @@ function BatchContentManager() {
                 <label className="text-xs font-semibold">Offer Price (₹)</label>
                 <Input
                   type="number"
+                  min={0}
                   value={courseForm.offerPrice}
                   onChange={(e) =>
                     setCourseForm({ ...courseForm, offerPrice: Number(e.target.value) })
@@ -1198,8 +1237,8 @@ function BatchContentManager() {
                 toast.error("Capacity must be at least 1 seat.");
                 return;
               }
-              if (cap < batchStudents.length) {
-                toast.error(`Capacity cannot be less than currently enrolled students (${batchStudents.length}).`);
+              if (cap < usedSeats) {
+                toast.error(`Capacity cannot be less than currently enrolled students (${usedSeats}).`);
                 return;
               }
               // `instructor` stays as display text, built from the assigned trainers.
@@ -1298,8 +1337,11 @@ function BatchContentManager() {
       <Dialog open={lessonModal} onOpenChange={setLessonModal}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Lesson to {batch.code}</DialogTitle>
+            <DialogTitle>Add Lesson</DialogTitle>
           </DialogHeader>
+          <p className="mb-3 text-xs text-slate-500">
+            Lessons belong to the course, so every batch of this course will see it.
+          </p>
           <form onSubmit={handleAddLesson} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Course</label>
@@ -1307,7 +1349,7 @@ function BatchContentManager() {
                 value={lessonForm.courseId}
                 onChange={(e) => {
                   const cid = e.target.value;
-                  const firstMod = modules.find((m) => m.courseId === cid)?._id || "";
+                  const firstMod = modulesOf(cid)[0]?._id || "";
                   setLessonForm({ ...lessonForm, courseId: cid, moduleId: firstMod });
                 }}
               >
@@ -1345,6 +1387,8 @@ function BatchContentManager() {
                 <label className="text-xs font-semibold">Day #</label>
                 <Input
                   type="number"
+                  min={1}
+                  max={lessonMaxDay}
                   value={lessonForm.dayNumber}
                   onChange={(e) =>
                     setLessonForm({ ...lessonForm, dayNumber: Number(e.target.value) })
@@ -1398,7 +1442,7 @@ function BatchContentManager() {
               />
             </div>
             <Button type="submit" className="w-full">
-              Add Lesson to Batch
+              Add Lesson to Course
             </Button>
           </form>
         </DialogContent>

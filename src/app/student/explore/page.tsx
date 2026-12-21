@@ -13,13 +13,12 @@ import { CategoryChips, FilterBar } from "@/components/shared/FilterBar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/shared/CategoryIcon";
 import { useLMS } from "@/context/LMSContext";
-import { Course } from "@/data";
+import { Course, PRICE_BUCKETS } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import {
   CatalogSort,
   FORMAT_OPTIONS,
   levelNames,
-  PRICE_BUCKETS,
   categoriesWithCounts,
   courseDurationDays,
   matchesCourseFilters,

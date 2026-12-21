@@ -33,7 +33,7 @@ import { useLMS } from "@/context/LMSContext";
 import type { CertificateCheck } from "@/context/LMSContext";
 import { Course, getBatchDayNumber, getCourseFormat, LessonResource, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { cn, formatINR, safeUrl } from "@/lib/utils";
+import { cn, formatDate, formatINR, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
 
@@ -60,7 +60,6 @@ function CourseDetailContent({ course }: { course: Course }) {
     modules,
     lessons,
     quizzes,
-    quizAttempts,
     assessments,
     assessmentResults,
     submissions,
@@ -72,6 +71,7 @@ function CourseDetailContent({ course }: { course: Course }) {
     getStudentAttendanceRate,
     getCertificateStatus,
     isModuleUnlockedForStudent,
+    getQuizAccess,
     issueCertificate,
     academy,
   } = useLMS();
@@ -94,8 +94,7 @@ function CourseDetailContent({ course }: { course: Course }) {
   const cert = getCertificateStatus(activeStudent._id, course._id);
 
   const batch = tracked
-    ? batches.find((b) => b._id === activeStudent.batchId && (b.assignedCourseIds ?? []).includes(course._id)) ??
-      batches.find((b) => b._id === activeStudent.batchId)
+    ? batches.find((b) => b._id === activeStudent.batchId && (b.assignedCourseIds ?? []).includes(course._id))
     : undefined;
   const classDay = batch && syllabus ? getBatchDayNumber(batch, syllabus.totalDays) : null;
   const attRate = tracked ? getStudentAttendanceRate(activeStudent._id, course._id) : null;
@@ -144,7 +143,7 @@ function CourseDetailContent({ course }: { course: Course }) {
     { value: "quizzes", label: "Quizzes & Assessments", count: courseQuizzes.length + courseAssessments.length },
     { value: "practicals", label: "Practicals", count: practicalLessons.length },
     ...(tracked ? [{ value: "attendance" as Tab, label: "Attendance" }] : []),
-    { value: "certificate", label: "Certificate" },
+    ...(cert.offered || cert.certificate ? [{ value: "certificate" as Tab, label: "Certificate" }] : []),
   ];
   const tab: Tab = tabs.some((t) => t.value === values.tab) ? (values.tab as Tab) : "overview";
   const lessonHref = (lessonId: string) => `/student/learn/${course._id}?lesson=${lessonId}`;
@@ -184,7 +183,7 @@ function CourseDetailContent({ course }: { course: Course }) {
                 icon={CalendarCheck}
                 label="Attendance"
                 value={attRate === null ? "—" : `${attRate}%`}
-                detail={batch ? `${batch.name}${classDay ? ` · Day ${classDay}` : ""}` : `${attNeed}%+ needed`}
+                detail={batch ? `${batch.name}${classDay ? ` · Day ${classDay}` : ""}` : "Batch not assigned yet"}
                 href={`/student/courses/${course._id}?tab=attendance`}
               />
             ) : (
@@ -201,9 +200,15 @@ function CourseDetailContent({ course }: { course: Course }) {
             <SummaryTile
               icon={Award}
               label="Certificate"
-              value={cert.certificate ? "Issued" : `${cert.metCount}/${cert.checks.length}`}
-              detail={cert.certificate ? cert.certificate.certificateNo : "conditions met"}
-              href={`/student/courses/${course._id}?tab=certificate`}
+              value={cert.certificate ? "Issued" : cert.offered ? `${cert.metCount}/${cert.checks.length}` : "Not offered"}
+              detail={
+                cert.certificate
+                  ? cert.certificate.certificateNo
+                  : cert.offered
+                  ? "conditions met"
+                  : "This course gives no certificate"
+              }
+              href={cert.offered || cert.certificate ? `/student/courses/${course._id}?tab=certificate` : undefined}
             />
           </div>
           {format === "live" && <LiveClassCard courseId={course._id} />}
@@ -218,8 +223,7 @@ function CourseDetailContent({ course }: { course: Course }) {
             const modLessons = courseLessons.filter((l) => l.moduleId === mod._id);
             const modDone = modLessons.filter((l) => done.has(l._id)).length;
             const pct = modLessons.length ? Math.round((modDone / modLessons.length) * 100) : 0;
-            const quiz = quizzes.find((q) => q.moduleId === mod._id && q.questions.length > 0);
-            const passed = quiz && quizAttempts.some((a) => a.studentId === activeStudent._id && a.quizId === quiz._id && a.passed);
+            const quiz = getQuizAccess(activeStudent._id, mod._id);
             return (
               <Card key={mod._id} className={cn(!lock.unlocked && "opacity-80")}>
                 <CardContent className="space-y-3 p-5">
@@ -270,14 +274,25 @@ function CourseDetailContent({ course }: { course: Course }) {
                           </li>
                         ))}
                       </ul>
-                      {quiz && (
-                        <Link
-                          href={`/student/quiz/${mod._id}`}
-                          className={buttonVariants({ size: "sm", variant: passed ? "outline" : "mint" })}
-                        >
-                          <HelpCircle className="h-3.5 w-3.5" /> {passed ? "Quiz passed · Retake" : "Take module quiz"}
-                        </Link>
-                      )}
+                      {quiz.quiz &&
+                        (quiz.allowed ? (
+                          <Link
+                            href={`/student/quiz/${mod._id}`}
+                            className={buttonVariants({ size: "sm", variant: quiz.passed ? "outline" : "mint" })}
+                          >
+                            <HelpCircle className="h-3.5 w-3.5" />{" "}
+                            {quiz.passed ? "Quiz passed · Retake" : quiz.attemptsUsed ? "Retry module quiz" : "Take module quiz"}
+                          </Link>
+                        ) : (
+                          <p className="flex items-center gap-1.5 text-xs text-slate-500">
+                            {quiz.passed ? (
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden />
+                            ) : (
+                              <Lock className="h-3.5 w-3.5 text-amber-500" aria-hidden />
+                            )}
+                            Module quiz: {quiz.reason}
+                          </p>
+                        ))}
                     </>
                   ) : (
                     <p className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs font-semibold text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
@@ -361,28 +376,30 @@ function CourseDetailContent({ course }: { course: Course }) {
             <CardContent className="space-y-2">
               {courseQuizzes.length === 0 && <p className="text-xs text-slate-500">No quizzes in this course.</p>}
               {courseQuizzes.map((q) => {
-                const attempts = quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === q._id);
-                const best = attempts.reduce((m, a) => Math.max(m, a.percentage), 0);
-                const passed = attempts.some((a) => a.passed);
-                const unlocked = lockOf.get(q.moduleId)?.unlocked;
+                const access = getQuizAccess(activeStudent._id, q.moduleId);
                 return (
                   <div key={q._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{q.title}</p>
                       <p className="text-xs text-slate-500">
                         {q.questions.length} questions · pass {q.passingScore}% ·{" "}
-                        {attempts.length ? `best ${best}% in ${attempts.length} attempt${attempts.length > 1 ? "s" : ""}` : "not attempted"}
+                        {access.attemptsUsed
+                          ? `best ${access.best}% in ${access.attemptsUsed} attempt${access.attemptsUsed > 1 ? "s" : ""}`
+                          : "not attempted"}
                       </p>
+                      {!access.allowed && !access.passed && (
+                        <p className="text-xs text-amber-700 dark:text-amber-300">{access.reason}</p>
+                      )}
                     </div>
-                    {passed ? (
+                    {access.passed ? (
                       <Badge variant="success">Passed</Badge>
-                    ) : !unlocked ? (
+                    ) : !access.allowed ? (
                       <Badge variant="secondary">
                         <Lock className="h-3 w-3" /> Locked
                       </Badge>
                     ) : (
                       <Link href={`/student/quiz/${q.moduleId}`} className={buttonVariants({ size: "sm" })}>
-                        {attempts.length ? "Retry" : "Start"}
+                        {access.attemptsUsed ? "Retry" : "Start"}
                       </Link>
                     )}
                   </div>
@@ -481,7 +498,7 @@ function CourseDetailContent({ course }: { course: Course }) {
             <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white text-sm dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
               {attRecords.slice(0, 10).map((a) => (
                 <li key={a._id} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="w-24 shrink-0 font-mono text-xs text-slate-500">{a.date}</span>
+                  <span className="w-24 shrink-0 text-xs text-slate-500">{formatDate(a.date)}</span>
                   <span className="min-w-0 flex-1 truncate text-xs">
                     {a.dayNumber ? `Day ${a.dayNumber}` : ""} {a.topicTitle ? `· ${a.topicTitle}` : ""}
                   </span>

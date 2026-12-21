@@ -61,11 +61,17 @@ export function MediaUploader({
       const res = await uploadMediaAsset(file, kind);
       onChange(res.url);
       setMeta({ name: res.fileName, size: res.sizeBytes });
-      toast.success(`${labelMap[kind]} ready for preview (${res.fileName})`);
-    } catch {
-      toast.error("Failed to load file preview");
+      if (res.url.startsWith("blob:")) {
+        toast.warning(`${labelMap[kind]} added for this visit only. Paste a link to keep it after a reload.`);
+      } else {
+        toast.success(`${labelMap[kind]} added (${res.fileName})`);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Could not read this file.");
     } finally {
       setUploading(false);
+      // Let the same file be picked again.
+      if (inputRef.current) inputRef.current.value = "";
     }
   };
 
@@ -109,7 +115,7 @@ export function MediaUploader({
 
       {mode === "url" ? (
         <Input
-          value={value}
+          value={value.startsWith("data:") ? "" : value}
           onChange={(e) => {
             if (value.startsWith("blob:")) URL.revokeObjectURL(value);
             setMeta(null);
@@ -146,7 +152,9 @@ export function MediaUploader({
                 : `Click to upload ${labelMap[kind]}`}
             </p>
             <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Local preview active · Vercel Blob adapter ready
+              {kind === "image"
+                ? "Saved in this browser"
+                : `Works until the page is reloaded. Use a link for a permanent ${labelMap[kind]}.`}
             </p>
           </button>
         </div>
@@ -156,10 +164,10 @@ export function MediaUploader({
       {value && (
         <div className="relative flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-3 min-w-0">
-            {kind === "image" && safeUrl(value, { allowBlob: true, allowRelative: true }) ? (
+            {kind === "image" && safeUrl(value, { allowBlob: true, allowRelative: true, allowImageData: true }) ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={safeUrl(value, { allowBlob: true, allowRelative: true })}
+                src={safeUrl(value, { allowBlob: true, allowRelative: true, allowImageData: true })}
                 alt={label}
                 className="h-12 w-16 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
               />
@@ -178,7 +186,7 @@ export function MediaUploader({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <Badge variant="secondary" className="text-[10px] uppercase">
-                  {value.startsWith("blob:") ? "Uploaded File" : "Linked URL"}
+                  {value.startsWith("blob:") ? "Until reload" : value.startsWith("data:") ? "Uploaded File" : "Linked URL"}
                 </Badge>
                 {meta && (
                   <span className="text-[10px] text-slate-400">
@@ -187,7 +195,7 @@ export function MediaUploader({
                 )}
               </div>
               <p className="mt-0.5 truncate text-[11px] font-medium text-slate-600 dark:text-slate-300 max-w-[260px]">
-                {meta ? meta.name : value}
+                {meta ? meta.name : value.startsWith("data:") ? "Uploaded image" : value}
               </p>
             </div>
           </div>

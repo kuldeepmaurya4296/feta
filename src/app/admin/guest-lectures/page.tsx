@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { toISODate } from "@/data";
+import { formatDate } from "@/lib/utils";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
 
@@ -40,9 +41,12 @@ export default function AdminGuestLecturesPage() {
   const guestLectures = activeFaculty
     ? allGuestLectures.filter((g) => batchIds.has(g.batchId))
     : allGuestLectures;
-  const supportTickets = activeFaculty
+  const scopedTickets = activeFaculty
     ? allSupportTickets.filter((t) => studentIds.has(t.studentId))
     : allSupportTickets;
+  // Unanswered requests first.
+  const ticketRank = { open: 0, scheduled: 1, resolved: 2 } as const;
+  const supportTickets = [...scopedTickets].sort((a, b) => ticketRank[a.status] - ticketRank[b.status]);
 
   const blankForm = () => ({
     courseId: batches[0]?.assignedCourseIds?.[0] ?? "",
@@ -85,7 +89,8 @@ export default function AdminGuestLecturesPage() {
 
   // The lecture belongs to the course the chosen batch teaches; its day must fit that course.
   const formBatch = batches.find((b) => b._id === form.batchId);
-  const formCourseId = formBatch?.assignedCourseIds?.[0] ?? form.courseId;
+  const batchCourseIds = formBatch?.assignedCourseIds ?? [];
+  const formCourseId = batchCourseIds.includes(form.courseId) ? form.courseId : batchCourseIds[0] ?? form.courseId;
   const maxDay = getSyllabus(formCourseId)?.totalDays ?? 90;
 
   const handleAddLecture = (e: React.FormEvent) => {
@@ -96,6 +101,7 @@ export default function AdminGuestLecturesPage() {
       speakerRole: validateRequired(form.speakerRole, "Speaker role"),
       dayNumber: validateNumberRange(Number(form.dayNumber), 1, maxDay, "Day number"),
       batchId: formBatch ? null : "Choose a batch",
+      scheduledDate: form.scheduledDate ? null : "Choose a date",
     };
     setErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) {
@@ -142,8 +148,13 @@ export default function AdminGuestLecturesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {guestLectures.length === 0 && (
+                <p className="text-xs text-slate-500">No guest lectures scheduled yet.</p>
+              )}
               {guestLectures.map((gl) => {
-                const batchStudents = students.filter((s) => s.batchId === gl.batchId);
+                const batchStudents = students.filter(
+                  (s) => s.batchId === gl.batchId && (s.status === "active" || gl.attendedStudentIds.includes(s._id))
+                );
                 return (
                   <div
                     key={gl._id}
@@ -154,7 +165,8 @@ export default function AdminGuestLecturesPage() {
                         <Badge variant="default" className="mb-1">Day {gl.dayNumber}</Badge>
                         <p className="text-sm font-bold text-slate-900 dark:text-white">{gl.title}</p>
                         <p className="text-slate-500">
-                          {gl.speakerName} ({gl.speakerRole}) · {gl.scheduledDate}
+                          {gl.speakerName} ({gl.speakerRole}) · {formatDate(gl.scheduledDate)} ·{" "}
+                          {allBatches.find((b) => b._id === gl.batchId)?.code ?? "No batch"}
                         </p>
                       </div>
                       <div className="flex gap-1">
@@ -174,6 +186,9 @@ export default function AdminGuestLecturesPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
+                      {batchStudents.length === 0 && (
+                        <p className="text-[11px] text-slate-500">No active students in this batch.</p>
+                      )}
                       {batchStudents.map((s) => {
                         const present = gl.attendedStudentIds.includes(s._id);
                         return (
@@ -209,6 +224,9 @@ export default function AdminGuestLecturesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              {supportTickets.length === 0 && (
+                <p className="text-xs text-slate-500">No support requests. Students raise them from Support.</p>
+              )}
               {supportTickets.map((t) => {
                 const st = students.find((s) => s._id === t.studentId);
                 return (
@@ -314,6 +332,7 @@ export default function AdminGuestLecturesPage() {
                   value={form.dayNumber}
                   onChange={(e) => setForm({ ...form, dayNumber: Number(e.target.value) })}
                 />
+                <FieldError message={errors.dayNumber} />
               </div>
               <div>
                 <label className="text-xs font-semibold">Date</label>
@@ -322,6 +341,7 @@ export default function AdminGuestLecturesPage() {
                   value={form.scheduledDate}
                   onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
                 />
+                <FieldError message={errors.scheduledDate} />
               </div>
               <div>
                 <label className="text-xs font-semibold">Batch</label>
@@ -333,6 +353,7 @@ export default function AdminGuestLecturesPage() {
                     <option key={b._id} value={b._id}>{b.code}</option>
                   ))}
                 </Select>
+                <FieldError message={errors.batchId} />
               </div>
             </div>
             <Button type="submit" className="w-full">{editingId ? "Save Changes" : "Schedule Lecture"}</Button>

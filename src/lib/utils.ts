@@ -33,10 +33,11 @@ interface ParsedVideo {
 /**
  * Validates that a URL uses an allowlisted protocol (https, http, optional blob, or relative path).
  * Returns "" for unsafe schemes like javascript: or data: or protocol-relative //.
+ * allowImageData also accepts uploaded pictures (data:image/png, jpeg, webp, gif) — for <img> only.
  */
 export function safeUrl(
   url: string,
-  opts: { allowRelative?: boolean; allowBlob?: boolean } = {}
+  opts: { allowRelative?: boolean; allowBlob?: boolean; allowImageData?: boolean } = {}
 ): string {
   const clean = (url || "").trim();
   if (!clean) return "";
@@ -44,6 +45,9 @@ export function safeUrl(
     return clean;
   }
   if (opts.allowBlob && clean.startsWith("blob:")) {
+    return clean;
+  }
+  if (opts.allowImageData && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(clean)) {
     return clean;
   }
   try {
@@ -161,6 +165,10 @@ export function getLessonSteps(lesson: {
     }
   }
 
+  // A lesson with no material yet still needs one step, or it could never be completed.
+  if (steps.length === 0) {
+    steps.push({ key: `${lesson._id}:notes`, type: "notes", label: "Reading & Resources" });
+  }
   return steps;
 }
 

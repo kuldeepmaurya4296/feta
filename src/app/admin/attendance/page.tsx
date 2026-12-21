@@ -37,7 +37,7 @@ export default function AdminAttendancePage() {
     : allBatches;
 
   const [viewMode, setViewMode] = useState<"daily" | "register">("daily");
-  const [rawBatchId, setBatchId] = useState(batches[0]?._id || "batch_feta_01");
+  const [rawBatchId, setBatchId] = useState(batches[0]?._id ?? "");
   const [date, setDate] = useState(() => toISODate(new Date()));
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
   const [historyStudent, setHistoryStudent] = useState<Student | null>(null);
@@ -57,13 +57,14 @@ export default function AdminAttendancePage() {
       : null;
   const dayTopic =
     batchDay && syllabus ? getCurriculumDay(primaryCourseId, batchDay) : undefined;
+  const batchStarted = Boolean(selectedBatch) && date >= (selectedBatch?.startDate ?? "");
   const attMeta = {
     dayNumber: batchDay ?? undefined,
     topicTitle: dayTopic?.title,
   };
 
   const batchStudents = useMemo(
-    () => students.filter((s) => s.batchId === batchId),
+    () => students.filter((s) => s.batchId === batchId && s.status === "active"),
     [students, batchId]
   );
 
@@ -71,6 +72,12 @@ export default function AdminAttendancePage() {
     () => attendance.filter((a) => a.batchId === batchId),
     [attendance, batchId]
   );
+
+  // The register also keeps students who finished, left or moved but have records here.
+  const registerStudents = useMemo(() => {
+    const withRecords = new Set(batchRecords.map((a) => a.studentId));
+    return students.filter((s) => (s.batchId === batchId && s.status === "active") || withRecords.has(s._id));
+  }, [students, batchId, batchRecords]);
 
   const allBatchDates = useMemo(
     () =>
@@ -138,7 +145,7 @@ export default function AdminAttendancePage() {
                   downloadCsv(
                     `feta-complete-attendance-${selectedBatch?.code || batchId}.csv`,
                     ["Roll No", "Student Name", ...orderedDates, "Present", "Late", "Absent", "Overall %"],
-                    batchStudents.map((s) => {
+                    registerStudents.map((s) => {
                       const recs = batchRecords.filter((r) => r.studentId === s._id);
                       const p = recs.filter((r) => r.status === "present").length;
                       const l = recs.filter((r) => r.status === "late").length;
@@ -181,14 +188,14 @@ export default function AdminAttendancePage() {
             </Button>
 
             {viewMode === "daily" && (
-              <Button onClick={() => setConfirmMarkAll(true)}>
+              <Button onClick={() => setConfirmMarkAll(true)} disabled={batchStudents.length === 0 || !batchStarted}>
                 <CheckCheck className="h-4 w-4" /> Mark All Present
               </Button>
             )}
           </div>
         </div>
 
-        {selectedBatch?.mode === "live" && <LiveSessionsPanel batchId={selectedBatch._id} />}
+        {selectedBatch?.mode === "live" && <LiveSessionsPanel key={selectedBatch._id} batchId={selectedBatch._id} />}
 
         {viewMode === "daily" ? (
           <Card>
@@ -198,7 +205,13 @@ export default function AdminAttendancePage() {
                   Showing {batchStudents.length} Students · {presentToday} Present on {date}
                 </CardTitle>
                 <p className="mt-1 text-xs text-slate-500">
-                  {isSunday || isHoliday ? (
+                  {!selectedBatch ? (
+                    "No batch to mark."
+                  ) : !batchStarted ? (
+                    <span className="font-semibold text-amber-600">
+                      This batch starts on {formatDate(selectedBatch.startDate)}. Pick a later date to mark attendance.
+                    </span>
+                  ) : isSunday || isHoliday ? (
                     <span className="font-semibold text-amber-600">
                       Note: {date} is a {isSunday ? "Sunday" : "Batch Holiday"}.
                     </span>
@@ -208,7 +221,7 @@ export default function AdminAttendancePage() {
                       {dayTopic ? ` · ${dayTopic.title}` : ""}
                     </span>
                   ) : (
-                    "Batch has not started yet on this date."
+                    "This batch's course has no day plan yet. Attendance can still be marked."
                   )}
                 </p>
               </div>
@@ -241,7 +254,7 @@ export default function AdminAttendancePage() {
             <CardContent className="space-y-3">
               {batchStudents.length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-500">
-                  No students assigned to this batch yet.
+                  No active students in this batch yet.
                 </p>
               ) : (
                 batchStudents.map((s) => {
@@ -278,14 +291,16 @@ export default function AdminAttendancePage() {
                         >
                           <Eye className="h-3.5 w-3.5" /> Full Log
                         </Button>
-                        <AttendanceToggle
-                          id={`${s._id}-${date}`}
-                          value={record?.status}
-                          onChange={(status) => {
-                            setAttendanceStatus(s._id, batchId, date, status, attMeta);
-                            toast.success(`${s.name} marked ${status}`);
-                          }}
-                        />
+                        {batchStarted && (
+                          <AttendanceToggle
+                            id={`${s._id}-${date}`}
+                            value={record?.status}
+                            onChange={(status) => {
+                              setAttendanceStatus(s._id, batchId, date, status, attMeta);
+                              toast.success(`${s.name} marked ${status}`);
+                            }}
+                          />
+                        )}
                       </div>
                     </div>
                   );
@@ -350,7 +365,7 @@ export default function AdminAttendancePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {batchStudents.map((s) => {
+                    {registerStudents.map((s) => {
                       const recs = batchRecords.filter((r) => r.studentId === s._id);
                       const p = recs.filter((r) => r.status === "present").length;
                       const l = recs.filter((r) => r.status === "late").length;

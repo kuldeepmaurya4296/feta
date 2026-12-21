@@ -13,42 +13,66 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
+import type { CourseModule } from "@/data";
 import { cn } from "@/lib/utils";
 
-function ModuleQuizArenaContent() {
+/** Card shown instead of the questions: locked, no attempts left, or no quiz. */
+function QuizNotice({
+  badge,
+  title,
+  text,
+  children,
+}: {
+  badge: string;
+  title: string;
+  text: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center space-y-4 dark:border-amber-900/60 dark:bg-slate-900">
+      <Badge variant="warning">{badge}</Badge>
+      <h1 className="text-xl font-extrabold">{title}</h1>
+      <p className="text-xs text-slate-500">{text}</p>
+      <div className="flex flex-wrap justify-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** Renders inside AppShell, so the saved browser state is already loaded here. */
+function QuizGuard() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const {
-    quizzes,
-    modules,
-    quizAttempts,
-    activeStudent,
-    submitQuizAttempt,
-    isStudentEnrolledInCourse,
-    isModuleUnlockedForStudent,
-    hydrated,
-  } = useLMS();
-  const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
-
-  // A quiz whose questions were all deleted counts as "no quiz yet".
-  const quiz = quizzes.find((q) => q.moduleId === params.moduleId && q.questions.length > 0);
+  const { modules, activeStudent, isStudentEnrolledInCourse } = useLMS();
   const mod = modules.find((m) => m._id === params.moduleId);
   const enrolled = mod ? isStudentEnrolledInCourse(activeStudent._id, mod.courseId) : false;
 
   // Quizzes belong to bought courses only; others go to the in-panel preview.
   useEffect(() => {
-    if (hydrated && mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
-  }, [hydrated, mod, enrolled, router]);
-  const priorAttemptsList = quiz
-    ? quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id)
-    : [];
-  const priorAttempts = priorAttemptsList.length;
-  const alreadyPassed = priorAttemptsList.some((a) => a.passed);
-  const attemptsExhausted =
-    Boolean(quiz?.maxAttempts) &&
-    priorAttempts >= (quiz?.maxAttempts || 3) &&
-    !alreadyPassed;
+    if (mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
+  }, [mod, enrolled, router]);
 
+  if (!mod) {
+    return (
+      <QuizNotice badge="Not found" title="Quiz not found" text="This module doesn't exist or was removed.">
+        <Link href="/student/courses" className={buttonVariants({ size: "sm" })}>
+          Back to My Courses
+        </Link>
+      </QuizNotice>
+    );
+  }
+  if (!enrolled) return <p className="p-8 text-sm text-slate-500">Opening course preview…</p>;
+  return <QuizArena key={`${mod._id}-${activeStudent._id}`} mod={mod} />;
+}
+
+function QuizArena({ mod }: { mod: CourseModule }) {
+  const router = useRouter();
+  const { activeStudent, submitQuizAttempt, getQuizAccess } = useLMS();
+  const access = getQuizAccess(activeStudent._id, mod._id);
+  const quiz = access.quiz;
+
+  const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
+  // The clock runs only after the student presses Start.
+  const [started, setStarted] = useState(false);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<number[]>([]);
   const [result, setResult] = useState<{
@@ -59,26 +83,24 @@ function ModuleQuizArenaContent() {
     unlockedTitle?: string;
   } | null>(null);
   const [celebrateOpen, setCelebrateOpen] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(
-    (quiz?.timeLimitMinutes || 10) * 60
-  );
-  // Saved data loads after the first render: restart the clock once the real quiz settings are known.
-  const timerKey = hydrated && quiz ? `${quiz._id}:${quiz.timeLimitMinutes}` : null;
-  const [prevTimerKey, setPrevTimerKey] = useState<string | null>(null);
-  if (timerKey !== prevTimerKey) {
-    setPrevTimerKey(timerKey);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  const startQuiz = () => {
+    setStep(0);
+    setAnswers([]);
+    setResult(null);
     setSecondsLeft((quiz?.timeLimitMinutes || 10) * 60);
-  }
-  const moduleLock = mod ? isModuleUnlockedForStudent(mod._id, activeStudent._id) : undefined;
-  const locked = Boolean(moduleLock && !moduleLock.unlocked);
+    setStarted(true);
+  };
 
   const handleFinish = () => {
     if (!quiz) return;
-    const { attempt, unlockedNextModule } = submitQuizAttempt(
-      activeStudent._id,
-      quiz._id,
-      answers
-    );
+    const { attempt, unlockedNextModule } = submitQuizAttempt(activeStudent._id, quiz._id, answers);
+    setStarted(false);
+    if (!attempt) {
+      toast.error("This quiz can't be submitted right now.");
+      return;
+    }
     setResult({
       passed: attempt.passed,
       percentage: attempt.percentage,
@@ -94,7 +116,6 @@ function ModuleQuizArenaContent() {
     }
   };
 
-  const timerRunning = Boolean(hydrated && quiz && enrolled && !locked && !attemptsExhausted && !result);
   const finishRef = useRef(handleFinish);
   useEffect(() => {
     finishRef.current = handleFinish;
@@ -102,83 +123,106 @@ function ModuleQuizArenaContent() {
   // One tick per second. Time up submits once, from the timeout (never inside a state updater,
   // which React may run twice).
   useEffect(() => {
-    if (!timerRunning) return;
+    if (!started) return;
     const t = setTimeout(() => {
       if (secondsLeft <= 1) {
         setSecondsLeft(0);
         setConfirmQuizOpen(false);
+        toast.info("Time is up. Your answers were submitted.");
         finishRef.current();
       } else {
         setSecondsLeft(secondsLeft - 1);
       }
     }, 1000);
     return () => clearTimeout(t);
-  }, [timerRunning, secondsLeft]);
+  }, [started, secondsLeft]);
 
-  if (!quiz || !mod) {
+  const pathHref = `/student/courses/${mod.courseId}?tab=path`;
+  const backLink = (
+    <Link href={pathHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+      Back to Roadmap
+    </Link>
+  );
+
+  if (!quiz) {
     return (
-      <AppShell portal="student">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-          <p className="font-bold">No quiz configured for this module yet.</p>
-          <Link href="/student/courses" className={`${buttonVariants()} mt-4`}>
-            Back to My Courses
+      <QuizNotice badge="No quiz" title={mod.title} text="No quiz configured for this module yet.">
+        {backLink}
+      </QuizNotice>
+    );
+  }
+
+  if (!access.allowed && !started && !result) {
+    if (access.blockedBy === "attempts") {
+      return (
+        <QuizNotice
+          badge={`${access.attemptsUsed} of ${quiz.maxAttempts} attempts used`}
+          title={access.passed ? "Quiz passed" : "No attempts left"}
+          text={
+            access.passed
+              ? `Your best score in "${quiz.title}" is ${access.best}%.`
+              : `Your best score in "${quiz.title}" is ${access.best}% (pass mark ${quiz.passingScore}%). Ask your trainer to open another attempt.`
+          }
+        >
+          {!access.passed && (
+            <Link href={`/student/support?course=${mod.courseId}`} className={buttonVariants({ size: "sm" })}>
+              Ask for another attempt
+            </Link>
+          )}
+          {backLink}
+        </QuizNotice>
+      );
+    }
+    return (
+      <QuizNotice badge="Quiz locked" title={quiz.title} text={access.reason}>
+        {access.blockedBy === "lessons" && (
+          <Link href={`/student/learn/${mod.courseId}`} className={buttonVariants({ size: "sm" })}>
+            Continue lessons
           </Link>
-        </div>
-      </AppShell>
+        )}
+        {backLink}
+      </QuizNotice>
     );
   }
 
-  if (!enrolled) {
+  if (!started && !result) {
+    const facts = [
+      { label: "Questions", value: String(quiz.questions.length) },
+      { label: "Time limit", value: `${quiz.timeLimitMinutes || 10} min` },
+      { label: "Pass mark", value: `${quiz.passingScore}%` },
+      { label: "Attempts left", value: access.attemptsLeft === null ? "Unlimited" : String(access.attemptsLeft) },
+    ];
     return (
-      <AppShell portal="student">
-        <p className="p-8 text-sm text-slate-500">Opening course preview…</p>
-      </AppShell>
-    );
-  }
-
-  if (locked && !result) {
-    return (
-      <AppShell portal="student">
-        <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center space-y-4 dark:border-amber-900/60 dark:bg-slate-900">
-          <Badge variant="warning">Module locked</Badge>
-          <h1 className="text-xl font-extrabold">{mod.title}</h1>
-          <p className="text-xs text-slate-500">{moduleLock?.reason}</p>
-          <Link
-            href={`/student/courses/${mod.courseId}?tab=path`}
-            className={buttonVariants({ size: "sm", variant: "outline" })}
-          >
-            Back to Roadmap
-          </Link>
-        </div>
-      </AppShell>
-    );
-  }
-
-  if (attemptsExhausted && !result) {
-    return (
-      <AppShell portal="student">
-        <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-white p-8 text-center space-y-4 dark:border-amber-900/60 dark:bg-slate-900">
-          <Badge variant="warning">Attempt Limit Reached ({priorAttempts}/{quiz.maxAttempts})</Badge>
-          <h1 className="text-xl font-extrabold">Quiz Attempts Exhausted</h1>
-          <p className="text-xs text-slate-500">
-            You have used all {quiz.maxAttempts} attempts for <strong>{quiz.title}</strong>. Reach out to your FETA mentor or submit a Support request for a module unlock / re-attempt.
+      <div className="mx-auto max-w-2xl space-y-6">
+        <Link href={pathHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          <ArrowLeft className="h-4 w-4" /> Back to Roadmap
+        </Link>
+        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs font-bold uppercase tracking-wider text-teal-600">{mod.title}</p>
+          <h1 className="mt-1 text-2xl font-extrabold">{quiz.title}</h1>
+          <p className="mt-1 text-xs text-slate-500">{quiz.description}</p>
+          <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {facts.map((f) => (
+              <div key={f.label} className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+                <dt className="text-xs text-slate-500">{f.label}</dt>
+                <dd className="mt-0.5 font-extrabold">{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-xs text-slate-500">
+            {access.best !== null && `Your best score so far is ${access.best}%${access.passed ? " (passed)" : ""}. `}
+            The timer starts when you press Start. When time runs out, your answers are submitted as they are.
           </p>
-          <div className="flex justify-center gap-2">
-            <Link href="/student/support" className={buttonVariants({ size: "sm" })}>
-              Request Mentor Support
-            </Link>
-            <Link
-              href={`/student/courses/${quiz.courseId}?tab=path`}
-              className={buttonVariants({ size: "sm", variant: "outline" })}
-            >
-              Back to Roadmap
-            </Link>
-          </div>
+          <Button size="lg" className="mt-6 w-full sm:w-auto" onClick={startQuiz}>
+            <Clock className="h-4 w-4" /> {access.attemptsUsed > 0 ? "Start new attempt" : "Start quiz"}
+          </Button>
         </div>
-      </AppShell>
+      </div>
     );
   }
 
+  // Answers stay hidden while the student can still retry a failed quiz.
+  const showAnswers = Boolean(result?.passed || access.passed || !access.allowed);
   const question = quiz.questions[step];
   const progressPct = Math.round(((step + 1) / quiz.questions.length) * 100);
 
@@ -188,24 +232,14 @@ function ModuleQuizArenaContent() {
     setAnswers(next);
   };
 
-  const resetQuiz = () => {
-    setStep(0);
-    setAnswers([]);
-    setResult(null);
-    setSecondsLeft((quiz.timeLimitMinutes || 10) * 60);
-  };
-
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
 
   return (
-    <AppShell portal="student">
+    <>
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
-          <Link
-            href={`/student/courses/${mod.courseId}?tab=path`}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
+          <Link href={pathHref} className={buttonVariants({ variant: "ghost", size: "sm" })}>
             <ArrowLeft className="h-4 w-4" /> Back to Roadmap
           </Link>
           <div className="flex items-center gap-2">
@@ -318,8 +352,13 @@ function ModuleQuizArenaContent() {
               {/* Question-by-Question Answer Review */}
               <div className="mt-4 space-y-2.5 text-left">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Answer Review & Explanations
+                  Answer Review
                 </p>
+                {!showAnswers && (
+                  <p className="text-xs text-slate-500">
+                    Correct answers and explanations open once you pass or use all your attempts.
+                  </p>
+                )}
                 {quiz.questions.map((q, idx) => {
                   const chosen = answers[idx];
                   const isRight = chosen === q.correctIndex;
@@ -340,7 +379,7 @@ function ModuleQuizArenaContent() {
                         <span className={isRight ? "font-bold text-emerald-700" : "font-bold text-rose-600"}>
                           {q.options[chosen] ?? "Skipped"}
                         </span>
-                        {!isRight && (
+                        {!isRight && showAnswers && (
                           <>
                             {" "}· Correct:{" "}
                             <span className="font-bold text-emerald-700">
@@ -349,21 +388,19 @@ function ModuleQuizArenaContent() {
                           </>
                         )}
                       </p>
-                      <p className="mt-1 text-slate-500 dark:text-slate-400">
-                        {q.explanation}
-                      </p>
+                      {showAnswers && <p className="mt-1 text-slate-500 dark:text-slate-400">{q.explanation}</p>}
                     </div>
                   );
                 })}
               </div>
 
               <div className="flex justify-center gap-3 pt-2">
-                {!attemptsExhausted && (
-                  <Button variant="outline" onClick={resetQuiz}>
+                {access.allowed && (
+                  <Button variant="outline" onClick={() => setResult(null)}>
                     <RotateCcw className="h-4 w-4" /> Retry Quiz
                   </Button>
                 )}
-                <Link href={`/student/courses/${mod.courseId}?tab=path`} className={buttonVariants()}>
+                <Link href={pathHref} className={buttonVariants()}>
                   Go to Module Roadmap
                 </Link>
               </div>
@@ -391,21 +428,23 @@ function ModuleQuizArenaContent() {
         open={confirmQuizOpen}
         onOpenChange={setConfirmQuizOpen}
         title="Submit Module Quiz?"
-        description={`You have answered ${answers.filter((a) => a !== undefined).length} of ${quiz.questions.length} questions (Attempt #${priorAttempts + 1}${quiz.maxAttempts ? ` of ${quiz.maxAttempts}` : ""}).`}
+        description={`You have answered ${answers.filter((a) => a !== undefined).length} of ${quiz.questions.length} questions (Attempt #${access.attemptsUsed + 1}${quiz.maxAttempts ? ` of ${quiz.maxAttempts}` : ""}).`}
         confirmLabel="Submit Answers"
         onConfirm={() => {
           setConfirmQuizOpen(false);
           handleFinish();
         }}
       />
-    </AppShell>
+    </>
   );
 }
 
 export default function ModuleQuizArenaPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading quiz...</div>}>
-      <ModuleQuizArenaContent />
-    </Suspense>
+    <AppShell portal="student">
+      <Suspense fallback={null}>
+        <QuizGuard />
+      </Suspense>
+    </AppShell>
   );
 }

@@ -65,7 +65,6 @@ export interface Course {
   language?: string;
   prerequisites?: string[];
   targetAudience?: string[];
-  maxSeats?: number;
   /** Certificate on completion (default on). */
   certificateEnabled?: boolean;
   /** Show the theory / practical / live split on public and student pages. */
@@ -89,8 +88,8 @@ export interface CourseModule {
   description: string;
   dayRange: string;
   unlockRule: UnlockRule;
-  prerequisiteModuleId?: string;
-  passingScore: number; // percentage required if quiz_gated
+  /** Pass mark of this module's quiz (kept equal to Quiz.passingScore by the store). */
+  passingScore: number;
   createdAt: string;
 }
 
@@ -507,6 +506,23 @@ export interface CourseLevelItem {
   name: string;
   description: string;
   order: number;
+}
+
+/** Message sent from the public Contact page; handled in Admin → Dashboard. */
+export interface Enquiry {
+  _id: string;
+  name: string;
+  phone: string;
+  email: string;
+  message: string;
+  status: "new" | "contacted" | "closed";
+  createdAt: string;
+}
+
+/** Discount code accepted at checkout. */
+export interface Coupon {
+  code: string;
+  percent: number;
 }
 
 /** Fee reminder sent from Admin → Fees (WhatsApp link). */

@@ -44,7 +44,7 @@ function FacultyContent() {
 
   const studentsTaught = (f: Faculty) => {
     const batchIds = new Set(getFacultyBatches(f._id).map((b) => b._id));
-    return students.filter((s) => batchIds.has(s.batchId)).length;
+    return students.filter((s) => batchIds.has(s.batchId) && s.status === "active").length;
   };
 
   const categoryItems = [...categories]
