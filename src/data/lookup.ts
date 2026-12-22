@@ -5,6 +5,7 @@ import type {
   CourseModule,
   CourseSyllabus,
   CurriculumDay,
+  Enrollment,
   FeePayment,
   LiveSession,
   LiveWatchLog,
@@ -114,9 +115,34 @@ export function seatsTaken(students: Pick<Student, "batchId" | "status">[], batc
   return students.filter((s) => s.batchId === batchId && s.status === "active").length;
 }
 
+/** False for classes held before the student took the course: they can't be absent from those. */
+export function enrolledByDate(
+  student: Pick<Student, "_id" | "joinedAt">,
+  enrollments: Pick<Enrollment, "studentId" | "courseId" | "enrolledAt">[],
+  courseId: string,
+  date: string
+): boolean {
+  const enrolment = enrollments.find((e) => e.studentId === student._id && e.courseId === courseId);
+  return (enrolment ? toISODate(new Date(enrolment.enrolledAt)) : student.joinedAt.slice(0, 10)) <= date;
+}
+
 /** Batches a new student can pick for a course: they teach it and have not finished. */
 export function openBatchesForCourse(batches: Batch[], courseId: string): Batch[] {
   return batches.filter((b) => b.status !== "completed" && (b.assignedCourseIds ?? []).includes(courseId));
+}
+
+/**
+ * Offline and live courses the student joined that no batch teaches them yet.
+ * Buying online does not pick a batch, so the centre has to assign one.
+ */
+export function coursesWaitingForBatch(
+  student: Pick<Student, "batchId" | "status">,
+  studentCourses: Course[],
+  batches: Pick<Batch, "_id" | "assignedCourseIds">[]
+): Course[] {
+  if (student.status !== "active" && student.status !== "inquiry") return [];
+  const taught = batches.find((b) => b._id === student.batchId)?.assignedCourseIds ?? [];
+  return studentCourses.filter((c) => requiresAttendance(c) && !taught.includes(c._id));
 }
 
 // ---------------------------------------------------------------------------

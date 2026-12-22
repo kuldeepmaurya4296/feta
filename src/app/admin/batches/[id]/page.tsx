@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -24,7 +25,6 @@ import {
   Unlock,
   Users,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { FacultyPicker } from "@/components/admin/FacultyPicker";
@@ -47,7 +47,7 @@ import {
   seatsTaken,
   toISODate,
 } from "@/data";
-import { formatDate, formatINR, safeUrl } from "@/lib/utils";
+import { formatDate, formatINR, safeUrl, plural } from "@/lib/utils";
 import { toast } from "sonner";
 
 function BatchContentManager() {
@@ -86,6 +86,7 @@ function BatchContentManager() {
 
   // BatchGate guarantees the batch exists before this renders.
   const batch = batches.find((b) => b._id === params.id)!;
+  useDocumentTitle(batch.name);
   const assignedIds = batch.assignedCourseIds || [];
   const [draftCourseIds, setDraftCourseIds] = useState<string[]>(assignedIds);
   const [manageCoursesOpen, setManageCoursesOpen] = useState(false);
@@ -341,7 +342,7 @@ function BatchContentManager() {
   }).length;
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         {/* Batch Header */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -688,6 +689,7 @@ function BatchContentManager() {
 
             <div className="flex flex-wrap items-center gap-2">
               <Input
+                aria-label="Attendance date"
                 type="date"
                 value={attDate}
                 max={toISODate(new Date())}
@@ -721,6 +723,7 @@ function BatchContentManager() {
               {canEdit && (
               <div className="flex items-center gap-1.5">
                 <Select
+                  aria-label="Assign or transfer a student to this batch"
                   value={transferStudentId}
                   onChange={(e) => setTransferStudentId(e.target.value)}
                   className="h-9 w-52 text-xs"
@@ -911,7 +914,7 @@ function BatchContentManager() {
                           {course.title}
                         </h3>
                         <span className="text-xs text-slate-400">
-                          {courseMods.length} Modules
+                          {plural(courseMods.length, "Module")}
                         </span>
                       </div>
 
@@ -943,7 +946,7 @@ function BatchContentManager() {
                                 )}
                                 <div>
                                   <span className="text-[11px] font-bold text-teal-600">
-                                    {mod.dayRange} · {modLessons.length} Lessons
+                                    {mod.dayRange} · {plural(modLessons.length, "Lesson")}
                                   </span>
                                   <p className="text-xs font-bold">{mod.title}</p>
                                 </div>
@@ -955,6 +958,7 @@ function BatchContentManager() {
                                   <Lock className="h-3.5 w-3.5 text-amber-500" />
                                 )}
                                 <Select
+                                  aria-label={`Unlock rule for ${mod.title}`}
                                   value={mod.unlockRule}
                                   disabled={!canEdit}
                                   onChange={(e) => {
@@ -1026,6 +1030,7 @@ function BatchContentManager() {
                   className="flex items-center gap-2"
                 >
                   <Input
+                    aria-label="Holiday date"
                     type="date"
                     value={holidayInput}
                     onChange={(e) => setHolidayInput(e.target.value)}
@@ -1160,7 +1165,7 @@ function BatchContentManager() {
           <form onSubmit={handleSaveCourse} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Course Title *</label>
-              <Input
+              <Input aria-label="Course Title"
                 required
                 value={courseForm.title}
                 onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })}
@@ -1168,7 +1173,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Subtitle</label>
-              <Textarea
+              <Textarea aria-label="Subtitle"
                 rows={3}
                 value={courseForm.subtitle}
                 onChange={(e) => setCourseForm({ ...courseForm, subtitle: e.target.value })}
@@ -1177,14 +1182,14 @@ function BatchContentManager() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Duration</label>
-                <Input
+                <Input aria-label="Duration"
                   value={courseForm.duration}
                   onChange={(e) => setCourseForm({ ...courseForm, duration: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Badge Text</label>
-                <Input
+                <Input aria-label="Badge Text"
                   value={courseForm.badgeText}
                   onChange={(e) => setCourseForm({ ...courseForm, badgeText: e.target.value })}
                 />
@@ -1193,7 +1198,7 @@ function BatchContentManager() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">MRP (₹)</label>
-                <Input
+                <Input aria-label="MRP (₹)"
                   type="number"
                   min={0}
                   value={courseForm.price}
@@ -1202,7 +1207,7 @@ function BatchContentManager() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Offer Price (₹)</label>
-                <Input
+                <Input aria-label="Offer Price (₹)"
                   type="number"
                   min={0}
                   value={courseForm.offerPrice}
@@ -1262,7 +1267,7 @@ function BatchContentManager() {
           >
             <div>
               <label className="text-xs font-semibold">Batch Name *</label>
-              <Input
+              <Input aria-label="Batch Name"
                 required
                 value={batchForm.name}
                 onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
@@ -1271,14 +1276,14 @@ function BatchContentManager() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Timing</label>
-                <Input
+                <Input aria-label="Timing"
                   value={batchForm.timing}
                   onChange={(e) => setBatchForm({ ...batchForm, timing: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Class mode</label>
-                <Select
+                <Select aria-label="Class mode"
                   value={batchForm.mode}
                   onChange={(e) => setBatchForm({ ...batchForm, mode: e.target.value as "offline" | "live" })}
                 >
@@ -1302,7 +1307,7 @@ function BatchContentManager() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Capacity</label>
-                <Input
+                <Input aria-label="Capacity"
                   type="number"
                   min={1}
                   value={batchForm.capacity}
@@ -1311,7 +1316,7 @@ function BatchContentManager() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Status</label>
-                <Select
+                <Select aria-label="Status"
                   value={batchForm.status}
                   onChange={(e) =>
                     setBatchForm({
@@ -1345,7 +1350,7 @@ function BatchContentManager() {
           <form onSubmit={handleAddLesson} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Course</label>
-              <Select
+              <Select aria-label="Course"
                 value={lessonForm.courseId}
                 onChange={(e) => {
                   const cid = e.target.value;
@@ -1362,7 +1367,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Module</label>
-              <Select
+              <Select aria-label="Module"
                 value={lessonForm.moduleId}
                 onChange={(e) => setLessonForm({ ...lessonForm, moduleId: e.target.value })}
               >
@@ -1375,7 +1380,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Lesson Title *</label>
-              <Input
+              <Input aria-label="Lesson Title"
                 required
                 placeholder="e.g. Day 10 Live Store Audit"
                 value={lessonForm.title}
@@ -1385,7 +1390,7 @@ function BatchContentManager() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <label className="text-xs font-semibold">Day #</label>
-                <Input
+                <Input aria-label="Day #"
                   type="number"
                   min={1}
                   max={lessonMaxDay}
@@ -1397,7 +1402,7 @@ function BatchContentManager() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Type</label>
-                <Select
+                <Select aria-label="Type"
                   value={lessonForm.methodologyTag}
                   onChange={(e) =>
                     setLessonForm({
@@ -1413,7 +1418,7 @@ function BatchContentManager() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Mins</label>
-                <Input
+                <Input aria-label="Mins"
                   type="number"
                   value={lessonForm.durationMinutes}
                   onChange={(e) =>
@@ -1427,7 +1432,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Video URL (Optional)</label>
-              <Input
+              <Input aria-label="Video URL (Optional)"
                 placeholder="Leave blank for offline classroom session"
                 value={lessonForm.videoUrl}
                 onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
@@ -1435,7 +1440,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">PDF Workbook URL (Optional)</label>
-              <Input
+              <Input aria-label="PDF Workbook URL (Optional)"
                 placeholder="https://.../notes.pdf"
                 value={lessonForm.pdfUrl}
                 onChange={(e) => setLessonForm({ ...lessonForm, pdfUrl: e.target.value })}
@@ -1457,7 +1462,7 @@ function BatchContentManager() {
           <form onSubmit={handleAddNotice} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Title *</label>
-              <Input
+              <Input aria-label="Title"
                 required
                 placeholder="e.g. Today's Live Session Link"
                 value={noticeForm.title}
@@ -1466,7 +1471,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Message</label>
-              <Textarea
+              <Textarea aria-label="Message"
                 placeholder="Join at 11:00 AM..."
                 value={noticeForm.message}
                 onChange={(e) => setNoticeForm({ ...noticeForm, message: e.target.value })}
@@ -1474,7 +1479,7 @@ function BatchContentManager() {
             </div>
             <div>
               <label className="text-xs font-semibold">Live Class URL (Optional)</label>
-              <Input
+              <Input aria-label="Live Class URL (Optional)"
                 placeholder="https://meet.google.com/..."
                 value={noticeForm.liveLink}
                 onChange={(e) => setNoticeForm({ ...noticeForm, liveLink: e.target.value })}
@@ -1496,7 +1501,7 @@ function BatchContentManager() {
         destructive={confirmState.destructive}
         onConfirm={confirmState.onConfirm}
       />
-    </AppShell>
+    </>
   );
 }
 
@@ -1508,7 +1513,7 @@ function BatchGate() {
   const blocked = batch && activeFaculty && !(batch.facultyIds ?? []).includes(activeFaculty._id);
   if (!batch || blocked) {
     return (
-      <AppShell portal="admin">
+      <>
         <EmptyState
           title={batch ? "Not your batch" : "Batch not found"}
           description={
@@ -1522,7 +1527,7 @@ function BatchGate() {
             </Link>
           }
         />
-      </AppShell>
+      </>
     );
   }
   return <BatchContentManager key={batch._id} />;

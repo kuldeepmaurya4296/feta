@@ -47,6 +47,7 @@ import {
   indexById,
   liveWatchedPercent,
   nextModule,
+  enrolledByDate,
   requiresAttendance,
   toISODate,
   initialAcademy,
@@ -451,7 +452,12 @@ interface LMSContextValue extends LMSState {
   updateBatchHolidays: (batchId: string, holidays: string[]) => void;
   updateStudentProfile: (
     studentId: string,
-    patch: Partial<Pick<Student, "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address">>
+    patch: Partial<
+      Pick<
+        Student,
+        "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address" | "dob" | "gender" | "guardianName" | "guardianPhone" | "photoUrl"
+      >
+    >
   ) => void;
   togglePortfolioItem: (studentId: string, itemTitle: string) => void;
   issueCertificate: (studentId: string, courseId?: string, ceremonyDate?: string) => string;
@@ -1207,8 +1213,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const finalizeLiveSession = (sessionId: string) => {
     const session = state.liveSessions.find((s) => s._id === sessionId);
     if (!session) return { present: 0, absent: 0 };
-    const batchStudents = state.students.filter((s) => s.batchId === session.batchId && s.status === "active");
     const date = toISODate(new Date(session.startAt));
+    const batchStudents = state.students.filter(
+      (s) =>
+        s.batchId === session.batchId &&
+        s.status === "active" &&
+        enrolledByDate(s, state.enrollments, session.courseId, date)
+    );
     // A mark the trainer made by hand for that day wins over the watch time.
     const manual = new Map(
       state.attendance
@@ -1528,7 +1539,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const updateStudentProfile = (
     studentId: string,
-    patch: Partial<Pick<Student, "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address">>
+    patch: Partial<
+      Pick<
+        Student,
+        "phone" | "city" | "education" | "currentRole" | "careerGoal" | "address" | "dob" | "gender" | "guardianName" | "guardianPhone" | "photoUrl"
+      >
+    >
   ) => {
     setState((prev) => ({
       ...prev,

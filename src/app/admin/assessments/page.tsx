@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { CheckCircle2, ClipboardCheck, Pencil, Plus, Trash2 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FieldError } from "@/components/shared/FieldError";
 import { Badge } from "@/components/ui/badge";
@@ -135,7 +134,7 @@ export default function AdminAssessmentsPage() {
   const gradingStudent = students.find((s) => s._id === gradingStudentId);
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -286,7 +285,7 @@ export default function AdminAssessmentsPage() {
 
             <div>
               <label className="text-xs font-semibold">Score (0 – 100) *</label>
-              <Input
+              <Input aria-label="Score (0 – 100)"
                 type="number"
                 min={0}
                 max={100}
@@ -302,7 +301,7 @@ export default function AdminAssessmentsPage() {
 
             <div>
               <label className="text-xs font-semibold">Faculty Remarks *</label>
-              <Textarea
+              <Textarea aria-label="Faculty Remarks"
                 rows={3}
                 placeholder="Write evaluation feedback..."
                 value={remarks}
@@ -328,6 +327,7 @@ export default function AdminAssessmentsPage() {
         title="Save Assessment Evaluation?"
         description={`Record ${score}% for ${gradingStudent?.name || "student"} on ${selectedAssessment?.title || "assessment"}.`}
         confirmLabel="Save Evaluation"
+        destructive={false}
         onConfirm={() => {
           if (!selectedAssessment || !gradingStudentId) return;
           gradeAssessment({
@@ -351,12 +351,12 @@ export default function AdminAssessmentsPage() {
           <form onSubmit={saveAsmt} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Title *</label>
-              <Input value={asmtForm.title} onChange={(e) => setAsmtForm({ ...asmtForm, title: e.target.value })} />
+              <Input aria-label="Title" value={asmtForm.title} onChange={(e) => setAsmtForm({ ...asmtForm, title: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Course</label>
-                <Select
+                <Select aria-label="Course"
                   value={asmtForm.courseId}
                   onChange={(e) =>
                     setAsmtForm({
@@ -375,7 +375,7 @@ export default function AdminAssessmentsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Module</label>
-                <Select value={asmtForm.moduleId} onChange={(e) => setAsmtForm({ ...asmtForm, moduleId: e.target.value })}>
+                <Select aria-label="Module" value={asmtForm.moduleId} onChange={(e) => setAsmtForm({ ...asmtForm, moduleId: e.target.value })}>
                   {asmtModules.length === 0 && <option value="">No modules</option>}
                   {asmtModules.map((m) => (
                     <option key={m._id} value={m._id}>
@@ -386,7 +386,7 @@ export default function AdminAssessmentsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Program day</label>
-                <Input
+                <Input aria-label="Program day"
                   type="number"
                   min={1}
                   value={asmtForm.dayNumber}
@@ -395,7 +395,7 @@ export default function AdminAssessmentsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Pass mark (%)</label>
-                <Input
+                <Input aria-label="Pass mark (%)"
                   type="number"
                   min={0}
                   max={100}
@@ -406,7 +406,7 @@ export default function AdminAssessmentsPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Rubric checklist (one item per line) *</label>
-              <Textarea
+              <Textarea aria-label="Rubric checklist (one item per line)"
                 rows={5}
                 value={asmtForm.rubricText}
                 onChange={(e) => setAsmtForm({ ...asmtForm, rubricText: e.target.value })}
@@ -432,6 +432,6 @@ export default function AdminAssessmentsPage() {
           toast.success("Assessment deleted");
         }}
       />
-    </AppShell>
+    </>
   );
 }

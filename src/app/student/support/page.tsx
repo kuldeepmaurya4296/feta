@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Calendar, LifeBuoy, MessageSquarePlus } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FieldError } from "@/components/shared/FieldError";
 import { Badge } from "@/components/ui/badge";
@@ -95,7 +94,7 @@ function StudentSupportContent() {
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div>
                   <label className="text-xs font-semibold">Request Type</label>
-                  <Select
+                  <Select aria-label="Request Type"
                     value={form.type}
                     onChange={(e) =>
                       setForm({ ...form, type: e.target.value as "doubt" | "extended_support" })
@@ -148,7 +147,7 @@ function StudentSupportContent() {
 
                 <div>
                   <label className="text-xs font-semibold">Topic *</label>
-                  <Input
+                  <Input aria-label="Topic"
                     placeholder="e.g. Amazon FBA Shipment Box Labels"
                     value={form.topic}
                     onChange={(e) => {
@@ -163,7 +162,7 @@ function StudentSupportContent() {
                 {form.type === "extended_support" && (
                   <div>
                     <label className="text-xs font-semibold">Preferred Date *</label>
-                    <Input
+                    <Input aria-label="Preferred Date"
                       type="date"
                       min={today}
                       value={form.preferredDate}
@@ -179,7 +178,7 @@ function StudentSupportContent() {
 
                 <div>
                   <label className="text-xs font-semibold">Details / Question *</label>
-                  <Textarea
+                  <Textarea aria-label="Details / Question"
                     rows={4}
                     placeholder="Describe your doubt or what you want to review..."
                     value={form.message}
@@ -289,6 +288,7 @@ function StudentSupportContent() {
         title="Submit Support Request?"
         description={`Send your ${form.type === "extended_support" ? "Extended Support booking" : "doubt"} on "${form.topic}" to FETA mentors.`}
         confirmLabel="Submit Request"
+        destructive={false}
         onConfirm={() => {
           createSupportTicket({
             studentId: activeStudent._id,
@@ -311,10 +311,10 @@ function StudentSupportContent() {
 export default function StudentSupportPage() {
   // Content renders inside AppShell, i.e. only after the saved browser state has loaded.
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <StudentSupportKeyed />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

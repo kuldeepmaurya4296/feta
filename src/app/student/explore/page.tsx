@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SearchX } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { CourseCard } from "@/components/shared/CourseCard";
@@ -195,10 +194,10 @@ function ExploreContent() {
 
 export default function StudentExploreCoursesPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <ExploreContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

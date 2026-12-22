@@ -298,7 +298,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Select Course *</label>
-                    <Select
+                    <Select aria-label="Select Course"
                       value={selectedCourse?._id || ""}
                       onChange={(e) => chooseCourse(e.target.value)}
                     >
@@ -352,7 +352,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Full Name *</label>
-                    <Input
+                    <Input aria-label="Full Name"
                       required
                       placeholder="e.g. Mohd Zaid Khan"
                       value={form.name}
@@ -360,7 +360,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold">WhatsApp / Phone *</label>
+                    <label htmlFor="reg-phone" className="text-xs font-semibold">WhatsApp / Phone *</label>
                     <Input
                       id="reg-phone"
                       required
@@ -385,7 +385,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="text-xs font-semibold">Email Address</label>
-                    <Input
+                    <Input aria-label="Email Address"
                       type="email"
                       placeholder="name@example.com"
                       value={form.email}
@@ -394,7 +394,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Date of Birth</label>
-                    <Input
+                    <Input aria-label="Date of Birth"
                       type="date"
                       value={form.dob}
                       onChange={(e) => setForm({ ...form, dob: e.target.value })}
@@ -402,7 +402,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Gender</label>
-                    <Select
+                    <Select aria-label="Gender"
                       value={form.gender}
                       onChange={(e) => setForm({ ...form, gender: e.target.value })}
                     >
@@ -418,7 +418,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">City / State</label>
-                    <Input
+                    <Input aria-label="City / State"
                       placeholder="Bhopal, MP"
                       value={form.city}
                       onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -426,7 +426,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Full Address</label>
-                    <Input
+                    <Input aria-label="Full Address"
                       placeholder="House/Street, Locality"
                       value={form.address}
                       onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -447,7 +447,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Highest Qualification</label>
-                    <Input
+                    <Input aria-label="Highest Qualification"
                       placeholder="e.g. B.Com / BBA / 12th Pass"
                       value={form.education}
                       onChange={(e) => setForm({ ...form, education: e.target.value })}
@@ -455,7 +455,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Current Status</label>
-                    <Select
+                    <Select aria-label="Current Status"
                       value={form.currentRole}
                       onChange={(e) => setForm({ ...form, currentRole: e.target.value })}
                     >
@@ -470,14 +470,14 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Parent / Guardian Name</label>
-                    <Input
+                    <Input aria-label="Parent / Guardian Name"
                       placeholder="Guardian full name"
                       value={form.guardianName}
                       onChange={(e) => setForm({ ...form, guardianName: e.target.value })}
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold">Guardian Phone</label>
+                    <label htmlFor="reg-guardian-phone" className="text-xs font-semibold">Guardian Phone</label>
                     <Input
                       id="reg-guardian-phone"
                       type="tel"
@@ -499,7 +499,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 </div>
                 <div>
                   <label className="text-xs font-semibold">Learning Goal</label>
-                  <Textarea
+                  <Textarea aria-label="Learning Goal"
                     placeholder="What do you want to achieve?"
                     value={form.careerGoal}
                     onChange={(e) => setForm({ ...form, careerGoal: e.target.value })}
@@ -566,7 +566,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                 {initialPayment > 0 && (
                   <div>
                     <label className="text-xs font-semibold">Payment Mode</label>
-                    <Select
+                    <Select aria-label="Payment Mode"
                       value={paymentMode}
                       onChange={(e) => setPaymentMode(e.target.value as PaymentMode)}
                       className="mt-1"
@@ -682,6 +682,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
         title="Confirm FETA Admission?"
         description={`Enroll ${form.name || "student"} in ${selectedCourse?.title || "program"}${needsBatch ? ` (${selectedBatch?.name ?? "batch to be confirmed"})` : ""} — Paid Now: ${formatINR(initialPayment)}, Pay Later: ${formatINR(remainingDue)}.`}
         confirmLabel="Confirm & Generate Roll No"
+        destructive={false}
         onConfirm={executeRegistration}
       />
     </div>

@@ -599,7 +599,7 @@ export default function LandingPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold">Full Name *</label>
-                <Input
+                <Input aria-label="Full Name"
                   required
                   placeholder="e.g. Ayesha Siddiqui"
                   value={form.name}
@@ -608,7 +608,7 @@ export default function LandingPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Phone Number *</label>
-                <Input
+                <Input aria-label="Phone Number"
                   required
                   type="tel"
                   inputMode="numeric"
@@ -626,7 +626,7 @@ export default function LandingPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold">Email</label>
-                <Input
+                <Input aria-label="Email"
                   type="email"
                   placeholder="ayesha@example.com"
                   value={form.email}
@@ -635,7 +635,7 @@ export default function LandingPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">City</label>
-                <Input
+                <Input aria-label="City"
                   placeholder="Your city"
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -644,7 +644,7 @@ export default function LandingPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Program *</label>
-              <Select
+              <Select aria-label="Program"
                 value={form.courseId}
                 onChange={(e) =>
                   setForm({
@@ -731,6 +731,7 @@ export default function LandingPage() {
         title="Confirm FETA Registration?"
         description={`Register ${form.name || "student"} in ${formCourse?.title || "FETA"} with ₹0 today. The course fee is paid later at the centre or in the student portal.`}
         confirmLabel="Confirm Admission"
+        destructive={false}
         onConfirm={executeQuickEnroll}
       />
     </div>

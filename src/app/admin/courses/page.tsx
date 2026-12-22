@@ -16,11 +16,11 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/AppShell";
 import { AvatarStack } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FormatBadge } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationBar } from "@/components/shared/PaginationBar";
 import { CourseForm } from "@/components/admin/CourseForm";
 import { CategoryManager } from "@/components/admin/CategoryManager";
 import { LevelManager } from "@/components/admin/LevelManager";
@@ -61,6 +61,8 @@ function CoursesDirectoryContent() {
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
   const [levelManagerOpen, setLevelManagerOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const q = values.q.trim().toLowerCase();
   const filtered = courses.filter((c) => {
@@ -80,6 +82,8 @@ function CoursesDirectoryContent() {
     }
     return true;
   });
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const trainersOf = (c: Course) => faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
   const enrolledCount = (courseId: string) =>
@@ -307,7 +311,7 @@ function CoursesDirectoryContent() {
         />
       ) : view === "grid" ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((course) => {
+          {paginated.map((course) => {
             const modCount = modules.filter((m) => m.courseId === course._id).length;
             const lesCount = lessons.filter((l) => l.courseId === course._id).length;
             const stuCount = enrolledCount(course._id);
@@ -441,7 +445,7 @@ function CoursesDirectoryContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.map((course) => {
+              {paginated.map((course) => {
                 const modCount = modules.filter((m) => m.courseId === course._id).length;
                 const lesCount = lessons.filter((l) => l.courseId === course._id).length;
                 return (
@@ -500,6 +504,14 @@ function CoursesDirectoryContent() {
         </div>
       )}
 
+      <PaginationBar
+        page={currentPage}
+        totalItems={filtered.length}
+        pageSize={pageSize}
+        itemLabel="courses"
+        onPageChange={setPage}
+      />
+
       <CategoryManager open={categoryManagerOpen} onOpenChange={setCategoryManagerOpen} />
       <LevelManager open={levelManagerOpen} onOpenChange={setLevelManagerOpen} />
       <CourseForm
@@ -530,10 +542,10 @@ function CoursesDirectoryContent() {
 
 export default function AdminCoursesDirectoryPage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading courses...</div>}>
         <CoursesDirectoryContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

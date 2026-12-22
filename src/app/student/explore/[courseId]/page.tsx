@@ -1,10 +1,10 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Eye, Lock, PlayCircle } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -16,12 +16,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useLMS } from "@/context/LMSContext";
 import { Course, Lesson, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatINR, plural } from "@/lib/utils";
 
 type Tab = "overview" | "curriculum" | "preview";
 
 /** In-panel preview of a course the student hasn't bought: details, plan and free lessons. */
 function PreviewContent({ course }: { course: Course }) {
+  useDocumentTitle(course.title);
   const router = useRouter();
   const { activeStudent, categories, modules, lessons, syllabi, isStudentEnrolledInCourse } = useLMS();
   const { values, setValues } = useQueryState(["tab"] as const);
@@ -98,7 +99,7 @@ function PreviewContent({ course }: { course: Course }) {
                       <h3 className="font-bold text-slate-900 dark:text-white">{mod.title}</h3>
                       <p className="text-xs text-slate-500">{mod.description}</p>
                     </div>
-                    <Badge variant="secondary">{modLessons.length} lessons</Badge>
+                    <Badge variant="secondary">{plural(modLessons.length, "lesson")}</Badge>
                   </div>
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {modLessons.map((l) => {
@@ -188,8 +189,12 @@ function PreviewContent({ course }: { course: Course }) {
       <CelebrationModal
         open={!!receiptNo}
         onOpenChange={(v) => !v && setReceiptNo(null)}
-        title="New Course Unlocked!"
-        subtitle="All lessons, PDFs and quizzes are now open."
+        title={requiresAttendance(course) ? "You're Enrolled!" : "New Course Unlocked!"}
+        subtitle={
+          requiresAttendance(course)
+            ? "Your seat is booked. The FETA centre will call you to confirm your batch and timing."
+            : "You can start the first lesson now. The rest opens as you learn."
+        }
         badgeText="Purchase Complete"
         variant="unlock"
         details={[{ label: "Receipt No", value: receiptNo || "" }]}
@@ -222,10 +227,10 @@ function PreviewGuard() {
 
 export default function StudentCoursePreviewPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <PreviewGuard />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

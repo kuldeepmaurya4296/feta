@@ -4,7 +4,6 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { BellRing, CreditCard, Download, MessageCircle, Pencil, Plus, Receipt, Trash2 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -700,7 +699,7 @@ function AdminFeesContent() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Amount (₹)</label>
-                <Input
+                <Input aria-label="Amount (₹)"
                   type="number"
                   min={1}
                   value={editForm.amount}
@@ -709,7 +708,7 @@ function AdminFeesContent() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Status</label>
-                <Select
+                <Select aria-label="Status"
                   value={editForm.status}
                   onChange={(e) => setEditForm({ ...editForm, status: e.target.value as FeeStatus })}
                 >
@@ -722,7 +721,7 @@ function AdminFeesContent() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Mode</label>
-                <Select
+                <Select aria-label="Mode"
                   value={editForm.mode}
                   onChange={(e) => setEditForm({ ...editForm, mode: e.target.value as PaymentMode })}
                 >
@@ -735,16 +734,16 @@ function AdminFeesContent() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Paid on</label>
-                <Input type="date" value={editForm.paidAt} onChange={(e) => setEditForm({ ...editForm, paidAt: e.target.value })} />
+                <Input aria-label="Paid on" type="date" value={editForm.paidAt} onChange={(e) => setEditForm({ ...editForm, paidAt: e.target.value })} />
               </div>
             </div>
             <div>
               <label className="text-xs font-semibold">Reference / transaction ID</label>
-              <Input value={editForm.referenceId} onChange={(e) => setEditForm({ ...editForm, referenceId: e.target.value })} />
+              <Input aria-label="Reference / transaction ID" value={editForm.referenceId} onChange={(e) => setEditForm({ ...editForm, referenceId: e.target.value })} />
             </div>
             <div>
               <label className="text-xs font-semibold">Note</label>
-              <Input value={editForm.note} onChange={(e) => setEditForm({ ...editForm, note: e.target.value })} />
+              <Input aria-label="Note" value={editForm.note} onChange={(e) => setEditForm({ ...editForm, note: e.target.value })} />
             </div>
             <Button type="submit" className="w-full">
               Save changes
@@ -774,6 +773,7 @@ function AdminFeesContent() {
         title="Confirm fee collection?"
         description={`Record ${formatINR(Number(form.amount) || 0)} by ${form.mode} for ${studentName(form.studentId)} — ${courseTitle(form.courseId)}.`}
         confirmLabel="Record & Generate Receipt"
+        destructive={false}
         onConfirm={executeRecordFee}
       />
     </>
@@ -782,11 +782,11 @@ function AdminFeesContent() {
 
 export default function AdminFeesPage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={null}>
         <AdminFeesContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }
 

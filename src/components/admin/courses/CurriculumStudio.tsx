@@ -29,7 +29,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { Course, CourseModule, Lesson, UnlockRule, nextOrder } from "@/data";
-import { getLessonSteps } from "@/lib/utils";
+import { getLessonSteps, plural } from "@/lib/utils";
 
 export function CurriculumStudio({
   course,
@@ -228,7 +228,7 @@ export function CurriculumStudio({
                             {mod.dayRange}
                           </span>
                           <span className="text-xs text-slate-500 dark:text-slate-400">
-                            {modLessons.length} Lessons · {qCount} Quiz Qs
+                            {plural(modLessons.length, "Lesson")} · {qCount} Quiz Qs
                           </span>
                         </div>
                       </div>

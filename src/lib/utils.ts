@@ -191,3 +191,8 @@ export function downloadCsv(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** "1 lesson", "3 lessons". Pass the plural when it isn't just word + "s". */
+export function plural(count: number, word: string, many = `${word}s`): string {
+  return `${count} ${count === 1 ? word : many}`;
+}

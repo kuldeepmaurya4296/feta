@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Bar, BarChart, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BookOpen, CalendarCheck, CheckCircle2, Flame, Target, Trophy, Wrench } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatCard } from "@/components/shared/StatCard";
@@ -293,10 +292,10 @@ function ProgressContent() {
 
 export default function StudentProgressPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <ProgressContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

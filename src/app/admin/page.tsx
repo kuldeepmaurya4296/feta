@@ -22,7 +22,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AppShell } from "@/components/layout/AppShell";
 import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,8 +29,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { Enquiry, FORMAT_LABEL, getCourseFormat, paymentStatus } from "@/data";
-import { formatDate, formatINR, safeUrl } from "@/lib/utils";
+import { coursesWaitingForBatch, Enquiry, FORMAT_LABEL, getCourseFormat, paymentStatus } from "@/data";
+import { formatDate, formatINR, safeUrl, plural } from "@/lib/utils";
 import { validateUrl } from "@/lib/validation";
 import { toast } from "sonner";
 
@@ -45,6 +44,7 @@ export default function AdminDashboardPage() {
     submissions: allSubmissions,
     announcements,
     activeFaculty,
+    getStudentCourseIds,
     getStudentFeeSummary,
     getStudentAttendanceRate,
     reviewSubmission,
@@ -131,6 +131,14 @@ export default function AdminDashboardPage() {
     })
     .filter((item) => item.due > 0)
     .sort((a, b) => b.due - a.due);
+  const waitingForBatch = activeFaculty
+    ? []
+    : students
+        .map((s) => {
+          const ids = getStudentCourseIds(s._id);
+          return { student: s, courses: coursesWaitingForBatch(s, courses.filter((c) => ids.includes(c._id)), batches) };
+        })
+        .filter((x) => x.courses.length > 0);
   const totalPending = dueStudents.reduce((sum, d) => sum + d.due, 0);
 
   const handleAddAnnouncement = (e: React.FormEvent) => {
@@ -164,7 +172,7 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -220,7 +228,7 @@ export default function AdminDashboardPage() {
               value={formatINR(totalCollected)}
               subtitle={`Pending: ${formatINR(totalPending)}`}
               icon={CreditCard}
-              trend={`${dueStudents.length} students with dues`}
+              trend={`${plural(dueStudents.length, "student")} with dues`}
               accent="emerald"
             />
           )}
@@ -431,6 +439,34 @@ export default function AdminDashboardPage() {
             </CardContent>
           </Card>
 
+          {waitingForBatch.length > 0 && (
+            <Card className="lg:col-span-12">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-amber-500" /> Waiting for a Batch ({waitingForBatch.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2.5">
+                {waitingForBatch.map(({ student, courses: waiting }) => (
+                  <div
+                    key={student._id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold">
+                        {student.name} <span className="font-normal text-slate-500">· {student.phone}</span>
+                      </p>
+                      <p className="text-slate-500">{waiting.map((c) => c.title).join(", ")}</p>
+                    </div>
+                    <Link href={`/admin/students/${student._id}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                      Assign batch
+                    </Link>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           {!activeFaculty && (
             <Card className="lg:col-span-12">
               <CardHeader>
@@ -500,7 +536,7 @@ export default function AdminDashboardPage() {
           <form onSubmit={handleAddAnnouncement} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Title *</label>
-              <Input
+              <Input aria-label="Title"
                 required
                 placeholder="e.g. Today's Live Canva Workshop"
                 value={annForm.title}
@@ -509,7 +545,7 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Message</label>
-              <Textarea
+              <Textarea aria-label="Message"
                 placeholder="Session details..."
                 value={annForm.message}
                 onChange={(e) => setAnnForm({ ...annForm, message: e.target.value })}
@@ -518,7 +554,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Live Meet/Zoom URL</label>
-                <Input
+                <Input aria-label="Live Meet/Zoom URL"
                   placeholder="https://meet.google.com/..."
                   value={annForm.liveLink}
                   onChange={(e) => setAnnForm({ ...annForm, liveLink: e.target.value })}
@@ -526,7 +562,7 @@ export default function AdminDashboardPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Target Batch</label>
-                <Select
+                <Select aria-label="Target Batch"
                   value={annBatchId}
                   onChange={(e) => setAnnForm({ ...annForm, batchId: e.target.value })}
                 >
@@ -602,6 +638,6 @@ export default function AdminDashboardPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </AppShell>
+    </>
   );
 }

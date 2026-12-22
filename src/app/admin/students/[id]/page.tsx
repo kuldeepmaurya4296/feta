@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -26,7 +27,6 @@ import {
   UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar, AvatarStack } from "@/components/shared/Avatar";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -53,7 +53,7 @@ import {
   seatsTaken,
   Student,
 } from "@/data";
-import { cn, downloadCsv, formatDate, formatINR, safeUrl } from "@/lib/utils";
+import { cn, downloadCsv, formatDate, formatINR, plural, safeUrl } from "@/lib/utils";
 import { findDuplicateStudent, validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 
 const TABS = [
@@ -144,9 +144,10 @@ function Student360Content() {
   const [enrollCourseId, setEnrollCourseId] = useState("");
   const [enrollFee, setEnrollFee] = useState<number | null>(null);
   const [resetQuiz, setResetQuiz] = useState<{ id: string; title: string } | null>(null);
-  const [revokeCert, setRevokeCert] = useState<{ id: string; no: string } | null>(null);
+  const [revokeCert, setRevokeCert] = useState<{ id: string; no: string; selfIssued: boolean } | null>(null);
 
   const student = students.find((s) => s._id === params.id);
+  useDocumentTitle(student?.name);
   if (!student) {
     return (
       <EmptyState
@@ -179,6 +180,10 @@ function Student360Content() {
   }
   const courseIds = getStudentCourseIds(student._id);
   const myCourses = courses.filter((c) => courseIds.includes(c._id));
+  const primaryBatchCourseCount = batch
+    ? myCourses.filter((c) => (batch.assignedCourseIds ?? []).includes(c._id)).length
+    : 0;
+  const extraCoursesCount = batch ? Math.max(0, myCourses.length - primaryBatchCourseCount) : myCourses.length;
   const feeSummary = getStudentFeeSummary(student._id);
   const attRate = getStudentAttendanceRate(student._id);
   const flags = getStudentRiskFlags(student._id);
@@ -282,9 +287,34 @@ function Student360Content() {
               {student.rollNo}
               {student.city && ` · ${student.city}`} · joined {formatDate(student.joinedAt)}
             </p>
-            <p className="text-xs font-semibold text-teal-600">
-              {batch ? `${batch.name} · ${batch.timing}` : "No batch"}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              {batch ? (
+                <>
+                  <span className="text-teal-600">
+                    {batch.name} · {batch.timing}
+                  </span>
+                  {extraCoursesCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setValues({ tab: "courses" })}
+                      className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700 hover:bg-teal-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 dark:bg-teal-950/60 dark:text-teal-300 dark:hover:bg-teal-900/60 cursor-pointer"
+                    >
+                      +{plural(extraCoursesCount, "more course")}
+                    </button>
+                  )}
+                </>
+              ) : myCourses.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setValues({ tab: "courses" })}
+                  className="text-teal-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 rounded cursor-pointer"
+                >
+                  Self-paced (Recorded) · {plural(myCourses.length, "course")}
+                </button>
+              ) : (
+                <span className="text-slate-500">No batch or course assigned</span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <a href={`tel:${phoneDigits}`} className={buttonVariants({ size: "sm", variant: "outline" })}>
                 <Phone className="h-3.5 w-3.5" /> {student.phone}
@@ -836,7 +866,7 @@ function Student360Content() {
                         size="sm"
                         variant="ghost"
                         className="text-rose-500"
-                        onClick={() => setRevokeCert({ id: st.certificate!._id, no: st.certificate!.certificateNo })}
+                        onClick={() => setRevokeCert({ id: st.certificate!._id, no: st.certificate!.certificateNo, selfIssued })}
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Revoke
                       </Button>
@@ -1062,7 +1092,11 @@ function Student360Content() {
         open={!!revokeCert}
         onOpenChange={(v) => !v && setRevokeCert(null)}
         title={`Revoke certificate ${revokeCert?.no}?`}
-        description="The certificate is removed and its verify code stops working. You can issue a new one later."
+        description={`The certificate is removed and its verify code stops working. ${
+          revokeCert?.selfIssued
+            ? "The student can get a new one while every condition is still met."
+            : "You can issue a new one later."
+        }`}
         confirmLabel="Revoke"
         destructive
         onConfirm={() => {
@@ -1297,10 +1331,10 @@ function MonthGrid({
 
 export default function Student360Page() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading student profile...</div>}>
         <Student360Content />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

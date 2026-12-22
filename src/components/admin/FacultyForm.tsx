@@ -222,11 +222,11 @@ export function FacultyForm({
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={label}>Full name *</label>
-                <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sana Khan" />
+                <Input aria-label="Full name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sana Khan" />
               </div>
               <div>
                 <label className={label}>Designation *</label>
-                <Input
+                <Input aria-label="Designation"
                   value={form.designation}
                   onChange={(e) => set("designation", e.target.value)}
                   placeholder="e.g. Senior Trainer · Amazon PPC"
@@ -235,7 +235,7 @@ export function FacultyForm({
             </div>
             <div>
               <label className={label}>Short bio</label>
-              <Textarea
+              <Textarea aria-label="Short bio"
                 rows={3}
                 value={form.bio}
                 onChange={(e) => set("bio", e.target.value)}
@@ -274,7 +274,7 @@ export function FacultyForm({
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={label}>Skills (comma separated)</label>
-                <Input
+                <Input aria-label="Skills (comma separated)"
                   value={skillsText}
                   onChange={(e) => setSkillsText(e.target.value)}
                   placeholder="Amazon PPC, Listings, Canva"
@@ -282,7 +282,7 @@ export function FacultyForm({
               </div>
               <div>
                 <label className={label}>Experience (years)</label>
-                <Input
+                <Input aria-label="Experience (years)"
                   type="number"
                   min={0}
                   max={50}
@@ -358,19 +358,19 @@ export function FacultyForm({
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={label}>Email *</label>
-                <Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+                <Input aria-label="Email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
               </div>
               <div>
                 <label className={label}>Phone *</label>
-                <Input value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="98..." />
+                <Input aria-label="Phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="98..." />
               </div>
               <div>
                 <label className={label}>City</label>
-                <Input value={form.city} onChange={(e) => set("city", e.target.value)} />
+                <Input aria-label="City" value={form.city} onChange={(e) => set("city", e.target.value)} />
               </div>
               <div>
                 <label className={label}>LinkedIn URL</label>
-                <Input
+                <Input aria-label="LinkedIn URL"
                   value={form.linkedinUrl ?? ""}
                   onChange={(e) => set("linkedinUrl", e.target.value)}
                   placeholder="https://www.linkedin.com/in/..."
@@ -378,15 +378,15 @@ export function FacultyForm({
               </div>
               <div>
                 <label className={label}>Teaching languages (comma separated)</label>
-                <Input value={langText} onChange={(e) => setLangText(e.target.value)} />
+                <Input aria-label="Teaching languages (comma separated)" value={langText} onChange={(e) => setLangText(e.target.value)} />
               </div>
               <div>
                 <label className={label}>Joined on</label>
-                <Input type="date" value={form.joinedAt} onChange={(e) => set("joinedAt", e.target.value)} />
+                <Input aria-label="Joined on" type="date" value={form.joinedAt} onChange={(e) => set("joinedAt", e.target.value)} />
               </div>
               <div>
                 <label className={label}>Employment</label>
-                <Select
+                <Select aria-label="Employment"
                   value={form.employmentType}
                   onChange={(e) => set("employmentType", e.target.value as EmploymentType)}
                 >
@@ -399,7 +399,7 @@ export function FacultyForm({
               </div>
               <div>
                 <label className={label}>Status</label>
-                <Select value={form.status} onChange={(e) => set("status", e.target.value as FacultyStatus)}>
+                <Select aria-label="Status" value={form.status} onChange={(e) => set("status", e.target.value as FacultyStatus)}>
                   {Object.entries(FACULTY_STATUS_LABEL).map(([v, l]) => (
                     <option key={v} value={v}>
                       {l}

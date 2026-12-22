@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useLMS } from "@/context/LMSContext";
-import { LiveSession, getBatchDayNumber, liveSessionState, liveWatchedPercent, toISODate } from "@/data";
+import { LiveSession, enrolledByDate, getBatchDayNumber, liveSessionState, liveWatchedPercent, toISODate } from "@/data";
 import { toast } from "sonner";
 
 const hhmm = (iso: string) => {
@@ -27,6 +27,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     liveSessions,
     liveWatchLogs,
     students,
+    enrollments,
     academy,
     finalizeLiveSession,
     addLiveSession,
@@ -128,7 +129,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
           >
             <div className="sm:col-span-2">
               <label className="text-xs font-semibold">Course</label>
-              <Select value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })}>
+              <Select aria-label="Course" value={form.courseId} onChange={(e) => setForm({ ...form, courseId: e.target.value })}>
                 {batchCourses.length === 0 && <option value="">No course assigned to this batch</option>}
                 {batchCourses.map((c) => (
                   <option key={c._id} value={c._id}>
@@ -139,21 +140,21 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
             </div>
             <div>
               <label className="text-xs font-semibold">Date</label>
-              <Input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+              <Input aria-label="Date" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-xs font-semibold">Start</label>
-                <Input type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
+                <Input aria-label="Start" type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
               </div>
               <div>
                 <label className="text-xs font-semibold">End</label>
-                <Input type="time" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
+                <Input aria-label="End" type="time" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
               </div>
             </div>
             <div className="sm:col-span-2">
               <label className="text-xs font-semibold">Title</label>
-              <Input
+              <Input aria-label="Title"
                 value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
                 placeholder={topic ? `Day ${dayNumber}: ${topic.title}` : "Live class"}
@@ -161,7 +162,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
             </div>
             <div className="sm:col-span-2">
               <label className="text-xs font-semibold">Zoom / Meet link</label>
-              <Input
+              <Input aria-label="Zoom / Meet link"
                 value={form.joinUrl}
                 onChange={(e) => setForm({ ...form, joinUrl: e.target.value })}
                 placeholder="https://meet.google.com/…"
@@ -183,7 +184,9 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
         {sessions.length === 0 && <p className="text-xs text-slate-500">No live classes scheduled for this batch.</p>}
         {sessions.map((session) => {
           const state = liveSessionState(session, now);
-          const rows = batchStudents.map((s) => ({
+          const classDate = toISODate(new Date(session.startAt));
+          const expected = batchStudents.filter((s) => enrolledByDate(s, enrollments, session.courseId, classDate));
+          const rows = expected.map((s) => ({
             student: s,
             pct: liveWatchedPercent(
               session,

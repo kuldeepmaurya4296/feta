@@ -191,6 +191,7 @@ export function CheckoutModal({
             : `Pay ${formatINR(finalAmount)} via ${mode} to unlock "${course.title}" for ${activeStudent.name}.`
         }
         confirmLabel={finalAmount === 0 ? "Enroll" : "Pay & Unlock"}
+        destructive={false}
         onConfirm={() => {
           setConfirmOpen(false);
           handleCheckout();

@@ -70,11 +70,11 @@ export function UniversalVideoPlayer({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <div className="flex items-center gap-2">
-          <Badge variant="default" className="uppercase">
+        <div className="flex min-w-0 max-w-full items-center gap-2">
+          <Badge variant="default" className="shrink-0 uppercase">
             {parsed.provider}
           </Badge>
-          <span className="truncate max-w-[260px] sm:max-w-md">{title}</span>
+          <span className="min-w-0 truncate sm:max-w-md">{title}</span>
         </div>
         {parsed.originalUrl && (
           <a

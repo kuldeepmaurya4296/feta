@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { Download, ExternalLink, Search, Wrench } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -391,10 +390,10 @@ function AdminPracticalsContent() {
 
 export default function AdminPracticalsPage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading practicals...</div>}>
         <AdminPracticalsContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

@@ -213,19 +213,35 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     <label className={label} htmlFor="as-name">
                       Full name *
                     </label>
-                    <Input id="as-name" value={form.name} onChange={(e) => set("name", e.target.value)} />
+                    <Input
+                      id="as-name"
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                      placeholder="e.g. Aarav Sharma"
+                    />
                   </div>
                   <div>
                     <label className={label} htmlFor="as-phone">
                       Phone *
                     </label>
-                    <Input id="as-phone" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="98..." />
+                    <Input
+                      id="as-phone"
+                      value={form.phone}
+                      onChange={(e) => set("phone", e.target.value)}
+                      placeholder="e.g. 98765 43210"
+                    />
                   </div>
                   <div>
                     <label className={label} htmlFor="as-email">
                       Email
                     </label>
-                    <Input id="as-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} />
+                    <Input
+                      id="as-email"
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => set("email", e.target.value)}
+                      placeholder="e.g. aarav@example.com"
+                    />
                   </div>
                   <div>
                     <label className={label} htmlFor="as-dob">
@@ -249,13 +265,23 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     <label className={label} htmlFor="as-city">
                       City
                     </label>
-                    <Input id="as-city" value={form.city} onChange={(e) => set("city", e.target.value)} />
+                    <Input
+                      id="as-city"
+                      value={form.city}
+                      onChange={(e) => set("city", e.target.value)}
+                      placeholder="e.g. Bhopal"
+                    />
                   </div>
                   <div className="sm:col-span-2">
                     <label className={label} htmlFor="as-address">
                       Address
                     </label>
-                    <Input id="as-address" value={form.address} onChange={(e) => set("address", e.target.value)} />
+                    <Input
+                      id="as-address"
+                      value={form.address}
+                      onChange={(e) => set("address", e.target.value)}
+                      placeholder="House no., street, area"
+                    />
                   </div>
                 </div>
               </div>
@@ -306,13 +332,23 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                   <label className={label} htmlFor="as-gname">
                     Parent / guardian name
                   </label>
-                  <Input id="as-gname" value={form.guardianName} onChange={(e) => set("guardianName", e.target.value)} />
+                  <Input
+                    id="as-gname"
+                    value={form.guardianName}
+                    onChange={(e) => set("guardianName", e.target.value)}
+                    placeholder="e.g. Rajesh Sharma"
+                  />
                 </div>
                 <div>
                   <label className={label} htmlFor="as-gphone">
                     Guardian phone
                   </label>
-                  <Input id="as-gphone" value={form.guardianPhone} onChange={(e) => set("guardianPhone", e.target.value)} />
+                  <Input
+                    id="as-gphone"
+                    value={form.guardianPhone}
+                    onChange={(e) => set("guardianPhone", e.target.value)}
+                    placeholder="e.g. 98765 43210"
+                  />
                 </div>
                 <p className="text-[11px] text-slate-500 sm:col-span-2">Optional. Used for attendance and fee reminders.</p>
               </div>

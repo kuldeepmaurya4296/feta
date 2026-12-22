@@ -455,6 +455,9 @@ export function AppShell({
           ) : (
             <div aria-busy="true" aria-label="Loading">
               <BrandLoader variant={portal} />
+              <div className="hidden" aria-hidden="true">
+                {children}
+              </div>
             </div>
           )}
         </main>

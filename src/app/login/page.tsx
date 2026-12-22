@@ -18,7 +18,7 @@ import { toast } from "sonner";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { students, setActiveStudentId, setRole, setAdminViewerId } = useLMS();
+  const { students, hydrated, setActiveStudentId, setRole, setAdminViewerId } = useLMS();
   const [identifier, setIdentifier] = useState(students[0]?.rollNo || "");
   const [error, setError] = useState("");
   const [password, setPassword] = useState("");
@@ -28,6 +28,8 @@ export default function LoginPage() {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
+    // Students who registered in this browser are only known once saved data has loaded.
+    if (!hydrated) return;
     if (!password.trim()) {
       setError("Enter your password to sign in.");
       return;
@@ -121,10 +123,11 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
             <div>
-              <label className="text-xs font-semibold">
+              <label htmlFor="login-id" className="text-xs font-semibold">
                 {mode === "student" ? "Student Roll No or Email" : "Admin Email"}
               </label>
               <Input
+                id="login-id"
                 required
                 value={identifier}
                 onChange={(e) => {
@@ -143,7 +146,7 @@ export default function LoginPage() {
             </div>
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold">Password</label>
+                <label htmlFor="login-password" className="text-xs font-semibold">Password</label>
                 {mode === "student" && (
                   <button
                     type="button"
@@ -157,6 +160,7 @@ export default function LoginPage() {
               <div className="relative">
                 <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <Input
+                  id="login-password"
                   type="password"
                   required
                   placeholder="Enter your password"
@@ -169,7 +173,7 @@ export default function LoginPage() {
                 />
               </div>
             </div>
-            <Button type="submit" size="lg" className="w-full">
+            <Button type="submit" size="lg" disabled={!hydrated} className="w-full">
               Continue to {mode === "admin" ? "Admin Panel" : "Student Portal"}
             </Button>
           </form>
@@ -210,6 +214,7 @@ export default function LoginPage() {
             className="space-y-3"
           >
             <Input
+              aria-label="Registered email or phone number"
               required
               placeholder="e.g. aarav.sharma@example.com or 9826011234"
               value={lookupQuery}

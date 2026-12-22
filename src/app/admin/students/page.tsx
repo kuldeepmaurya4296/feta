@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Download, Eye, Search, Trash2, UserPlus } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PaginationBar } from "@/components/shared/PaginationBar";
 import { Avatar } from "@/components/shared/Avatar";
@@ -64,7 +63,7 @@ export default function AdminStudentsPage() {
   const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -122,6 +121,7 @@ export default function AdminStudentsPage() {
                 setPage(1);
               }}
               placeholder="Search by name, roll no, or phone..."
+              aria-label="Search students"
               className="pl-9"
             />
           </div>
@@ -266,6 +266,6 @@ export default function AdminStudentsPage() {
           }
         }}
       />
-    </AppShell>
+    </>
   );
 }

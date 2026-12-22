@@ -13,7 +13,6 @@ import {
   PlayCircle,
   Video,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CourseCard, FormatBadge } from "@/components/shared/CourseCard";
 import { StatCard } from "@/components/shared/StatCard";
 import { LiveClassCard } from "@/components/student/LiveClassCard";
@@ -86,11 +85,11 @@ export default function StudentHomePage() {
   const classToday = Boolean(batch && isBatchClassDay(batch));
   const todayTopic = scheduled && classDay ? getCurriculumDay(scheduled._id, classDay) : undefined;
 
-  // Recorded courses: resume the lesson touched most recently.
+  // Recorded courses: resume the unfinished lesson touched most recently.
   const recordedIds = new Set(myCourses.filter((c) => getCourseFormat(c) === "recorded").map((c) => c._id));
   const lastWatched = Object.entries(activeStudent.lessonProgress ?? {})
     .map(([lessonId, p]) => ({ lesson: lessons.find((l) => l._id === lessonId), p }))
-    .filter((x) => x.lesson && recordedIds.has(x.lesson.courseId))
+    .filter((x) => x.lesson && recordedIds.has(x.lesson.courseId) && !activeStudent.completedLessonIds.includes(x.lesson._id))
     .sort((a, b) => b.p.updatedAt.localeCompare(a.p.updatedAt))[0];
   const continueCourse = lastWatched?.lesson ? courses.find((c) => c._id === lastWatched.lesson!.courseId) : undefined;
 
@@ -132,7 +131,7 @@ export default function StudentHomePage() {
       : undefined;
 
   return (
-    <AppShell portal="student">
+    <>
       <div className="space-y-6">
         {pending > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900/60 dark:bg-amber-950/30">
@@ -150,13 +149,18 @@ export default function StudentHomePage() {
           <div className="flex flex-wrap items-center justify-between gap-6">
             <div>
               <span className="rounded-full bg-teal-500/20 px-3 py-1 text-xs font-bold uppercase tracking-wider text-teal-300">
-                {scheduled && batch ? batch.name : primary ? "Self-paced learner" : "Welcome to FETA"}
+                {scheduled ? batch?.name ?? "Batch not assigned yet" : primary ? "Self-paced learner" : "Welcome to FETA"}
               </span>
               <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">Welcome back, {activeStudent.name}!</h1>
               <p className="mt-1 text-xs font-mono text-slate-300">
                 Roll No: {activeStudent.rollNo}
                 {scheduled && batch?.timing ? ` · ${batch.timing}` : ""}
               </p>
+              {scheduled && !batch && (
+                <p className="mt-2 text-sm text-teal-100">
+                  The FETA centre will call you to confirm your batch and timing for {scheduled.title}.
+                </p>
+              )}
               {scheduled && syllabus && batch && (
                 <p className="mt-2 text-sm text-teal-100">
                   {classDay === null
@@ -424,6 +428,6 @@ export default function StudentHomePage() {
           </div>
         </div>
       </div>
-    </AppShell>
+    </>
   );
 }

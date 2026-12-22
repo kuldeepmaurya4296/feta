@@ -16,7 +16,6 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { MediaUploader } from "@/components/shared/MediaUploader";
@@ -242,7 +241,7 @@ export default function AdminWebsiteContentPage() {
 
   if (activeFaculty) {
     return (
-      <AppShell portal="admin">
+      <>
         <EmptyState
           icon={LayoutTemplate}
           title="Website CMS is managed by FETA Admin"
@@ -253,12 +252,12 @@ export default function AdminWebsiteContentPage() {
             </Link>
           }
         />
-      </AppShell>
+      </>
     );
   }
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -312,6 +311,7 @@ export default function AdminWebsiteContentPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search reels by title or tag..."
+              aria-label="Search reels"
                   className="pl-9 h-9 text-xs"
                 />
               </div>
@@ -430,7 +430,7 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Main Heading (academy name)</label>
-                    <Input
+                    <Input aria-label="Main Heading (academy name)"
                       value={heroForm.badgeText}
                       onChange={(e) =>
                         setHeroForm({ ...heroForm, badgeText: e.target.value })
@@ -439,7 +439,7 @@ export default function AdminWebsiteContentPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Tagline</label>
-                    <Input
+                    <Input aria-label="Tagline"
                       value={heroForm.tagline}
                       onChange={(e) =>
                         setHeroForm({ ...heroForm, tagline: e.target.value })
@@ -451,7 +451,7 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="text-xs font-semibold">Headline Prefix</label>
-                    <Input
+                    <Input aria-label="Headline Prefix"
                       value={heroForm.headlinePrefix}
                       onChange={(e) =>
                         setHeroForm({ ...heroForm, headlinePrefix: e.target.value })
@@ -460,7 +460,7 @@ export default function AdminWebsiteContentPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Highlight 1</label>
-                    <Input
+                    <Input aria-label="Highlight 1"
                       value={heroForm.headlineHighlight1}
                       onChange={(e) =>
                         setHeroForm({ ...heroForm, headlineHighlight1: e.target.value })
@@ -469,7 +469,7 @@ export default function AdminWebsiteContentPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Highlight 2</label>
-                    <Input
+                    <Input aria-label="Highlight 2"
                       value={heroForm.headlineHighlight2}
                       onChange={(e) =>
                         setHeroForm({ ...heroForm, headlineHighlight2: e.target.value })
@@ -480,7 +480,7 @@ export default function AdminWebsiteContentPage() {
 
                 <div>
                   <label className="text-xs font-semibold">Subheadline</label>
-                  <Textarea
+                  <Textarea aria-label="Subheadline"
                     value={heroForm.subheadline}
                     onChange={(e) =>
                       setHeroForm({ ...heroForm, subheadline: e.target.value })
@@ -491,7 +491,7 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Benefit Title</label>
-                    <Input
+                    <Input aria-label="Benefit Title"
                       value={heroForm.enrollmentBenefitTitle}
                       onChange={(e) =>
                         setHeroForm({
@@ -503,7 +503,7 @@ export default function AdminWebsiteContentPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Benefit Description</label>
-                    <Input
+                    <Input aria-label="Benefit Description"
                       value={heroForm.enrollmentBenefitText}
                       onChange={(e) =>
                         setHeroForm({
@@ -516,10 +516,8 @@ export default function AdminWebsiteContentPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold">
-                    Highlights (one per line)
-                  </label>
-                  <Textarea
+                  <label className="text-xs font-semibold">Highlights (one per line)</label>
+                  <Textarea aria-label="Highlights (one per line)"
                     rows={5}
                     value={heroForm.highlightsText}
                     onChange={(e) =>
@@ -551,36 +549,36 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold">Academy name *</label>
-                    <Input value={academyForm.name} onChange={(e) => setAcademyForm({ ...academyForm, name: e.target.value })} />
+                    <Input aria-label="Academy name" value={academyForm.name} onChange={(e) => setAcademyForm({ ...academyForm, name: e.target.value })} />
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Short name</label>
-                    <Input
+                    <Input aria-label="Short name"
                       value={academyForm.shortName}
                       onChange={(e) => setAcademyForm({ ...academyForm, shortName: e.target.value })}
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold">City</label>
-                    <Input value={academyForm.city} onChange={(e) => setAcademyForm({ ...academyForm, city: e.target.value })} />
+                    <Input aria-label="City" value={academyForm.city} onChange={(e) => setAcademyForm({ ...academyForm, city: e.target.value })} />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold">Address</label>
-                    <Input
+                    <Input aria-label="Address"
                       value={academyForm.address}
                       onChange={(e) => setAcademyForm({ ...academyForm, address: e.target.value })}
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Helpline</label>
-                    <Input
+                    <Input aria-label="Helpline"
                       value={academyForm.helpline}
                       onChange={(e) => setAcademyForm({ ...academyForm, helpline: e.target.value })}
                     />
                   </div>
                   <div className="sm:col-span-2">
                     <label className="text-xs font-semibold">Email</label>
-                    <Input
+                    <Input aria-label="Email"
                       type="email"
                       value={academyForm.email}
                       onChange={(e) => setAcademyForm({ ...academyForm, email: e.target.value })}
@@ -590,14 +588,14 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Certificate signed by</label>
-                    <Input
+                    <Input aria-label="Certificate signed by"
                       value={academyForm.signatoryName}
                       onChange={(e) => setAcademyForm({ ...academyForm, signatoryName: e.target.value })}
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Signatory title</label>
-                    <Input
+                    <Input aria-label="Signatory title"
                       value={academyForm.signatoryTitle}
                       onChange={(e) => setAcademyForm({ ...academyForm, signatoryTitle: e.target.value })}
                     />
@@ -606,7 +604,7 @@ export default function AdminWebsiteContentPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">Attendance needed for a certificate (%)</label>
-                    <Input
+                    <Input aria-label="Attendance needed for a certificate (%)"
                       type="number"
                       min={0}
                       max={100}
@@ -618,7 +616,7 @@ export default function AdminWebsiteContentPage() {
                   </div>
                   <div>
                     <label className="text-xs font-semibold">Live class: watch at least (%) to be present</label>
-                    <Input
+                    <Input aria-label="Live class: watch at least (%) to be present"
                       type="number"
                       min={0}
                       max={100}
@@ -629,7 +627,7 @@ export default function AdminWebsiteContentPage() {
                 </div>
                 <div>
                   <label className="text-xs font-semibold">WhatsApp fee reminder</label>
-                  <Textarea
+                  <Textarea aria-label="WhatsApp fee reminder"
                     rows={3}
                     value={academyForm.feeReminderTemplate}
                     onChange={(e) => setAcademyForm({ ...academyForm, feeReminderTemplate: e.target.value })}
@@ -862,7 +860,7 @@ export default function AdminWebsiteContentPage() {
           <form onSubmit={handleSaveReel} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Reel Title *</label>
-              <Input
+              <Input aria-label="Reel Title"
                 required
                 value={reelForm.title}
                 onChange={(e) => setReelForm({ ...reelForm, title: e.target.value })}
@@ -870,7 +868,7 @@ export default function AdminWebsiteContentPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Description / Caption</label>
-              <Textarea
+              <Textarea aria-label="Description / Caption"
                 value={reelForm.description}
                 onChange={(e) => setReelForm({ ...reelForm, description: e.target.value })}
               />
@@ -878,28 +876,28 @@ export default function AdminWebsiteContentPage() {
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
               <div>
                 <label className="text-xs font-semibold">Tag</label>
-                <Input
+                <Input aria-label="Tag"
                   value={reelForm.tag}
                   onChange={(e) => setReelForm({ ...reelForm, tag: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Duration</label>
-                <Input
+                <Input aria-label="Duration"
                   value={reelForm.duration}
                   onChange={(e) => setReelForm({ ...reelForm, duration: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Views</label>
-                <Input
+                <Input aria-label="Views"
                   value={reelForm.views}
                   onChange={(e) => setReelForm({ ...reelForm, views: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Order</label>
-                <Input
+                <Input aria-label="Order"
                   type="number"
                   value={reelForm.order}
                   onChange={(e) =>
@@ -922,7 +920,7 @@ export default function AdminWebsiteContentPage() {
             />
             <div>
               <label className="text-xs font-semibold">Card Gradient Theme</label>
-              <Select
+              <Select aria-label="Card Gradient Theme"
                 value={reelForm.gradient}
                 onChange={(e) => setReelForm({ ...reelForm, gradient: e.target.value })}
               >
@@ -995,7 +993,7 @@ export default function AdminWebsiteContentPage() {
           >
             <div>
               <label className="text-xs font-semibold">Question *</label>
-              <Input
+              <Input aria-label="Question"
                 required
                 value={faqForm.question}
                 onChange={(e) => setFaqForm({ ...faqForm, question: e.target.value })}
@@ -1003,7 +1001,7 @@ export default function AdminWebsiteContentPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Answer *</label>
-              <Textarea
+              <Textarea aria-label="Answer"
                 required
                 value={faqForm.answer}
                 onChange={(e) => setFaqForm({ ...faqForm, answer: e.target.value })}
@@ -1012,14 +1010,14 @@ export default function AdminWebsiteContentPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Category</label>
-                <Input
+                <Input aria-label="Category"
                   value={faqForm.category}
                   onChange={(e) => setFaqForm({ ...faqForm, category: e.target.value })}
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold">Order</label>
-                <Input
+                <Input aria-label="Order"
                   type="number"
                   value={faqForm.order}
                   onChange={(e) =>
@@ -1085,7 +1083,7 @@ export default function AdminWebsiteContentPage() {
           >
             <div>
               <label className="text-xs font-semibold">Course *</label>
-              <Select
+              <Select aria-label="Course"
                 value={roadForm.courseId}
                 onChange={(e) => setRoadForm({ ...roadForm, courseId: e.target.value })}
               >
@@ -1102,7 +1100,7 @@ export default function AdminWebsiteContentPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Day Range *</label>
-                <Input
+                <Input aria-label="Day Range"
                   required
                   value={roadForm.dayRange}
                   onChange={(e) => setRoadForm({ ...roadForm, dayRange: e.target.value })}
@@ -1110,7 +1108,7 @@ export default function AdminWebsiteContentPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Tag</label>
-                <Input
+                <Input aria-label="Tag"
                   value={roadForm.tag}
                   onChange={(e) => setRoadForm({ ...roadForm, tag: e.target.value })}
                 />
@@ -1118,7 +1116,7 @@ export default function AdminWebsiteContentPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Title *</label>
-              <Input
+              <Input aria-label="Title"
                 required
                 value={roadForm.title}
                 onChange={(e) => setRoadForm({ ...roadForm, title: e.target.value })}
@@ -1126,7 +1124,7 @@ export default function AdminWebsiteContentPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Description *</label>
-              <Textarea
+              <Textarea aria-label="Description"
                 required
                 value={roadForm.description}
                 onChange={(e) =>
@@ -1137,7 +1135,7 @@ export default function AdminWebsiteContentPage() {
             <div className="grid grid-cols-2 gap-3 items-center">
               <div>
                 <label className="text-xs font-semibold">Order</label>
-                <Input
+                <Input aria-label="Order"
                   type="number"
                   value={roadForm.order}
                   onChange={(e) =>
@@ -1190,6 +1188,6 @@ export default function AdminWebsiteContentPage() {
         confirmLabel="Delete"
         onConfirm={confirmState.onConfirm}
       />
-    </AppShell>
+    </>
   );
 }

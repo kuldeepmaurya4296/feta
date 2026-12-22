@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -19,7 +20,6 @@ import {
   Unlock,
   Wrench,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterBar } from "@/components/shared/FilterBar";
@@ -33,7 +33,7 @@ import { useLMS } from "@/context/LMSContext";
 import type { CertificateCheck } from "@/context/LMSContext";
 import { Course, getBatchDayNumber, getCourseFormat, LessonResource, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { cn, formatDate, formatINR, safeUrl } from "@/lib/utils";
+import { cn, formatDate, formatINR, safeUrl, plural } from "@/lib/utils";
 import { toast } from "sonner";
 
 
@@ -54,6 +54,7 @@ function whatsLeftHref(check: CertificateCheck, courseId: string) {
 }
 
 function CourseDetailContent({ course }: { course: Course }) {
+  useDocumentTitle(course.title);
   const {
     activeStudent,
     categories,
@@ -382,7 +383,7 @@ function CourseDetailContent({ course }: { course: Course }) {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">{q.title}</p>
                       <p className="text-xs text-slate-500">
-                        {q.questions.length} questions · pass {q.passingScore}% ·{" "}
+                        {plural(q.questions.length, "question")} · pass {q.passingScore}% ·{" "}
                         {access.attemptsUsed
                           ? `best ${access.best}% in ${access.attemptsUsed} attempt${access.attemptsUsed > 1 ? "s" : ""}`
                           : "not attempted"}
@@ -649,10 +650,10 @@ function CourseDetailGuard() {
 
 export default function StudentCourseDetailPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <CourseDetailGuard />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

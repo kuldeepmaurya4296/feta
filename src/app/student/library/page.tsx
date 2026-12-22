@@ -3,7 +3,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { Bookmark, BookmarkX, ExternalLink, FileText, NotebookPen, PlayCircle } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterBar } from "@/components/shared/FilterBar";
 import { TabStrip } from "@/components/student/CourseSections";
@@ -201,10 +200,10 @@ function LibraryContent() {
 
 export default function StudentLibraryPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <LibraryContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

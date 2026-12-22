@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* Paper is always light, even when the app is in dark mode. */
+@custom-variant dark {
+  @media not print {
+    &:where(.dark, .dark *) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --background: #ffffff;
@@ -19,21 +26,23 @@
   --navy: #0f172a;
 }
 
-.dark {
-  --background: #070d18;
-  --foreground: #f8fafc;
-  --card: #0f172a;
-  --card-foreground: #f8fafc;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --border: #1e293b;
-  --primary: #14b8a6;
-  --primary-foreground: #042f2e;
-  --accent: #f97316;
-  --accent-foreground: #0f172a;
-  --ring: #14b8a6;
-  --mint: #042f2e;
-  --navy: #020617;
+@media not print {
+  .dark {
+    --background: #070d18;
+    --foreground: #f8fafc;
+    --card: #0f172a;
+    --card-foreground: #f8fafc;
+    --muted: #1e293b;
+    --muted-foreground: #94a3b8;
+    --border: #1e293b;
+    --primary: #14b8a6;
+    --primary-foreground: #042f2e;
+    --accent: #f97316;
+    --accent-foreground: #0f172a;
+    --ring: #14b8a6;
+    --mint: #042f2e;
+    --navy: #020617;
+  }
 }
 
 @theme inline {
@@ -105,23 +114,32 @@ body {
   container-type: inline-size;
 }
 
+/* Receipts and certificates print alone, in full: the pop-up around them scrolls and would cut them off. */
 @media print {
-  body * {
-    visibility: hidden !important;
+  body:has(.print-target) > *:not(:has(.print-target)),
+  [role="dialog"]:has(.print-target) > *:not(.print-target) {
+    display: none !important;
   }
-  .print-target,
-  .print-target * {
-    visibility: visible !important;
+  [role="dialog"]:has(.print-target) {
+    position: static !important;
+    /* Undo the centring. "translate: none" is dropped by the CSS build. */
+    --tw-translate-x: 0 !important;
+    --tw-translate-y: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
   }
   .print-target {
-    position: fixed !important;
-    inset: 0 !important;
-    margin: auto !important;
-    width: 100% !important;
+    margin: 0 auto !important;
     max-width: 760px !important;
-    height: fit-content !important;
+    break-inside: avoid;
     box-shadow: none !important;
-    background: #ffffff !important;
-    color: #0f172a !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }

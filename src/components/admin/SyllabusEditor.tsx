@@ -218,7 +218,7 @@ export function SyllabusEditor({
               <div className="grid gap-3 rounded-xl border border-teal-200 bg-teal-50/50 p-3 sm:grid-cols-6 dark:border-teal-900 dark:bg-teal-950/30">
                 <div>
                   <label className="text-xs font-semibold">From day</label>
-                  <Input
+                  <Input aria-label="From day"
                     type="number"
                     min={1}
                     max={totalDays}
@@ -231,7 +231,7 @@ export function SyllabusEditor({
                 </div>
                 <div>
                   <label className="text-xs font-semibold">To day</label>
-                  <Input
+                  <Input aria-label="To day"
                     type="number"
                     min={dayForm.day}
                     max={totalDays}
@@ -241,7 +241,7 @@ export function SyllabusEditor({
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-xs font-semibold">Module</label>
-                  <Select value={dayForm.moduleId} onChange={(e) => setDayForm({ ...dayForm, moduleId: e.target.value })}>
+                  <Select aria-label="Module" value={dayForm.moduleId} onChange={(e) => setDayForm({ ...dayForm, moduleId: e.target.value })}>
                     {courseModules.map((m) => (
                       <option key={m._id} value={m._id}>
                         {m.title} ({m.dayRange})
@@ -251,7 +251,7 @@ export function SyllabusEditor({
                 </div>
                 <div>
                   <label className="text-xs font-semibold">Type</label>
-                  <Select
+                  <Select aria-label="Type"
                     value={dayForm.kind}
                     onChange={(e) => setDayForm({ ...dayForm, kind: e.target.value as CurriculumDayKind })}
                   >
@@ -264,7 +264,7 @@ export function SyllabusEditor({
                 </div>
                 <div>
                   <label className="text-xs font-semibold">Tag (optional)</label>
-                  <Input
+                  <Input aria-label="Tag (optional)"
                     value={dayForm.label}
                     onChange={(e) => setDayForm({ ...dayForm, label: e.target.value })}
                     placeholder="Assessment"
@@ -272,11 +272,11 @@ export function SyllabusEditor({
                 </div>
                 <div className="sm:col-span-6">
                   <label className="text-xs font-semibold">Topic title</label>
-                  <Input value={dayForm.title} onChange={(e) => setDayForm({ ...dayForm, title: e.target.value })} />
+                  <Input aria-label="Topic title" value={dayForm.title} onChange={(e) => setDayForm({ ...dayForm, title: e.target.value })} />
                 </div>
                 <div className="sm:col-span-6">
                   <label className="text-xs font-semibold">What is covered</label>
-                  <Textarea
+                  <Textarea aria-label="What is covered"
                     rows={2}
                     value={dayForm.summary}
                     onChange={(e) => setDayForm({ ...dayForm, summary: e.target.value })}
@@ -347,12 +347,12 @@ export function SyllabusEditor({
           <form onSubmit={saveOverview} className="max-h-[60vh] space-y-3 overflow-y-auto pr-1">
             <div>
               <label className="text-xs font-semibold">Tagline</label>
-              <Input value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} />
+              <Input aria-label="Tagline" value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold">Format label</label>
-                <Input
+                <Input aria-label="Format label"
                   value={form.format}
                   onChange={(e) => setForm({ ...form, format: e.target.value })}
                   placeholder="Offline Classroom + Guided Practical"
@@ -360,7 +360,7 @@ export function SyllabusEditor({
               </div>
               <div>
                 <label className="text-xs font-semibold">Syllabus PDF link</label>
-                <Input
+                <Input aria-label="Syllabus PDF link"
                   value={form.syllabusPdfUrl}
                   onChange={(e) => setForm({ ...form, syllabusPdfUrl: e.target.value })}
                   placeholder="/syllabus/my-course.pdf or https://…"
@@ -393,11 +393,11 @@ export function SyllabusEditor({
             </button>
             <div>
               <label className="text-xs font-semibold">Outcomes (one per line)</label>
-              <Textarea rows={4} value={form.outcomesText} onChange={(e) => setForm({ ...form, outcomesText: e.target.value })} />
+              <Textarea aria-label="Outcomes (one per line)" rows={4} value={form.outcomesText} onChange={(e) => setForm({ ...form, outcomesText: e.target.value })} />
             </div>
             <div>
               <label className="text-xs font-semibold">Portfolio items (one per line: Title — detail)</label>
-              <Textarea
+              <Textarea aria-label="Portfolio items (one per line: Title — detail)"
                 rows={4}
                 value={form.portfolioText}
                 onChange={(e) => setForm({ ...form, portfolioText: e.target.value })}
@@ -405,7 +405,7 @@ export function SyllabusEditor({
             </div>
             <div>
               <label className="text-xs font-semibold">Certificate eligibility note</label>
-              <Textarea
+              <Textarea aria-label="Certificate eligibility note"
                 rows={2}
                 value={form.eligibilityNote}
                 onChange={(e) => setForm({ ...form, eligibilityNote: e.target.value })}

@@ -75,6 +75,7 @@ export default function CoursesCatalogPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search courses..."
+              aria-label="Search courses"
               className="pl-9"
             />
           </div>

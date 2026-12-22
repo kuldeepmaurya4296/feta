@@ -115,6 +115,7 @@ export function MediaUploader({
 
       {mode === "url" ? (
         <Input
+          aria-label={`${label} link`}
           value={value.startsWith("data:") ? "" : value}
           onChange={(e) => {
             if (value.startsWith("blob:")) URL.revokeObjectURL(value);

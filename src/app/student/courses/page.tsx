@@ -14,7 +14,6 @@ import {
   SearchX,
   Timer,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CourseCard } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FilterBar } from "@/components/shared/FilterBar";
@@ -363,10 +362,10 @@ function MyCoursesContent() {
 
 export default function StudentMyCoursesPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <MyCoursesContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

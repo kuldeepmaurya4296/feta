@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { CheckCircle2, LifeBuoy, Mic2, Pencil, Plus, Trash2 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FieldError } from "@/components/shared/FieldError";
 import { Badge } from "@/components/ui/badge";
@@ -124,7 +123,7 @@ export default function AdminGuestLecturesPage() {
   };
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -286,7 +285,7 @@ export default function AdminGuestLecturesPage() {
           <form onSubmit={handleAddLecture} className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Lecture Title *</label>
-              <Input
+              <Input aria-label="Lecture Title"
                 value={form.title}
                 onChange={(e) => {
                   setErrors((p) => ({ ...p, title: null }));
@@ -299,7 +298,7 @@ export default function AdminGuestLecturesPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold">Speaker Name *</label>
-                <Input
+                <Input aria-label="Speaker Name"
                   value={form.speakerName}
                   onChange={(e) => {
                     setErrors((p) => ({ ...p, speakerName: null }));
@@ -311,7 +310,7 @@ export default function AdminGuestLecturesPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Speaker Role *</label>
-                <Input
+                <Input aria-label="Speaker Role"
                   value={form.speakerRole}
                   onChange={(e) => {
                     setErrors((p) => ({ ...p, speakerRole: null }));
@@ -325,7 +324,7 @@ export default function AdminGuestLecturesPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <label className="text-xs font-semibold">Day # *</label>
-                <Input
+                <Input aria-label="Day #"
                   type="number"
                   min={1}
                   max={maxDay}
@@ -336,7 +335,7 @@ export default function AdminGuestLecturesPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Date</label>
-                <Input
+                <Input aria-label="Date"
                   type="date"
                   value={form.scheduledDate}
                   onChange={(e) => setForm({ ...form, scheduledDate: e.target.value })}
@@ -345,7 +344,7 @@ export default function AdminGuestLecturesPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold">Batch</label>
-                <Select
+                <Select aria-label="Batch"
                   value={form.batchId}
                   onChange={(e) => setForm({ ...form, batchId: e.target.value })}
                 >
@@ -385,7 +384,7 @@ export default function AdminGuestLecturesPage() {
           >
             <div>
               <label className="text-xs font-semibold">Status</label>
-              <Select
+              <Select aria-label="Status"
                 value={replyStatus}
                 onChange={(e) => setReplyStatus(e.target.value as "scheduled" | "resolved")}
               >
@@ -395,7 +394,7 @@ export default function AdminGuestLecturesPage() {
             </div>
             <div>
               <label className="text-xs font-semibold">Mentor Reply *</label>
-              <Textarea
+              <Textarea aria-label="Mentor Reply"
                 rows={3}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
@@ -421,6 +420,6 @@ export default function AdminGuestLecturesPage() {
           }
         }}
       />
-    </AppShell>
+    </>
   );
 }

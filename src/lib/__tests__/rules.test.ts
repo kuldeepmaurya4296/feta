@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Batch, Course, CourseModule, Lesson, Quiz, QuizAttempt, Student } from "../../data/types.ts";
 import {
+  coursesWaitingForBatch,
+  enrolledByDate,
   isBatchClassDay,
   liveWatchedPercent,
   nextModule,
@@ -115,4 +117,23 @@ test("the same phone number matches however it is typed", () => {
   assert.equal(findDuplicateStudent(list, "9876543210", "")?._id, "s1");
   assert.equal(findDuplicateStudent(list, "9000000000", ""), undefined); // two blank emails are not a match
   assert.equal(findDuplicateStudent(list, "9876543210", "", "s1"), undefined);
+});
+
+test("offline and live courses without a teaching batch are reported as waiting", () => {
+  const offline = { _id: "c1", format: "offline" } as unknown as Course;
+  const recorded = { _id: "c2", format: "recorded" } as unknown as Course;
+  const batches = [{ _id: "b1", assignedCourseIds: ["c1"] }];
+  const ids = (batchId: string, status: Student["status"]) =>
+    coursesWaitingForBatch({ batchId, status }, [offline, recorded], batches).map((c) => c._id);
+  assert.deepEqual(ids("", "active"), ["c1"]);
+  assert.deepEqual(ids("b1", "active"), []);
+  assert.deepEqual(ids("", "dropped"), []);
+});
+
+test("a student is not expected in classes held before they enrolled", () => {
+  const student = { _id: "s1", joinedAt: "2026-12-01" };
+  const enrollments = [{ studentId: "s1", courseId: "c1", enrolledAt: "2026-12-15T10:00:00Z" }];
+  assert.equal(enrolledByDate(student, enrollments, "c1", "2026-12-09"), false);
+  assert.equal(enrolledByDate(student, enrollments, "c1", "2026-12-15"), true);
+  assert.equal(enrolledByDate(student, [], "c1", "2026-12-09"), true); // older data: joining date
 });

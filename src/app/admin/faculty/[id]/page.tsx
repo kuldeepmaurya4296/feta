@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -20,7 +21,6 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { CategoryChip, FormatBadge } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -71,6 +71,7 @@ function FacultyProfileContent() {
   const [draftBatches, setDraftBatches] = useState<string[]>([]);
 
   const f = faculty.find((x) => x._id === params.id);
+  useDocumentTitle(f?.name);
   if (!f) {
     return (
       <EmptyState
@@ -477,10 +478,10 @@ function FacultyProfileContent() {
 
 export default function FacultyProfilePage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={null}>
         <FacultyProfileContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

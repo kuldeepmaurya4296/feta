@@ -3,7 +3,6 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, CheckCircle2, CreditCard, Download, Info, Receipt, Wallet } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
 import { FilterBar } from "@/components/shared/FilterBar";
@@ -130,7 +129,7 @@ function FeesContent() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard index={0} title="Total Fees" value={formatINR(summary.totalCourseFee)} subtitle={`${myCourses.length} courses`} icon={Wallet} accent="navy" />
+        <StatCard index={0} title="Total Fees" value={formatINR(summary.totalCourseFee)} subtitle={`${myCourses.length} course${myCourses.length === 1 ? "" : "s"}`} icon={Wallet} accent="navy" />
         <StatCard index={1} title="Paid" value={formatINR(summary.paidFee)} subtitle="Successful payments" icon={CheckCircle2} accent="emerald" />
         <StatCard
           index={2}
@@ -364,10 +363,10 @@ function FeesContent() {
 
 export default function StudentFeesPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <FeesContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

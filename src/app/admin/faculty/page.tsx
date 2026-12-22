@@ -3,10 +3,10 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Download, LayoutGrid, List, Pencil, Trash2, UserCheck, UserPlus, Users, Clock } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { StatCard } from "@/components/shared/StatCard";
 import { CategoryChips, FilterBar } from "@/components/shared/FilterBar";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PaginationBar } from "@/components/shared/PaginationBar";
 import { Avatar } from "@/components/shared/Avatar";
 import { CategoryChip } from "@/components/shared/CourseCard";
 import { FacultyForm, EMPLOYMENT_LABEL, FACULTY_STATUS_LABEL, STATUS_VARIANT } from "@/components/admin/FacultyForm";
@@ -27,6 +27,8 @@ function FacultyContent() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Faculty | undefined>();
   const [deleting, setDeleting] = useState<Faculty | null>(null);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const isAdmin = !activeFaculty;
   const view = values.view === "table" ? "table" : "grid";
 
@@ -41,6 +43,8 @@ function FacultyContent() {
       (!values.status || f.status === values.status) &&
       (!values.type || f.employmentType === values.type)
   );
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const paginated = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const studentsTaught = (f: Faculty) => {
     const batchIds = new Set(getFacultyBatches(f._id).map((b) => b._id));
@@ -186,7 +190,7 @@ function FacultyContent() {
         />
       ) : view === "grid" ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((f) => (
+          {paginated.map((f) => (
             <Card key={f._id} className="flex flex-col p-5">
               <div className="flex items-start gap-3">
                 <Avatar name={f.name} photoUrl={f.photoUrl} color={f.avatarColor} size="lg" />
@@ -262,7 +266,7 @@ function FacultyContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filtered.map((f) => (
+              {paginated.map((f) => (
                 <tr key={f._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
@@ -315,6 +319,14 @@ function FacultyContent() {
         </div>
       )}
 
+      <PaginationBar
+        page={currentPage}
+        totalItems={filtered.length}
+        pageSize={pageSize}
+        itemLabel="trainers"
+        onPageChange={setPage}
+      />
+
       <FacultyForm open={formOpen} onOpenChange={setFormOpen} faculty={editing} />
       <DeleteFacultyDialog faculty={deleting} onOpenChange={(v) => !v && setDeleting(null)} />
     </div>
@@ -323,10 +335,10 @@ function FacultyContent() {
 
 export default function AdminFacultyPage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={null}>
         <FacultyContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

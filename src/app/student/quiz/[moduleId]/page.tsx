@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowLeft, CheckCircle2, Clock, RotateCcw, Sparkles } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
@@ -430,6 +429,7 @@ function QuizArena({ mod }: { mod: CourseModule }) {
         title="Submit Module Quiz?"
         description={`You have answered ${answers.filter((a) => a !== undefined).length} of ${quiz.questions.length} questions (Attempt #${access.attemptsUsed + 1}${quiz.maxAttempts ? ` of ${quiz.maxAttempts}` : ""}).`}
         confirmLabel="Submit Answers"
+        destructive={false}
         onConfirm={() => {
           setConfirmQuizOpen(false);
           handleFinish();
@@ -441,10 +441,10 @@ function QuizArena({ mod }: { mod: CourseModule }) {
 
 export default function ModuleQuizArenaPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <QuizGuard />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

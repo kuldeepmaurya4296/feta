@@ -3,7 +3,6 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { Award, CheckCircle2, Circle, Clock, Medal, SearchX, Sparkles } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { CertificateModal } from "@/components/shared/CertificateModal";
 import { CategoryChip, FormatBadge } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -221,10 +220,10 @@ function CertificatesContent() {
 
 export default function StudentCertificatesPage() {
   return (
-    <AppShell portal="student">
+    <>
       <Suspense fallback={null}>
         <CertificatesContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

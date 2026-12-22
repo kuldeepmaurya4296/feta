@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -18,7 +19,6 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar, AvatarStack } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FormatBadge } from "@/components/shared/CourseCard";
@@ -34,7 +34,7 @@ import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
 import { formatDayRange, getCourseFormat } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
-import { cn, formatINR, safeUrl } from "@/lib/utils";
+import { cn, formatINR, safeUrl, plural } from "@/lib/utils";
 
 type StudioTab = "curriculum" | "syllabus" | "quizzes" | "students";
 
@@ -73,6 +73,7 @@ function CourseManagementContent() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const course = courses.find((c) => c._id === params.id || c.slug === params.id);
+  useDocumentTitle(course?.title);
 
   if (!course && !hydrated) {
     return (
@@ -174,8 +175,8 @@ function CourseManagementContent() {
                   : "Recorded: full fee upfront for instant access"}{" "}
                 · Price:{" "}
                 <strong className="text-teal-600">{formatINR(course.offerPrice)}</strong>
-                {" "}· {courseModules.length} Modules · {courseLessons.length} Lessons ·{" "}
-                {enrolledStudents.length} Students · Split {course.methodologySplit.theory}/
+                {" "}· {plural(courseModules.length, "Module")} · {plural(courseLessons.length, "Lesson")} ·{" "}
+                {plural(enrolledStudents.length, "Student")} · Split {course.methodologySplit.theory}/
                 {course.methodologySplit.practical}/{course.methodologySplit.live}
               </p>
 
@@ -398,7 +399,7 @@ function CourseManagementContent() {
                       <div className="min-w-0">
                         <p className="font-bold text-slate-900 dark:text-white">{mod.title}</p>
                         <p className="mt-0.5 text-slate-500">
-                          {q ? `${q.questions.length} Questions · Pass ${q.passingScore}% · ${q.timeLimitMinutes}m` : "0 Questions configured"}
+                          {q ? `${plural(q.questions.length, "Question")} · Pass ${q.passingScore}% · ${q.timeLimitMinutes}m` : "0 Questions configured"}
                         </p>
                       </div>
                       {canEdit && (
@@ -549,10 +550,10 @@ function CourseManagementContent() {
 
 export default function AdminCourseManagementPage() {
   return (
-    <AppShell portal="admin">
+    <>
       <Suspense fallback={<div className="p-8 text-sm text-slate-500">Loading course studio...</div>}>
         <CourseManagementContent />
       </Suspense>
-    </AppShell>
+    </>
   );
 }

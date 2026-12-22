@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { CalendarDays, CheckCheck, Download, Eye, TableProperties } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
 import { Avatar } from "@/components/shared/Avatar";
 import { AttendanceToggle } from "@/components/shared/AttendanceToggle";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -14,7 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { Student, getBatchDayNumber, toISODate } from "@/data";
-import { downloadCsv, formatDate } from "@/lib/utils";
+import { downloadCsv, formatDate, plural } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminAttendancePage() {
@@ -100,7 +99,7 @@ export default function AdminAttendancePage() {
   }, [attendance, historyStudent]);
 
   return (
-    <AppShell portal="admin">
+    <>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -133,7 +132,7 @@ export default function AdminAttendancePage() {
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
                 }`}
               >
-                <TableProperties className="h-3.5 w-3.5" /> Complete Register ({allBatchDates.length} Days)
+                <TableProperties className="h-3.5 w-3.5" /> Complete Register ({plural(allBatchDates.length, "Day")})
               </button>
             </div>
 
@@ -202,7 +201,7 @@ export default function AdminAttendancePage() {
             <CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle className="text-base">
-                  Showing {batchStudents.length} Students · {presentToday} Present on {date}
+                  Showing {plural(batchStudents.length, "Student")} · {presentToday} Present on {date}
                 </CardTitle>
                 <p className="mt-1 text-xs text-slate-500">
                   {!selectedBatch ? (
@@ -227,6 +226,7 @@ export default function AdminAttendancePage() {
               </div>
               <div className="flex flex-wrap gap-3">
                 <Select
+                  aria-label="Batch"
                   value={batchId}
                   onChange={(e) => setBatchId(e.target.value)}
                   className="w-full sm:w-60"
@@ -238,6 +238,7 @@ export default function AdminAttendancePage() {
                   ))}
                 </Select>
                 <Input
+                  aria-label="Attendance date"
                   type="date"
                   value={date}
                   max={toISODate(new Date())}
@@ -320,6 +321,7 @@ export default function AdminAttendancePage() {
                 </p>
               </div>
               <Select
+                aria-label="Batch"
                 value={batchId}
                 onChange={(e) => setBatchId(e.target.value)}
                 className="w-full sm:w-64"
@@ -485,6 +487,6 @@ export default function AdminAttendancePage() {
           toast.success(`Marked all students Present for ${date}`);
         }}
       />
-    </AppShell>
+    </>
   );
 }

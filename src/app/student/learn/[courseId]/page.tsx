@@ -1,5 +1,6 @@
 "use client";
 
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -20,7 +21,6 @@ import {
   Wrench,
 } from "lucide-react";
 import { Drawer } from "vaul";
-import { AppShell } from "@/components/layout/AppShell";
 import { UniversalVideoPlayer } from "@/components/shared/UniversalVideoPlayer";
 import { PdfViewer } from "@/components/shared/PdfViewer";
 import { RichNotesRenderer } from "@/components/shared/RichNotesRenderer";
@@ -280,11 +280,11 @@ function LessonViewerContent() {
     if (hydrated && course && !enrolled) router.replace(`/student/explore/${course._id}`);
   }, [hydrated, course, enrolled, router]);
 
-  if (!hydrated) return <AppShell portal="student">{null}</AppShell>;
+  if (!hydrated) return null;
 
   if (!course) {
     return (
-      <AppShell portal="student">
+      <>
         <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center dark:border-slate-700">
           <h1 className="text-lg font-bold">Course not found</h1>
           <p className="mt-1 text-sm text-slate-500">This course doesn&apos;t exist or was removed.</p>
@@ -292,14 +292,14 @@ function LessonViewerContent() {
             Back to My Courses
           </Link>
         </div>
-      </AppShell>
+      </>
     );
   }
   if (!enrolled) {
     return (
-      <AppShell portal="student">
+      <>
         <p className="p-8 text-sm text-slate-500">Opening course preview…</p>
-      </AppShell>
+      </>
     );
   }
   // A new ?lesson= link (notification, Today plan) opens that lesson even when this course is already open.
@@ -312,6 +312,7 @@ function LessonViewerContent() {
 }
 
 function LessonViewerInner({ course }: { course: Course }) {
+  useDocumentTitle(course.title);
   const searchParams = useSearchParams();
   const {
     activeStudent,
@@ -393,7 +394,14 @@ function LessonViewerInner({ course }: { course: Course }) {
       : undefined;
     if (fromUrl) return { lessonId: fromUrl.lesson._id, step: fromUrl.step.type };
     const saved = Object.entries(activeStudent.lessonProgress ?? {})
-      .filter(([id]) => courseLessons.some((l) => l._id === id))
+      // A finished lesson is not the place to resume while another one is open.
+      .filter(
+        ([id]) =>
+          courseLessons.some((l) => l._id === id) &&
+          (!activeStudent.completedLessonIds.includes(id) ||
+            !firstIncomplete ||
+            activeStudent.completedLessonIds.includes(firstIncomplete.lesson._id))
+      )
       .sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))[0];
     if (isRecorded && saved && orderedSteps.some((o) => o.lesson._id === saved[0])) {
       return { lessonId: saved[0], step: saved[1].step ?? "video" };
@@ -543,7 +551,7 @@ function LessonViewerInner({ course }: { course: Course }) {
   };
 
   return (
-    <AppShell portal="student">
+    <>
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -934,9 +942,10 @@ function LessonViewerInner({ course }: { course: Course }) {
         title={existingSub?.status === "needs_revision" ? "Resubmit Practical Work?" : "Submit Practical Work?"}
         description={`Submit ${projectUrl} for Day ${currentLesson?.dayNumber || ""} review.`}
         confirmLabel={existingSub?.status === "needs_revision" ? "Resubmit Now" : "Submit Project"}
+        destructive={false}
         onConfirm={executePracticalSubmit}
       />
-    </AppShell>
+    </>
   );
 }
 

@@ -160,7 +160,7 @@ export function LandingContentForm() {
           <div className="space-y-3">
             <div>
               <label className="text-xs font-semibold">Correct answer</label>
-              <Select
+              <Select aria-label="Correct answer"
                 value={f.demoQuiz.correctIndex}
                 onChange={(e) => set("demoQuiz", { ...f.demoQuiz, correctIndex: Number(e.target.value) })}
               >
@@ -211,7 +211,7 @@ export function LandingContentForm() {
             <div key={idx} className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[140px_1fr_auto] dark:border-slate-800">
               <div>
                 <label className="text-xs font-semibold">Icon</label>
-                <Select value={it.icon} onChange={(e) => setItem(idx, { icon: e.target.value as LandingIcon })}>
+                <Select aria-label="Icon" value={it.icon} onChange={(e) => setItem(idx, { icon: e.target.value as LandingIcon })}>
                   {(Object.keys(LANDING_ICONS) as LandingIcon[]).map((k) => (
                     <option key={k} value={k}>
                       {LANDING_ICONS[k].label}
