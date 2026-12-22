@@ -21,7 +21,7 @@ const PAGE_SIZE = 10;
 
 /** Attendance exists only for classroom (offline) and live courses; recorded courses have none. */
 function AttendanceContent() {
-  const { academy, activeStudent, attendance, batches, courses, getStudentCourseIds, getStudentAttendanceRate } = useLMS();
+  const { academy, activeStudent, attendance, courses, getStudentCourseIds, getStudentAttendanceRate, getStudentBatch } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["course", "month", "status"] as const);
   const [page, setPage] = useState(1);
@@ -46,7 +46,7 @@ function AttendanceContent() {
   }
 
   const course = tracked.find((c) => c._id === values.course) ?? tracked[0];
-  const batch = batches.find((b) => b._id === activeStudent.batchId);
+  const batch = getStudentBatch(activeStudent._id);
   const all = attendance
     .filter(
       (a) =>

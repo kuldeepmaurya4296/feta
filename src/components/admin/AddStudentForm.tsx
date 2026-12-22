@@ -10,7 +10,11 @@ import { Input, Select } from "@/components/ui/input";
 import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Avatar } from "@/components/shared/Avatar";
 import { FormatBadge } from "@/components/shared/CourseCard";
+import { ConsentCheckbox, makeConsent } from "@/components/shared/ConsentCheckbox";
+import { IdProofPicker, type IdProofDraft } from "@/components/shared/IdProofPicker";
 import { useLMS } from "@/context/LMSContext";
+import { useAction } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import {
   CURRENT_STATUS_OPTIONS,
   GENDER_OPTIONS,
@@ -47,8 +51,28 @@ const blank = (courseId: string, batchId: string, city: string) => ({
  * Admission at the centre, in four steps. No fee fields here: the course offer price
  * becomes the student's due, and the first payment is taken from Fees afterwards.
  */
-export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { academy, students, courses, batches, registerStudent } = useLMS();
+/** Details known before admission, e.g. from an enquiry. */
+export interface AdmissionPrefill {
+  name?: string;
+  phone?: string;
+  email?: string;
+  courseId?: string;
+}
+
+export function AddStudentForm({
+  open,
+  onOpenChange,
+  prefill,
+  onAdmitted,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  prefill?: AdmissionPrefill;
+  onAdmitted?: (student: Student) => void;
+}) {
+  const { academy, students, courses, batches, enrollments } = useLMS();
+  const { enrollment } = useServices();
+  const admit = useAction(enrollment.register);
   const homeCity = academy.city.split(",")[0];
   const firstCourse = courses.find((c) => c.published) ?? courses[0];
   // Classroom and live courses offer the open batches that teach them; recorded courses have none.
@@ -56,12 +80,22 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
     const c = courses.find((x) => x._id === courseId);
     return c && requiresAttendance(c) ? openBatchesForCourse(batches, courseId) : [];
   };
-  const isFull = (b: (typeof batches)[number]) => seatsTaken(students, b._id) >= b.capacity;
+  const isFull = (b: (typeof batches)[number]) => seatsTaken(students, enrollments, b._id) >= b.capacity;
   const batchFor = (courseId: string) => batchesFor(courseId).find((b) => !isFull(b))?._id ?? "";
-  const firstForm = () => blank(firstCourse?._id ?? "", batchFor(firstCourse?._id ?? ""), homeCity);
+  const firstForm = () => {
+    const courseId = prefill?.courseId || firstCourse?._id || "";
+    return {
+      ...blank(courseId, batchFor(courseId), homeCity),
+      name: prefill?.name ?? "",
+      phone: prefill?.phone ?? "",
+      email: prefill?.email ?? "",
+    };
+  };
   const [step, setStep] = useState(0);
   const [form, setForm] = useState(firstForm);
-  const [done, setDone] = useState<{ student: Student; courseId: string } | null>(null);
+  const [done, setDone] = useState<{ student: Student; courseId: string; fee: number } | null>(null);
+  const [idProof, setIdProof] = useState<IdProofDraft | null>(null);
+  const [consent, setConsent] = useState(false);
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -69,6 +103,8 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
       setStep(0);
       setDone(null);
       setForm(firstForm());
+      setIdProof(null);
+      setConsent(false);
     }
   }
 
@@ -89,6 +125,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
     if (i === 3) {
       if (!form.courseId) return "Choose a course.";
       if (batch && isFull(batch)) return `${batch.name} is full (${batch.capacity}/${batch.capacity}).`;
+      if (!consent) return "Tick that the student agreed to the terms and privacy policy.";
     }
     return null;
   };
@@ -104,7 +141,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
     setStep(i);
   };
 
-  const submit = () => {
+  const submit = async () => {
     for (let s = 0; s < STEPS.length; s++) {
       const err = stepError(s);
       if (err) {
@@ -112,7 +149,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
         return toast.error(err);
       }
     }
-    const { student } = registerStudent({
+    const res = await admit.run({
       ...form,
       name: form.name.trim(),
       email: form.email.trim(),
@@ -122,9 +159,14 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
       initialPayment: 0,
       paymentMode: "Cash",
       channel: "centre",
+      consent: makeConsent("staff"),
+      idProof: idProof ?? undefined,
     });
+    if (!res.ok) return;
+    const { student } = res.data;
+    onAdmitted?.(student);
     toast.success(`Admitted ${student.name} (${student.rollNo})`);
-    setDone({ student, courseId: form.courseId });
+    setDone({ student, courseId: form.courseId, fee: course?.offerPrice ?? 0 });
   };
 
   const label = "text-xs font-semibold";
@@ -139,7 +181,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
               <DialogTitle className="text-xl">{done.student.name} is admitted</DialogTitle>
               <DialogDescription className="mt-1">
                 Roll no <strong className="font-mono">{done.student.rollNo}</strong> ·{" "}
-                {courses.find((c) => c._id === done.courseId)?.title} · fee due {formatINR(done.student.totalFee)}
+                {courses.find((c) => c._id === done.courseId)?.title} · fee due {formatINR(done.fee)}
               </DialogDescription>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
@@ -163,6 +205,8 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                   setDone(null);
                   setStep(0);
                   setForm(blank(form.courseId, batchFor(form.courseId), homeCity));
+                  setIdProof(null);
+                  setConsent(false);
                 }}
               >
                 <UserPlus className="h-4 w-4" /> Add another
@@ -384,7 +428,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                       <option value="">Assign later</option>
                       {courseBatches.map((b) => (
                         <option key={b._id} value={b._id} disabled={isFull(b)}>
-                          {b.name} · {seatsTaken(students, b._id)}/{b.capacity}
+                          {b.name} · {seatsTaken(students, enrollments, b._id)}/{b.capacity}
                           {isFull(b) ? " (full)" : ""}
                         </option>
                       ))}
@@ -409,6 +453,13 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                     {batch && <p className="mt-1 text-slate-500">{batch.timing} · starts {batch.startDate}</p>}
                   </div>
                 )}
+                <IdProofPicker
+                  idPrefix="as-id"
+                  value={idProof}
+                  onChange={setIdProof}
+                  hint="Optional now: you can add it later from the student's profile."
+                />
+                <ConsentCheckbox id="as-consent" checked={consent} onChange={setConsent} staff />
               </div>
             )}
 
@@ -428,7 +479,7 @@ export function AddStudentForm({ open, onOpenChange }: { open: boolean; onOpenCh
                   Next <ArrowRight className="h-4 w-4" />
                 </Button>
               ) : (
-                <Button type="button" onClick={submit}>
+                <Button type="button" onClick={submit} disabled={admit.pending}>
                   <UserPlus className="h-4 w-4" /> Admit student
                 </Button>
               )}

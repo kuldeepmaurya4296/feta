@@ -23,15 +23,16 @@ import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
 import { Batch, getCourseFormat, seatsTaken, toISODate } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminBatchesPage() {
-  const { batches: allBatches, students, courses, faculty, activeFaculty, addBatch, updateBatch, deleteBatch } = useLMS();
+  const { batches: allBatches, students, courses, faculty, activeFaculty, currentUser, addBatch, updateBatch, deleteBatch, enrollments } = useLMS();
   // Faculty view: only the batches this trainer runs; batch setup stays with FETA Admin.
-  const canEdit = !activeFaculty;
+  const canEdit = can(currentUser?.role, "batches.manage");
   const batches = activeFaculty
     ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
     : allBatches;
@@ -58,7 +59,6 @@ export default function AdminBatchesPage() {
       startDate: toISODate(start),
       endDate: toISODate(end),
       timing: "11:00 AM – 01:30 PM IST",
-      instructor: "",
       facultyIds: [] as string[],
       assignedCourseIds: [] as string[],
       mode: "offline" as "offline" | "live",
@@ -82,7 +82,6 @@ export default function AdminBatchesPage() {
       startDate: b.startDate,
       endDate: b.endDate,
       timing: b.timing,
-      instructor: b.instructor,
       facultyIds: b.facultyIds ?? [],
       assignedCourseIds: b.assignedCourseIds ?? [],
       mode: b.mode ?? "offline",
@@ -117,7 +116,7 @@ export default function AdminBatchesPage() {
       return;
     }
     if (editingBatch) {
-      const enrolled = seatsTaken(students, editingBatch._id);
+      const enrolled = seatsTaken(students, enrollments, editingBatch._id);
       if (cap < enrolled) {
         toast.error(`Capacity cannot be less than currently enrolled students (${enrolled}).`);
         return;
@@ -127,9 +126,7 @@ export default function AdminBatchesPage() {
   };
 
   const executeSaveBatch = () => {
-    // `instructor` stays as the display text for older screens.
-    const names = trainersOf(form.facultyIds).map((f) => f.name).join(", ");
-    const data = { ...form, instructor: names || form.instructor || "To be assigned" };
+    const data = form;
     if (editingBatch) {
       updateBatch(editingBatch._id, {
         ...data,
@@ -224,7 +221,7 @@ export default function AdminBatchesPage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paginatedBatches.map((b) => {
-                  const count = seatsTaken(students, b._id);
+                  const count = seatsTaken(students, enrollments, b._id);
                   const trainers = trainersOf(b.facultyIds);
                   return (
                     <tr key={b._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
@@ -251,7 +248,7 @@ export default function AdminBatchesPage() {
                         <div className="flex items-center gap-2">
                           {trainers.length > 0 && <AvatarStack people={trainers} />}
                           <span className="font-medium">
-                            {trainers.map((f) => f.name).join(", ") || b.instructor}
+                            {trainers.map((f) => f.name).join(", ") || "To be assigned"}
                           </span>
                         </div>
                       </td>
@@ -314,7 +311,7 @@ export default function AdminBatchesPage() {
         ) : (
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {paginatedBatches.map((b) => {
-            const count = seatsTaken(students, b._id);
+            const count = seatsTaken(students, enrollments, b._id);
             return (
               <Card key={b._id} className="hover:shadow-md transition-shadow">
                 <CardHeader>
@@ -391,7 +388,7 @@ export default function AdminBatchesPage() {
                     <span>
                       Trainers:{" "}
                       <span className="font-semibold">
-                        {trainersOf(b.facultyIds).map((f) => f.name).join(", ") || b.instructor}
+                        {trainersOf(b.facultyIds).map((f) => f.name).join(", ") || "To be assigned"}
                       </span>
                     </span>
                   </div>

@@ -6,20 +6,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
 import { ArrowRight, CheckCircle2, PlayCircle } from "lucide-react";
+import { ConsentCheckbox, makeConsent } from "@/components/shared/ConsentCheckbox";
 import { useLMS } from "@/context/LMSContext";
-import { Course, openBatchesForCourse, seatsTaken } from "@/data";
+import { useServices } from "@/services";
+import { Course, openBatchesForCourse, seatsTaken, isOfflineCourse } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
-import { LenisWrapper } from "@/components/landing/LenisWrapper";
 import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
 import { AcademyBanner } from "@/components/landing/AcademyBanner";
 import { LANDING_ICONS } from "@/components/landing/landingIcons";
 import {
   InteractiveFaqSection,
   InteractiveMethodologySection,
-  InteractiveQuizUnlockDemo,
 } from "@/components/landing/InteractiveShowcase";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
@@ -29,6 +29,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn, formatDate, formatINR } from "@/lib/utils";
 import { findDuplicateStudent, validateEmail, validateIndianPhone } from "@/lib/validation";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 export default function LandingPage() {
   const router = useRouter();
@@ -37,17 +38,19 @@ export default function LandingPage() {
     modules,
     batches,
     students,
-    heroConfig,
     roadmap,
     academy,
     landing,
     getSyllabus,
-    registerStudent,
     isStudentEnrolledInCourse,
     activeStudent,
-    setActiveStudentId,
     role,
+    getStudentBatch,
+    enrollments,
   } = useLMS();
+  const { enrollment, auth } = useServices();
+  const heroConfig = landing.hero;
+  const categoryOf = useCategoryName();
   const [roadmapCourseId, setRoadmapCourseId] = useState("");
   const [confirmEnrollOpen, setConfirmEnrollOpen] = useState(false);
   const publishedCourses = courses.filter((c) => c.published);
@@ -91,8 +94,8 @@ export default function LandingPage() {
   });
 
   // Quick enrol only reserves a classroom seat with ₹0. Paying the full fee and online courses use /register.
-  const seatCourses = publishedCourses.filter((c) => c.deliveryMode === "offline");
-  const seatsLeft = (batch: (typeof batches)[number]) => batch.capacity - seatsTaken(students, batch._id);
+  const seatCourses = publishedCourses.filter((c) => isOfflineCourse(c));
+  const seatsLeft = (batch: (typeof batches)[number]) => batch.capacity - seatsTaken(students, enrollments, batch._id);
   const firstOpenBatch = (courseId: string) =>
     openBatchesForCourse(batches, courseId).find((b) => seatsLeft(b) > 0)?._id ?? "";
   const emptyForm = () => {
@@ -115,9 +118,13 @@ export default function LandingPage() {
     }
     setForm(emptyForm());
     setPhoneError("");
+    setConsent(false);
+    setConsentError("");
     setEnrollOpen(true);
   };
   const [phoneError, setPhoneError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
   const formCourse = seatCourses.find((c) => c._id === form.courseId) || seatCourses[0];
   const formBatches = openBatchesForCourse(batches, formCourse?._id ?? "");
 
@@ -148,13 +155,17 @@ export default function LandingPage() {
       toast.error(`${batchObj.name} is full (${batchObj.capacity}/${batchObj.capacity} seats).`);
       return;
     }
+    if (!consent) {
+      setConsentError("Please agree to the terms and privacy policy to register.");
+      return;
+    }
     setPhoneError("");
     setConfirmEnrollOpen(true);
   };
 
-  const executeQuickEnroll = () => {
+  const executeQuickEnroll = async () => {
     if (!formCourse) return;
-    const { student } = registerStudent({
+    const res = await enrollment.register({
       name: form.name.trim(),
       email: form.email.trim(),
       phone: form.phone.trim(),
@@ -165,8 +176,17 @@ export default function LandingPage() {
       totalFee: formCourse.offerPrice,
       initialPayment: 0,
       paymentMode: "UPI",
+      consent: makeConsent("self"),
+      channel: "online",
     });
-    setActiveStudentId(student._id);
+    if (!res.ok) {
+      setConfirmEnrollOpen(false);
+      if (res.error.field === "phone") setPhoneError(res.error.message);
+      toast.error(res.error.message);
+      return;
+    }
+    const { student } = res.data;
+    await auth.signInAfterRegistration(student._id);
     setConfirmEnrollOpen(false);
     setEnrollOpen(false);
     toast.success(`Admission confirmed! Roll No: ${student.rollNo}`);
@@ -178,14 +198,13 @@ export default function LandingPage() {
       details: [
         { label: "Roll Number", value: student.rollNo },
         { label: "Program", value: formCourse.title },
-        { label: "Batch", value: batches.find((b) => b._id === student.batchId)?.code || "To be confirmed" },
+        { label: "Batch", value: getStudentBatch(student._id)?.code || "To be confirmed" },
         { label: "Pay Later", value: formatINR(formCourse.offerPrice) },
       ],
     });
   };
 
   return (
-    <LenisWrapper>
     <div className="min-h-screen bg-white text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <motion.div
         style={{ scaleX }}
@@ -370,7 +389,7 @@ export default function LandingPage() {
                           </span>
                         </div>
                         <p className="relative z-10 text-xs font-bold uppercase tracking-wider text-teal-200">
-                          {course.category}
+                          {categoryOf(course)}
                         </p>
                       </div>
 
@@ -408,12 +427,12 @@ export default function LandingPage() {
                         >
                           Open Course
                         </Link>
-                      ) : course.deliveryMode === "offline" || role !== "student" ? (
+                      ) : isOfflineCourse(course) || role !== "student" ? (
                         <Link
                           href={`/register?program=${course._id}`}
                           className={`${buttonVariants({ size: "sm" })} flex-1`}
                         >
-                          {course.deliveryMode === "offline" ? landing.offlineCardCta : "Buy Now"}
+                          {isOfflineCourse(course) ? landing.offlineCardCta : "Buy Now"}
                         </Link>
                       ) : (
                         <Button
@@ -436,7 +455,6 @@ export default function LandingPage() {
       <section className="py-14">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 space-y-16">
           <ReelsCarousel />
-          <InteractiveQuizUnlockDemo />
         </div>
       </section>
 
@@ -689,6 +707,15 @@ export default function LandingPage() {
               </Link>
               .
             </p>
+            <ConsentCheckbox
+              id="qe-consent"
+              checked={consent}
+              onChange={(v) => {
+                setConsent(v);
+                if (v) setConsentError("");
+              }}
+              error={consentError}
+            />
             <Button type="submit" size="lg" className="w-full">
               Confirm Registration
             </Button>
@@ -735,6 +762,5 @@ export default function LandingPage() {
         onConfirm={executeQuickEnroll}
       />
     </div>
-    </LenisWrapper>
   );
 }

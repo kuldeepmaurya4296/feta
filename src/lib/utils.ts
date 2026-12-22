@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** Rupees with paise (two decimals), for tax lines on invoices. */
+export function formatPaise(amount: number): string {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
+}
+
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -177,13 +182,28 @@ export function downloadCsv(
   headers: string[],
   rows: (string | number)[][]
 ) {
-  const escape = (val: string | number) =>
-    `"${String(val ?? "").replace(/"/g, '""')}"`;
+  // Text starting with = + - @ would run as a formula in Excel, so it gets a leading apostrophe.
+  const escape = (val: string | number) => {
+    const text = String(val ?? "");
+    const safe = typeof val === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const csv = [
     headers.map(escape).join(","),
     ...rows.map((r) => r.map(escape).join(",")),
   ].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Saves data as a pretty-printed JSON file. */
+export function downloadJson(filename: string, data: unknown) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

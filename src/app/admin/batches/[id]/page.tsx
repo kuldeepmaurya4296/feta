@@ -36,9 +36,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
 import {
   Course,
+  FORMAT_LABEL,
   MethodologyTag,
   UnlockRule,
   getBatchDayNumber,
@@ -49,6 +51,7 @@ import {
 } from "@/data";
 import { formatDate, formatINR, safeUrl, plural } from "@/lib/utils";
 import { toast } from "sonner";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 function BatchContentManager() {
   const params = useParams<{ id: string }>();
@@ -64,7 +67,6 @@ function BatchContentManager() {
     updateBatchHolidays,
     updateCourse,
     updateModuleRule,
-    updateStudent,
     addLesson,
     addAnnouncement,
     updateAnnouncement,
@@ -74,15 +76,20 @@ function BatchContentManager() {
     getCourseFeeSummary,
     getStudentCourseIds,
     getStudentAttendanceRate,
-    activeFaculty,
+    currentUser,
     faculty,
     getSyllabus,
     getCurriculumDay,
     academy,
+    getStudentBatchIds,
+    enrollments,
+    assignBatch,
+    getStudentBatch,
   } = useLMS();
+  const categoryOf = useCategoryName();
   const attNeed = academy.certificateAttendancePercent;
   // Trainers run attendance and notices; batch setup, courses and fees stay with FETA Admin.
-  const canEdit = !activeFaculty;
+  const canEdit = can(currentUser?.role, "batches.manage");
 
   // BatchGate guarantees the batch exists before this renders.
   const batch = batches.find((b) => b._id === params.id)!;
@@ -119,10 +126,10 @@ function BatchContentManager() {
     topicTitle: dayTopic?.title,
   };
 
-  const batchStudents = students.filter((s) => s.batchId === batch._id);
+  const batchStudents = students.filter((s) => getStudentBatchIds(s._id).includes(batch._id));
   // Only active students hold a seat and get attendance.
   const activeStudents = batchStudents.filter((s) => s.status === "active");
-  const usedSeats = seatsTaken(students, batch._id);
+  const usedSeats = seatsTaken(students, enrollments, batch._id);
 
   const batchNotices = announcements.filter(
     (a) => a.batchId === batch._id || a.batchId === "all"
@@ -380,7 +387,7 @@ function BatchContentManager() {
                   {faculty
                     .filter((f) => (batch.facultyIds || []).includes(f._id))
                     .map((f) => f.name)
-                    .join(", ") || batch.instructor}
+                    .join(", ") || "To be assigned"}
                 </span>
                 <span className="flex items-center gap-1">
                   <Calendar className="h-3.5 w-3.5 text-teal-600" /> {formatDate(batch.startDate)} → {formatDate(batch.endDate)}
@@ -558,10 +565,10 @@ function BatchContentManager() {
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="default">{course.category}</Badge>
+                            <Badge variant="default">{categoryOf(course)}</Badge>
                             <Badge variant="secondary">{course.duration}</Badge>
                             <Badge variant="outline" className="uppercase text-[10px]">
-                              {course.deliveryMode}
+                              {FORMAT_LABEL[course.format]}
                             </Badge>
                           </div>
                           <div className="flex items-baseline gap-1.5">
@@ -730,7 +737,7 @@ function BatchContentManager() {
                 >
                   <option value="">+ Assign / Transfer Student...</option>
                   {students
-                    .filter((s) => s.batchId !== batch._id)
+                    .filter((s) => !getStudentBatchIds(s._id).includes(batch._id))
                     .map((s) => (
                       <option key={s._id} value={s._id}>
                         {s.name} ({s.rollNo})
@@ -754,7 +761,8 @@ function BatchContentManager() {
                       confirmLabel: "Add Student",
                       destructive: false,
                       onConfirm: () => {
-                        updateStudent(transferStudentId, { batchId: batch._id });
+                        const res = assignBatch(transferStudentId, batch._id);
+                        if (!res.ok) return toast.error(res.error.message);
                         toast.success(`${st?.name} assigned to ${batch.code}`);
                         setTransferStudentId("");
                       },
@@ -866,7 +874,9 @@ function BatchContentManager() {
                                   confirmLabel: "Remove",
                                   destructive: true,
                                   onConfirm: () => {
-                                    updateStudent(s._id, { batchId: "" });
+                                    const course = (batch.assignedCourseIds ?? []).find((cid) => getStudentBatch(s._id, cid)?._id === batch._id);
+                                    const res = assignBatch(s._id, "", course);
+                                    if (!res.ok) return toast.error(res.error.message);
                                     toast.info(`${s.name} removed from ${batch.code}`);
                                   },
                                 })
@@ -1246,16 +1256,10 @@ function BatchContentManager() {
                 toast.error(`Capacity cannot be less than currently enrolled students (${usedSeats}).`);
                 return;
               }
-              // `instructor` stays as display text, built from the assigned trainers.
-              const names = faculty
-                .filter((f) => batchForm.facultyIds.includes(f._id))
-                .map((f) => f.name)
-                .join(", ");
               updateBatch(batch._id, {
                 name: batchForm.name.trim(),
                 timing: batchForm.timing.trim(),
                 facultyIds: batchForm.facultyIds,
-                instructor: names || "To be assigned",
                 capacity: cap,
                 status: batchForm.status,
                 mode: batchForm.mode,

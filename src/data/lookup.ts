@@ -1,5 +1,7 @@
 import type {
+  BillingSettings,
   Batch,
+  Coupon,
   Course,
   CourseFormat,
   CourseModule,
@@ -9,6 +11,7 @@ import type {
   FeePayment,
   LiveSession,
   LiveWatchLog,
+  Refund,
   Student,
 } from "./types";
 
@@ -110,9 +113,42 @@ export function isBatchClassDay(
   );
 }
 
+// ---------------------------------------------------------------------------
+// Batches live on enrolments: one batch per course a student takes.
+// ---------------------------------------------------------------------------
+/** Ids of students who attend this batch (any status). */
+export function batchStudentIds(
+  enrollments: Pick<Enrollment, "studentId" | "batchId">[],
+  batchId: string
+): Set<string> {
+  return new Set(enrollments.filter((e) => e.batchId && e.batchId === batchId).map((e) => e.studentId));
+}
+
+/** Students in a batch. activeOnly drops dropped, completed and inquiry students. */
+export function studentsInBatch<S extends Pick<Student, "_id" | "status">>(
+  students: S[],
+  enrollments: Pick<Enrollment, "studentId" | "batchId">[],
+  batchId: string,
+  activeOnly = false
+): S[] {
+  const ids = batchStudentIds(enrollments, batchId);
+  return students.filter((s) => ids.has(s._id) && (!activeOnly || s.status === "active"));
+}
+
+/** The batches a student attends, in enrolment order. */
+export function studentBatchIds(enrollments: Pick<Enrollment, "studentId" | "batchId">[], studentId: string): string[] {
+  return [
+    ...new Set(enrollments.filter((e) => e.studentId === studentId && e.batchId).map((e) => e.batchId as string)),
+  ];
+}
+
 /** Seats in use: only active students hold one (dropped, completed and inquiry students do not). */
-export function seatsTaken(students: Pick<Student, "batchId" | "status">[], batchId: string): number {
-  return students.filter((s) => s.batchId === batchId && s.status === "active").length;
+export function seatsTaken(
+  students: Pick<Student, "_id" | "status">[],
+  enrollments: Pick<Enrollment, "studentId" | "batchId">[],
+  batchId: string
+): number {
+  return studentsInBatch(students, enrollments, batchId, true).length;
 }
 
 /** False for classes held before the student took the course: they can't be absent from those. */
@@ -136,13 +172,58 @@ export function openBatchesForCourse(batches: Batch[], courseId: string): Batch[
  * Buying online does not pick a batch, so the centre has to assign one.
  */
 export function coursesWaitingForBatch(
-  student: Pick<Student, "batchId" | "status">,
+  student: Pick<Student, "_id" | "status">,
   studentCourses: Course[],
-  batches: Pick<Batch, "_id" | "assignedCourseIds">[]
+  enrollments: Pick<Enrollment, "studentId" | "courseId" | "batchId">[]
 ): Course[] {
   if (student.status !== "active" && student.status !== "inquiry") return [];
-  const taught = batches.find((b) => b._id === student.batchId)?.assignedCourseIds ?? [];
-  return studentCourses.filter((c) => requiresAttendance(c) && !taught.includes(c._id));
+  return studentCourses.filter(
+    (c) =>
+      requiresAttendance(c) &&
+      !enrollments.some((e) => e.studentId === student._id && e.courseId === c._id && e.batchId)
+  );
+}
+
+/**
+ * Date of a batch's program day (skipping Sundays and holidays), the inverse of getBatchDayNumber.
+ * YYYY-MM-DD.
+ */
+export function batchDayDate(batch: Pick<Batch, "startDate" | "holidays">, dayNumber: number): string {
+  const holidaySet = new Set(batch.holidays || []);
+  const cursor = new Date(`${batch.startDate}T00:00:00`);
+  let classDays = 0;
+  for (let guard = 0; guard < 1000; guard += 1) {
+    const iso = toISODate(cursor);
+    if (cursor.getDay() !== 0 && !holidaySet.has(iso)) {
+      classDays += 1;
+      if (classDays >= Math.max(1, dayNumber)) return iso;
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return toISODate(cursor);
+}
+
+/** Adds days to a YYYY-MM-DD date. */
+export function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate.slice(0, 10)}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return toISODate(d);
+}
+
+/**
+ * When a student's practical for a lesson is due (YYYY-MM-DD).
+ * Batch courses: the lesson's class day + due days. Recorded courses: enrolment date + (day − 1) + due days.
+ */
+export function practicalDueDate(
+  lesson: { dayNumber: number; practicalDueDays?: number },
+  defaultDays: number,
+  batch: Pick<Batch, "startDate" | "holidays"> | undefined,
+  enrolledAt: string | undefined
+): string | undefined {
+  const dueDays = lesson.practicalDueDays ?? defaultDays;
+  if (batch) return addDays(batchDayDate(batch, lesson.dayNumber), dueDays);
+  if (enrolledAt) return addDays(enrolledAt.slice(0, 10), Math.max(0, lesson.dayNumber - 1) + dueDays);
+  return undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +247,7 @@ export function nextOrder(items: { order: number }[]): number {
 }
 
 // ---------------------------------------------------------------------------
-// Course format & attendance rules — every page asks these, never deliveryMode.
+// Course format & attendance rules — every page asks these.
 // ---------------------------------------------------------------------------
 export const FORMAT_LABEL: Record<CourseFormat, string> = {
   offline: "Offline Classroom",
@@ -174,12 +255,17 @@ export const FORMAT_LABEL: Record<CourseFormat, string> = {
   recorded: "Recorded",
 };
 
-export function getCourseFormat(c: Pick<Course, "format" | "deliveryMode">): CourseFormat {
-  return c.format ?? (c.deliveryMode === "offline" ? "offline" : "recorded");
+export function getCourseFormat(c: Pick<Course, "format">): CourseFormat {
+  return c.format;
+}
+
+/** Offline classroom course (seat booked at the centre, ₹0 registration allowed). */
+export function isOfflineCourse(c: Pick<Course, "format">): boolean {
+  return c.format === "offline";
 }
 
 /** Attendance exists only for offline classroom and live online classes. */
-export function requiresAttendance(c: Pick<Course, "format" | "deliveryMode">): boolean {
+export function requiresAttendance(c: Pick<Course, "format">): boolean {
   const f = getCourseFormat(c);
   return f === "offline" || f === "live";
 }
@@ -200,6 +286,49 @@ export function paymentCategory(f: Pick<FeePayment, "category">) {
 /** Only successful payments count towards what a student has paid. */
 export function countsAsPaid(f: Pick<FeePayment, "status">): boolean {
   return paymentStatus(f) === "success";
+}
+
+/** Total refunded against these payments. */
+export function refundedAmount(refunds: Pick<Refund, "paymentId" | "amount">[], paymentIds: Set<string>): number {
+  return refunds.filter((r) => paymentIds.has(r.paymentId)).reduce((sum, r) => sum + r.amount, 0);
+}
+
+/** Why a coupon can't be used now, or null when it can. */
+export function couponProblem(
+  coupon: Coupon | undefined,
+  courseId: string,
+  timesUsed: number,
+  today: string = toISODate(new Date())
+): string | null {
+  if (!coupon || !coupon.active) return "This coupon code is not valid.";
+  if (coupon.expiresOn && today > coupon.expiresOn) return "This coupon has expired.";
+  if (coupon.usageLimit !== undefined && timesUsed >= coupon.usageLimit) return "This coupon has been fully used.";
+  if (coupon.courseIds?.length && !coupon.courseIds.includes(courseId)) return "This coupon is not valid for this course.";
+  return null;
+}
+
+export interface GstBreakup {
+  /** Amount before tax. */
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  total: number;
+}
+
+/**
+ * GST split of an amount paid, rounded to paise. With prices that include GST the paid amount is the total;
+ * otherwise GST is added on top.
+ */
+export function gstBreakup(amount: number, billing: Pick<BillingSettings, "ratePercent" | "pricesIncludeGst" | "splitType">): GstBreakup {
+  const rate = billing.ratePercent / 100;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const taxable = billing.pricesIncludeGst ? round(amount / (1 + rate)) : amount;
+  const tax = billing.pricesIncludeGst ? round(amount - taxable) : round(amount * rate);
+  const half = round(tax / 2);
+  return billing.splitType === "igst"
+    ? { taxable, cgst: 0, sgst: 0, igst: tax, total: round(taxable + tax) }
+    : { taxable, cgst: half, sgst: round(tax - half), igst: 0, total: round(taxable + tax) };
 }
 
 // ---------------------------------------------------------------------------

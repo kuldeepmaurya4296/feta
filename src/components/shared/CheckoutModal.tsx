@@ -7,10 +7,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { COUPONS, Course, ONLINE_PAYMENT_MODES, PaymentMode, requiresAttendance } from "@/data";
+import { Course, ONLINE_PAYMENT_MODES, PaymentMode, requiresAttendance } from "@/data";
 import { useLMS } from "@/context/LMSContext";
+import { useAction } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { formatINR } from "@/lib/utils";
 import { toast } from "sonner";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 export function CheckoutModal({
   open,
@@ -23,7 +26,10 @@ export function CheckoutModal({
   course: Course | null;
   onSuccess?: (receiptNo: string) => void;
 }) {
-  const { activeStudent, purchaseCourse, isStudentEnrolledInCourse } = useLMS();
+  const { activeStudent, isStudentEnrolledInCourse, checkCoupon, coupons } = useLMS();
+  const { payments } = useServices();
+  const buy = useAction(payments.purchaseCourse);
+  const categoryOf = useCategoryName();
   const [coupon, setCoupon] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState(0);
   // The code that was actually applied (the text box may be edited afterwards).
@@ -37,13 +43,17 @@ export function CheckoutModal({
   const discountAmount = Math.round((basePrice * appliedDiscount) / 100);
   const finalAmount = Math.max(0, basePrice - discountAmount);
 
-  const applyCoupon = () => {
+  // A code the student can try: the first coupon that works on this course now.
+  const suggested = coupons.find((c) => checkCoupon(c.code, course._id).ok);
+
+  const applyCoupon = async () => {
     const code = coupon.trim().toUpperCase();
-    const match = COUPONS.find((c) => c.code === code);
-    setAppliedDiscount(match?.percent ?? 0);
-    setAppliedCode(match?.code ?? "");
-    if (match) toast.success(`Coupon ${match.code} applied! ${match.percent}% instant discount.`);
-    else toast.error(code ? "This coupon code is not valid." : "Enter a coupon code first.");
+    if (!code) return toast.error("Enter a coupon code first.");
+    const res = await payments.checkCoupon(code, course._id);
+    setAppliedDiscount(res.ok ? res.data.percent : 0);
+    setAppliedCode(res.ok ? res.data.code : "");
+    if (res.ok) toast.success(`Coupon ${res.data.code} applied! ${res.data.percent}% instant discount.`);
+    else toast.error(res.error.message);
   };
 
   const resetForm = () => {
@@ -53,20 +63,21 @@ export function CheckoutModal({
     setConfirmOpen(false);
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (isStudentEnrolledInCourse(activeStudent._id, course._id)) {
       toast.info(`${activeStudent.name} is already enrolled in ${course.title}.`);
       resetForm();
       onOpenChange(false);
       return;
     }
-    const { payment } = purchaseCourse({
-      studentId: activeStudent._id,
+    // The amount is worked out again from the course and coupon, never taken from this page.
+    const res = await buy.run({
       courseId: course._id,
-      amount: finalAmount,
       paymentMode: mode,
-      couponUsed: appliedDiscount > 0 ? appliedCode : undefined,
+      couponCode: appliedDiscount > 0 ? appliedCode : undefined,
     });
+    if (!res.ok) return setConfirmOpen(false);
+    const { payment } = res.data;
     resetForm();
     onOpenChange(false);
     onSuccess?.(payment?.receiptNo ?? "");
@@ -98,7 +109,7 @@ export function CheckoutModal({
         <div className="space-y-4">
           <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-4 dark:border-teal-900 dark:bg-teal-950/30">
             <p className="text-xs font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-              {course.category} · {course.duration}
+              {categoryOf(course)} · {course.duration}
             </p>
             <h4 className="mt-1 font-bold text-slate-900 dark:text-white">
               {course.title}
@@ -118,10 +129,10 @@ export function CheckoutModal({
           <div>
             <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
               Promo / Coupon Code
-              {COUPONS[0] && (
+              {suggested && (
                 <>
                   {" "}
-                  (Try <code className="text-teal-600">{COUPONS[0].code}</code>)
+                  (Try <code className="text-teal-600">{suggested.code}</code>)
                 </>
               )}
             </label>

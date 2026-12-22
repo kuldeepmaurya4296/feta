@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { Download, ExternalLink, Search, Wrench } from "lucide-react";
+import { BellRing, Download, ExternalLink, Search, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -12,8 +12,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
+import { FileList } from "@/components/shared/FileAttachments";
 import { useLMS } from "@/context/LMSContext";
+import { useAction } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { useQueryState } from "@/hooks/useQueryState";
+import { toISODate } from "@/data";
 import { downloadCsv, formatDate, safeUrl } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
@@ -27,8 +31,14 @@ function AdminPracticalsContent() {
     courses,
     lessons,
     activeFaculty,
-    reviewSubmission,
+    getStudentBatchIds,
+    getStudentCourseIds,
+    getPracticalDueDate,
+    sendPracticalReminder,
   } = useLMS();
+  const { learning } = useServices();
+  const review = useAction(learning.reviewPractical);
+  const [showOverdue, setShowOverdue] = useState(false);
 
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
   const [feedbackMap, setFeedbackMap] = useState<Record<string, string>>({});
@@ -44,7 +54,7 @@ function AdminPracticalsContent() {
     : allBatches;
   const batchIdSet = new Set(scopedBatches.map((b) => b._id));
   const scopedStudents = activeFaculty
-    ? allStudents.filter((s) => batchIdSet.has(s.batchId))
+    ? allStudents.filter((s) => getStudentBatchIds(s._id).some((id) => batchIdSet.has(id)))
     : allStudents;
   const studentMap = new Map(scopedStudents.map((s) => [s._id, s]));
   const lessonMap = new Map(lessons.map((l) => [l._id, l]));
@@ -58,7 +68,7 @@ function AdminPracticalsContent() {
     const les = lessonMap.get(sub.lessonId);
     if (!st) return false;
     if (values.status && sub.status !== values.status) return false;
-    if (values.batch && st.batchId !== values.batch) return false;
+    if (values.batch && !getStudentBatchIds(st._id).includes(values.batch)) return false;
     if (values.course && les?.courseId !== values.course) return false;
     if (
       q &&
@@ -70,6 +80,25 @@ function AdminPracticalsContent() {
     }
     return true;
   });
+
+  // Practicals past their due date that the student has not sent yet.
+  const today = toISODate(new Date());
+  const submittedKeys = new Set(allSubmissions.map((s) => `${s.studentId}:${s.lessonId}`));
+  const overdue = scopedStudents
+    .filter((s) => s.status === "active")
+    .flatMap((s) => {
+      const courseIds = new Set(getStudentCourseIds(s._id));
+      return lessons
+        .filter((l) => l.practicalPrompt && l.status !== "draft" && courseIds.has(l.courseId) && !submittedKeys.has(`${s._id}:${l._id}`))
+        .map((l) => ({ student: s, lesson: l, due: getPracticalDueDate(s._id, l._id) }))
+        .filter((r): r is typeof r & { due: string } => Boolean(r.due && r.due < today));
+    })
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const remind = (rows: typeof overdue) => {
+    const sent = rows.reduce((n, r) => n + sendPracticalReminder(r.student._id, r.lesson._id, r.due), 0);
+    if (sent === 0) toast.error("No message went out. Check Settings → Messages.");
+    else toast.success(`Sent ${sent} reminder message${sent === 1 ? "" : "s"}`);
+  };
 
   const lastPage = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(lastPage, Math.max(1, Math.floor(Number(values.page)) || 1));
@@ -93,7 +122,7 @@ function AdminPracticalsContent() {
           onClick={() => {
             downloadCsv(
               "feta-practicals.csv",
-              ["Student", "Roll No", "Course", "Lesson", "Status", "Submitted", "URL"],
+              ["Student", "Roll No", "Course", "Lesson", "Status", "Submitted", "Due", "Late", "URL"],
               filtered.map((sub) => {
                 const st = studentMap.get(sub.studentId);
                 const les = lessonMap.get(sub.lessonId);
@@ -105,6 +134,8 @@ function AdminPracticalsContent() {
                   les?.title ?? "",
                   sub.status,
                   sub.submittedAt.slice(0, 10),
+                  sub.dueDate ?? "",
+                  sub.late ? "Yes" : "",
                   sub.projectUrl,
                 ];
               })
@@ -141,6 +172,44 @@ function AdminPracticalsContent() {
           </p>
         </div>
       </div>
+
+      {overdue.length > 0 && (
+        <Card>
+          <CardContent className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={showOverdue}
+                onClick={() => setShowOverdue((v) => !v)}
+                className="text-sm font-bold text-rose-600 hover:underline cursor-pointer"
+              >
+                {overdue.length} practical{overdue.length === 1 ? "" : "s"} overdue, not sent yet {showOverdue ? "▴" : "▾"}
+              </button>
+              <Button size="sm" variant="outline" onClick={() => remind(overdue)}>
+                <BellRing className="h-3.5 w-3.5" /> Remind all
+              </Button>
+            </div>
+            {showOverdue && (
+              <ul className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
+                {overdue.slice(0, 30).map((r) => (
+                  <li key={`${r.student._id}:${r.lesson._id}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>
+                      <Link href={`/admin/students/${r.student._id}`} className="font-semibold hover:text-teal-600">
+                        {r.student.name}
+                      </Link>{" "}
+                      · Day {r.lesson.dayNumber}: {r.lesson.title} · <span className="text-rose-600">due {formatDate(r.due)}</span>
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={() => remind([r])}>
+                      Remind
+                    </Button>
+                  </li>
+                ))}
+                {overdue.length > 30 && <li className="py-2 text-slate-500">{overdue.length - 30} more…</li>}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Filter Bar */}
       <Card>
@@ -255,11 +324,13 @@ function AdminPracticalsContent() {
                           {crs?.title ? `${crs.title} · ` : ""}
                           {les ? `Day ${les.dayNumber}: ${les.title}` : "Practical Task"} ·{" "}
                           {formatDate(sub.submittedAt)}
+                          {sub.dueDate && ` · due ${formatDate(sub.dueDate)}`}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {sub.late && <Badge variant="warning">Late</Badge>}
                       <Badge
                         variant={
                           sub.status === "approved"
@@ -280,11 +351,13 @@ function AdminPracticalsContent() {
                         >
                           Open Project <ExternalLink className="h-3.5 w-3.5" />
                         </a>
-                      ) : (
+                      ) : sub.projectUrl ? (
                         <Badge variant="secondary">Invalid URL</Badge>
-                      )}
+                      ) : null}
                     </div>
                   </div>
+
+                  {sub.files?.length ? <FileList files={sub.files} /> : null}
 
                   {sub.notes && (
                     <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600 dark:bg-slate-800/50 dark:text-slate-300">
@@ -372,14 +445,14 @@ function AdminPracticalsContent() {
         description={confirmTarget?.feedback || ""}
         confirmLabel={confirmTarget?.status === "approved" ? "Approve" : "Send Revision"}
         destructive={confirmTarget?.status === "needs_revision"}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (confirmTarget) {
-            reviewSubmission(confirmTarget.id, confirmTarget.status, confirmTarget.feedback);
-            toast.success(
-              confirmTarget.status === "approved"
-                ? "Practical approved!"
-                : "Revision requested."
-            );
+            const res = await review.run({
+              submissionId: confirmTarget.id,
+              status: confirmTarget.status,
+              feedback: confirmTarget.feedback,
+            });
+            if (res.ok) toast.success(confirmTarget.status === "approved" ? "Practical approved!" : "Revision requested.");
           }
           setConfirmTarget(null);
         }}

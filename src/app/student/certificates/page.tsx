@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import type { CertificateCheck, CertificateStatus } from "@/context/LMSContext";
 import { Course, FORMAT_LABEL, getCourseFormat, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
@@ -31,7 +32,8 @@ function fixHref(check: CertificateCheck, courseId: string) {
 }
 
 function CertificatesContent() {
-  const { activeStudent, courses, categories, getStudentCourseIds, getCertificateStatus, issueCertificate } = useLMS();
+  const { activeStudent, courses, categories, getStudentCourseIds, getCertificateStatus } = useLMS();
+  const { certificates } = useServices();
   const { values, setValues, clear } = useQueryState(["q", "state", "format"] as const);
   const [open, setOpen] = useState<{ course: Course; status: CertificateStatus } | null>(null);
 
@@ -182,9 +184,10 @@ function CertificatesContent() {
                   {state === "ready" && !tracked && (
                     <Button
                       size="sm"
-                      onClick={() => {
-                        const no = issueCertificate(activeStudent._id, course._id);
-                        toast.success(`Certificate ${no} issued!`);
+                      onClick={async () => {
+                        const res = await certificates.claimMyCertificate(course._id);
+                        if (!res.ok) return toast.error(res.error.message);
+                        toast.success(`Certificate ${res.data} issued!`);
                       }}
                     >
                       <Award className="h-3.5 w-3.5" /> Get certificate

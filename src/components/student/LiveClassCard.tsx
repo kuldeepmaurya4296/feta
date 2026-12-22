@@ -5,6 +5,7 @@ import { Radio, Video } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { liveSessionState, liveWatchedPercent } from "@/data";
 import { safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
@@ -24,7 +25,8 @@ function formatTime(iso: string) {
  * attendance is automatic (≥ 50% of the live window watched → present).
  */
 export function LiveClassCard({ courseId }: { courseId: string }) {
-  const { activeStudent, academy, liveSessions, liveWatchLogs, joinLiveSession, leaveLiveSession } = useLMS();
+  const { activeStudent, academy, liveSessions, liveWatchLogs, getStudentBatchIds } = useLMS();
+  const { live } = useServices();
   const [now, setNow] = useState(() => new Date());
 
   // Refresh the watch % and live/ended state every 30 seconds.
@@ -34,7 +36,7 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
   }, []);
 
   const session = liveSessions
-    .filter((s) => s.courseId === courseId && s.batchId === activeStudent.batchId && liveSessionState(s, now) !== "ended")
+    .filter((s) => s.courseId === courseId && getStudentBatchIds(activeStudent._id).includes(s.batchId) && liveSessionState(s, now) !== "ended")
     .sort((a, b) => a.startAt.localeCompare(b.startAt))[0];
 
   if (!session) {
@@ -70,8 +72,9 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => {
-              leaveLiveSession(session._id, activeStudent._id);
+            onClick={async () => {
+              const res = await live.leave(session._id);
+              if (!res.ok) return toast.error(res.error.message);
               toast.message("You left the live class. Rejoin any time before it ends.");
             }}
           >
@@ -82,13 +85,14 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
             size="sm"
             disabled={state === "upcoming"}
             title={state === "upcoming" ? "Opens 15 minutes before the class" : undefined}
-            onClick={() => {
+            onClick={async () => {
               const target = safeUrl(session.joinUrl, { allowRelative: false });
               if (!target) {
                 toast.error("Invalid live class link. Please contact your mentor.");
                 return;
               }
-              joinLiveSession(session._id, activeStudent._id);
+              const res = await live.join(session._id);
+              if (!res.ok) return toast.error(res.error.message);
               window.open(target, "_blank", "noopener,noreferrer");
               toast.success("Joined — your watch time is being counted.");
             }}

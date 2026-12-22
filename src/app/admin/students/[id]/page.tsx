@@ -40,9 +40,14 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StudentDocumentsCard } from "@/components/admin/StudentDocumentsCard";
 import { useLMS } from "@/context/LMSContext";
+import { useAction } from "@/hooks/useAction";
+import { useServices } from "@/services";
+import { can } from "@/lib/permissions";
 import { useQueryState } from "@/hooks/useQueryState";
 import {
+  Batch,
   CURRENT_STATUS_OPTIONS,
   FeePayment,
   GENDER_OPTIONS,
@@ -80,7 +85,6 @@ type EditForm = Pick<
   | "city"
   | "education"
   | "status"
-  | "batchId"
   | "address"
   | "guardianName"
   | "guardianPhone"
@@ -109,6 +113,7 @@ function Student360Content() {
     enrollments,
     faculty,
     activeFaculty,
+    currentUser,
     getStudentFeeSummary,
     getCourseFeeSummary,
     getStudentAttendanceRate,
@@ -119,18 +124,22 @@ function Student360Content() {
     getStudentRiskFlags,
     isModuleUnlockedForStudent,
     toggleStudentModuleOverride,
+    getStudentProgress,
+    getStudentBatchIds,
+    getStudentBatch,
+    assignBatch,
     updateStudent,
     deleteStudent,
-    issueCertificate,
     updateCertificate,
     revokeCertificate,
     enrollStudent,
-    reviewSubmission,
     addStudentNote,
     getQuizAccess,
     resetQuizAttempts,
     academy,
   } = useLMS();
+  const { learning, certificates } = useServices();
+  const review = useAction(learning.reviewPractical);
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab", "course", "month"] as const);
   const [certCourseId, setCertCourseId] = useState<string | null>(null);
@@ -162,10 +171,20 @@ function Student360Content() {
     );
   }
 
-  const isAdmin = !activeFaculty;
-  const batch = batches.find((b) => b._id === student.batchId);
+  // What this staff member may do here (front desk: details and fees; trainers: view their students).
+  const role = currentUser?.role;
+  const isAdmin = can(role, "courses.manage");
+  const canEditStudent = can(role, "students.edit");
+  const canDeleteStudent = can(role, "students.delete");
+  const canCollect = can(role, "fees.collect");
+  const canEnroll = can(role, "students.register");
+  const studentBatches = getStudentBatchIds(student._id)
+    .map((id) => batches.find((b) => b._id === id))
+    .filter((b): b is Batch => Boolean(b));
+  const batch = studentBatches[0];
+  const progress = getStudentProgress(student._id);
   // Faculty view: trainers open only students of the batches they run.
-  if (activeFaculty && !(batch?.facultyIds ?? []).includes(activeFaculty._id)) {
+  if (activeFaculty && !studentBatches.some((b) => (b.facultyIds ?? []).includes(activeFaculty._id))) {
     return (
       <EmptyState
         title="Not one of your students"
@@ -181,7 +200,7 @@ function Student360Content() {
   const courseIds = getStudentCourseIds(student._id);
   const myCourses = courses.filter((c) => courseIds.includes(c._id));
   const primaryBatchCourseCount = batch
-    ? myCourses.filter((c) => (batch.assignedCourseIds ?? []).includes(c._id)).length
+    ? myCourses.filter((c) => getStudentBatch(student._id, c._id)?._id === batch._id).length
     : 0;
   const extraCoursesCount = batch ? Math.max(0, myCourses.length - primaryBatchCourseCount) : myCourses.length;
   const feeSummary = getStudentFeeSummary(student._id);
@@ -237,7 +256,7 @@ function Student360Content() {
       }`,
     })),
     ...myTickets.map((t) => ({ at: t.createdAt, icon: MessageCircle, text: `Support: ${t.topic} (${t.status})` })),
-    ...Object.entries(student.lessonProgress ?? {}).map(([lid, p]) => ({
+    ...Object.entries(progress.lessonProgress).map(([lid, p]) => ({
       at: p.updatedAt,
       icon: BookOpen,
       text: `Watched "${lessons.find((l) => l._id === lid)?.title ?? "lesson"}" · ${Math.round(p.watchedPercent)}%`,
@@ -253,7 +272,6 @@ function Student360Content() {
       city: student.city,
       education: student.education,
       status: student.status,
-      batchId: student.batchId,
       address: student.address ?? "",
       guardianName: student.guardianName ?? "",
       guardianPhone: student.guardianPhone ?? "",
@@ -343,12 +361,12 @@ function Student360Content() {
               </div>
             )}
           </div>
-          {isAdmin && (
+          {canEditStudent && (
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={openEdit}>
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Button>
-              {students.length > 1 && (
+              {canDeleteStudent && students.length > 1 && (
                 <Button size="sm" variant="ghost" className="text-rose-500" onClick={() => setDeleteOpen(true)} aria-label="Remove student">
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -434,6 +452,7 @@ function Student360Content() {
                 </button>
               </CardContent>
             </Card>
+            {can(currentUser?.role, "students.edit") && <StudentDocumentsCard student={student} />}
           </div>
         </div>
       )}
@@ -441,7 +460,7 @@ function Student360Content() {
       {/* Courses & batches */}
       {tab === "courses" && (
         <div className="space-y-4">
-          {isAdmin && (() => {
+          {canEnroll && (() => {
             const options = courses.filter((c) => !courseIds.includes(c._id));
             const picked = options.find((c) => c._id === enrollCourseId) ?? options[0];
             if (!picked) return null;
@@ -491,10 +510,10 @@ function Student360Content() {
                   >
                     <Plus className="h-4 w-4" /> Enroll
                   </Button>
-                  {requiresAttendance(picked) && !(batch?.assignedCourseIds ?? []).includes(picked._id) && (
+                  {requiresAttendance(picked) && (
                     <p className="w-full text-[11px] text-amber-600">
-                      This is a classroom / live course: also move the student to a batch that teaches it (Edit → Batch) for
-                      attendance.
+                      This is a classroom / live course: after enrolling, pick a batch for it on the course card below so
+                      attendance can be marked.
                     </p>
                   )}
                 </CardContent>
@@ -505,10 +524,13 @@ function Student360Content() {
           {myCourses.map((c) => {
             const p = progressOf(c._id);
             const enr = enrollments.find((e) => e.studentId === student._id && e.courseId === c._id);
-            const courseBatch = batch && (batch.assignedCourseIds ?? []).includes(c._id) ? batch : undefined;
+            const courseBatch = getStudentBatch(student._id, c._id);
+            const batchChoices = batches.filter(
+              (b) => (b.assignedCourseIds ?? []).includes(c._id) && (b.status !== "completed" || b._id === courseBatch?._id)
+            );
             const trainers = faculty.filter((f) => (c.facultyIds ?? []).includes(f._id));
             const remaining = lessons
-              .filter((l) => l.courseId === c._id && l.status !== "draft" && !student.completedLessonIds.includes(l._id))
+              .filter((l) => l.courseId === c._id && l.status !== "draft" && !progress.completedLessonIds.includes(l._id))
               .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
             // The next lesson the student can really open.
             const nextLesson = remaining.find((l) => isModuleUnlockedForStudent(l.moduleId, student._id).unlocked);
@@ -530,6 +552,29 @@ function Student360Content() {
                           : "Self-paced (no batch)"}
                         {enr ? ` · enrolled ${formatDate(enr.enrolledAt)}` : ""}
                       </p>
+                      {requiresAttendance(c) && can(currentUser?.role, "students.edit") && (
+                        <Select
+                          aria-label={`Batch for ${c.title}`}
+                          className="mt-2 h-8 w-64 text-xs"
+                          value={courseBatch?._id ?? ""}
+                          onChange={(e) => {
+                            const target = batches.find((b) => b._id === e.target.value);
+                            if (target && student.status === "active" && seatsTaken(students, enrollments, target._id) >= target.capacity) {
+                              return toast.error(`${target.name} is full (${target.capacity} seats).`);
+                            }
+                            const res = assignBatch(student._id, e.target.value, c._id);
+                            if (!res.ok) return toast.error(res.error.message);
+                            toast.success(target ? `Moved to ${target.name}` : "Taken out of the batch");
+                          }}
+                        >
+                          <option value="">No batch yet</option>
+                          {batchChoices.map((b) => (
+                            <option key={b._id} value={b._id}>
+                              {b.name} · {b.timing}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                       {trainers.length > 0 && (
                         <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
                           <AvatarStack people={trainers} />
@@ -553,7 +598,7 @@ function Student360Content() {
                       {courseModules.map((m) => {
                         const st = isModuleUnlockedForStudent(m._id, student._id);
                         const overridden =
-                          student.unlockedModuleOverrides.includes(m._id) || student.lockedModuleOverrides.includes(m._id);
+                          progress.unlockedModuleOverrides.includes(m._id) || progress.lockedModuleOverrides.includes(m._id);
                         return (
                           <div
                             key={m._id}
@@ -725,7 +770,7 @@ function Student360Content() {
                       </div>
                     </div>
                     <Progress value={f.netFee ? Math.round((f.paid / f.netFee) * 100) : 100} />
-                    {isAdmin && f.due > 0 && (
+                    {canCollect && f.due > 0 && (
                       <Link
                         href={`/admin/fees?collect=${student._id}&course=${c._id}`}
                         className={cn(buttonVariants({ size: "sm" }), "w-full")}
@@ -958,10 +1003,11 @@ function Student360Content() {
                       <div className="flex gap-2">
                         <Button
                           size="sm"
-                          onClick={() => {
-                            reviewSubmission(s._id, "approved", feedback[s._id] || "Good work. Approved.");
-                            toast.success("Practical approved");
-                          }}
+                          onClick={() =>
+                            review.run({ submissionId: s._id, status: "approved", feedback: feedback[s._id] || "Good work. Approved." }).then(
+                              (r) => r.ok && toast.success("Practical approved")
+                            )
+                          }
                         >
                           Approve
                         </Button>
@@ -970,8 +1016,9 @@ function Student360Content() {
                           variant="outline"
                           onClick={() => {
                             if (!feedback[s._id]?.trim()) return toast.error("Write what needs to change.");
-                            reviewSubmission(s._id, "needs_revision", feedback[s._id]);
-                            toast.info("Sent back for changes");
+                            review
+                              .run({ submissionId: s._id, status: "needs_revision", feedback: feedback[s._id] })
+                              .then((r) => r.ok && toast.info("Sent back for changes"));
                           }}
                         >
                           Needs changes
@@ -1069,10 +1116,12 @@ function Student360Content() {
         }`}
         confirmLabel="Issue certificate"
         destructive={false}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!issueCourseId) return;
-          const certNo = issueCertificate(student._id, issueCourseId);
+          const res = await certificates.issueCertificate(student._id, issueCourseId);
           setIssueCourseId(null);
+          if (!res.ok) return toast.error(res.error.message);
+          const certNo = res.data;
           toast.success(`Issued certificate ${certNo}`);
         }}
       />
@@ -1123,12 +1172,10 @@ function Student360Content() {
                 if (err) return toast.error(err);
                 const dup = findDuplicateStudent(students, editForm.phone, editForm.email, student._id);
                 if (dup) return toast.error(`That phone or email belongs to ${dup.name} (${dup.rollNo}).`);
-                // Taking a seat: moving to another batch, or becoming active again in the same one.
-                const takesSeat =
-                  editForm.status === "active" && (student.status !== "active" || editForm.batchId !== student.batchId);
-                const target = batches.find((b) => b._id === editForm.batchId);
-                if (target && takesSeat && seatsTaken(students, target._id) >= target.capacity) {
-                  return toast.error(`${target.name} is full (${target.capacity} seats).`);
+                // Becoming active again takes a seat back in each of the student's batches.
+                if (editForm.status === "active" && student.status !== "active") {
+                  const full = studentBatches.find((b) => seatsTaken(students, enrollments, b._id) >= b.capacity);
+                  if (full) return toast.error(`${full.name} is full (${full.capacity} seats).`);
                 }
                 updateStudent(student._id, {
                   ...editForm,
@@ -1229,19 +1276,6 @@ function Student360Content() {
                     <option value="completed">Completed</option>
                     <option value="inquiry">Inquiry</option>
                     <option value="dropped">Dropped</option>
-                  </Select>
-                </div>
-                <div>
-                  <label className="text-xs font-semibold" htmlFor="edit-batch">
-                    Batch
-                  </label>
-                  <Select id="edit-batch" value={editForm.batchId} onChange={(e) => setEditForm({ ...editForm, batchId: e.target.value })}>
-                    <option value="">No batch</option>
-                    {batches.map((b) => (
-                      <option key={b._id} value={b._id}>
-                        {b.name}
-                      </option>
-                    ))}
                   </Select>
                 </div>
               </div>

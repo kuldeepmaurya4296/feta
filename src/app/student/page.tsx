@@ -54,6 +54,9 @@ export default function StudentHomePage() {
     studentHasAttendance,
     getCurriculumDay,
     academy,
+    activeProgress,
+    getStudentBatch,
+    getStudentBatchIds,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
 
@@ -64,7 +67,7 @@ export default function StudentHomePage() {
   const attRate = getStudentAttendanceRate(activeStudent._id);
   const { paidFee: paid, pendingDue: pending } = getStudentFeeSummary(activeStudent._id);
   const certificates = getStudentCertificates(activeStudent._id);
-  const streak = learningStreak(activeStudent.activityDates);
+  const streak = learningStreak(activeProgress.activityDates);
 
   // Focus course: the classroom/live course first (it has a timetable), else the unfinished one.
   const primary =
@@ -78,7 +81,7 @@ export default function StudentHomePage() {
   const scheduled = primary && requiresAttendance(primary) ? primary : undefined;
   // The batch only sets the timetable when it teaches this course.
   const batch = batches.find(
-    (b) => b._id === activeStudent.batchId && (!scheduled || (b.assignedCourseIds ?? []).includes(scheduled._id))
+    (b) => b._id === getStudentBatch(activeStudent._id, scheduled?._id)?._id
   );
   const syllabus = scheduled ? syllabi.find((s) => s.courseId === scheduled._id) : undefined;
   const classDay = batch && syllabus ? getBatchDayNumber(batch, syllabus.totalDays) : null;
@@ -87,9 +90,9 @@ export default function StudentHomePage() {
 
   // Recorded courses: resume the unfinished lesson touched most recently.
   const recordedIds = new Set(myCourses.filter((c) => getCourseFormat(c) === "recorded").map((c) => c._id));
-  const lastWatched = Object.entries(activeStudent.lessonProgress ?? {})
+  const lastWatched = Object.entries(activeProgress.lessonProgress ?? {})
     .map(([lessonId, p]) => ({ lesson: lessons.find((l) => l._id === lessonId), p }))
-    .filter((x) => x.lesson && recordedIds.has(x.lesson.courseId) && !activeStudent.completedLessonIds.includes(x.lesson._id))
+    .filter((x) => x.lesson && recordedIds.has(x.lesson.courseId) && !activeProgress.completedLessonIds.includes(x.lesson._id))
     .sort((a, b) => b.p.updatedAt.localeCompare(a.p.updatedAt))[0];
   const continueCourse = lastWatched?.lesson ? courses.find((c) => c._id === lastWatched.lesson!.courseId) : undefined;
 
@@ -105,7 +108,7 @@ export default function StudentHomePage() {
   const today = toISODate(new Date());
   const upcomingLectures = scheduled
     ? guestLectures
-        .filter((g) => g.courseId === scheduled._id && g.batchId === activeStudent.batchId && g.scheduledDate >= today)
+        .filter((g) => g.courseId === scheduled._id && getStudentBatchIds(activeStudent._id).includes(g.batchId) && g.scheduledDate >= today)
         .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate))
         .slice(0, 2)
     : [];
@@ -120,7 +123,7 @@ export default function StudentHomePage() {
     limit: 1,
   })[0];
 
-  const batchNotices = announcements.filter((a) => a.batchId === "all" || a.batchId === activeStudent.batchId);
+  const batchNotices = announcements.filter((a) => a.batchId === "all" || getStudentBatchIds(activeStudent._id).includes(a.batchId));
   const noticeLink = (type: string) =>
     primary
       ? type === "assignment"

@@ -179,7 +179,7 @@ export function ReelsCarousel() {
                   </p>
                   <p className="mt-1 flex items-center gap-1 text-[11px] text-teal-300 font-semibold">
                     <Sparkles className="h-3 w-3" />{" "}
-                    {isHovered ? "Playing preview · Click for sound" : reel.views}
+                    {isHovered ? "Playing preview · Click for sound" : reel.duration}
                   </p>
                 </div>
               </button>

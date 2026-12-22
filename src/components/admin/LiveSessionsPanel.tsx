@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus, Radio, Trash2 } from "lucide-react";
+import { BellRing, Pencil, Plus, Radio, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,7 +26,6 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     courses,
     liveSessions,
     liveWatchLogs,
-    students,
     enrollments,
     academy,
     finalizeLiveSession,
@@ -35,6 +34,8 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     deleteLiveSession,
     getSyllabus,
     getCurriculumDay,
+    getBatchStudents,
+    sendLiveReminder,
   } = useLMS();
   const threshold = academy.livePresentPercent;
   const batch = batches.find((b) => b._id === batchId);
@@ -42,7 +43,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
   const sessions = liveSessions
     .filter((s) => s.batchId === batchId)
     .sort((a, b) => b.startAt.localeCompare(a.startAt));
-  const batchStudents = students.filter((s) => s.batchId === batchId && s.status === "active");
+  const batchStudents = getBatchStudents(batchId, true);
   const now = new Date();
 
   const blank = () => ({
@@ -210,6 +211,19 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
                     <Badge variant={state === "live" ? "destructive" : state === "ended" ? "warning" : "secondary"}>
                       {state === "live" ? "Live now" : state === "ended" ? "Ended · not finalized" : state === "joinable" ? "Starting soon" : "Upcoming"}
                     </Badge>
+                  )}
+                  {(state === "upcoming" || state === "joinable") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const n = sendLiveReminder(session._id);
+                        if (n === 0) toast.error("No active students in this batch to remind.");
+                        else toast.success(`Reminder sent to ${n} student${n === 1 ? "" : "s"}`);
+                      }}
+                    >
+                      <BellRing className="h-3.5 w-3.5" /> Remind
+                    </Button>
                   )}
                   {!session.finalizedAt && (
                     <>

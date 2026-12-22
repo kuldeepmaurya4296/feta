@@ -1,5 +1,11 @@
-import type { Course, CourseModule, Lesson, Quiz, QuizAttempt, Student } from "../data/types.ts";
+import type { Course, CourseModule, Lesson, Quiz, QuizAttempt, StudentProgress } from "../data/types.ts";
 import { previousModule } from "../data/lookup.ts";
+
+/** A student's id with the progress the rules read (see StudentProgress). */
+export type Learner = { _id: string } & Pick<
+  StudentProgress,
+  "completedLessonIds" | "unlockedModuleOverrides" | "lockedModuleOverrides"
+>;
 
 /** The lists the rules read from the store. */
 interface LearningData {
@@ -39,7 +45,7 @@ const publishedLessons = (data: LearningData, moduleId: string) =>
   data.lessons.filter((l) => l.moduleId === moduleId && l.status !== "draft");
 
 /** Can this student open the module? Admin overrides win, then the module's unlock rule. */
-export function moduleAccess(data: LearningData, student: Student | undefined, moduleId: string): ModuleAccess {
+export function moduleAccess(data: LearningData, student: Learner | undefined, moduleId: string): ModuleAccess {
   const mod = data.modules.find((m) => m._id === moduleId);
   if (!mod || !student) return { unlocked: false, reason: "Module not found" };
   if (student.lockedModuleOverrides.includes(moduleId)) return { unlocked: false, reason: "Manually locked by Admin" };
@@ -69,7 +75,7 @@ export function moduleAccess(data: LearningData, student: Student | undefined, m
  * Can this student take the module quiz now? In sequential courses every lesson of the
  * module comes first (someone who already tried the quiz may retry without redoing lessons).
  */
-export function quizAccess(data: LearningData, student: Student | undefined, moduleId: string): QuizAccess {
+export function quizAccess(data: LearningData, student: Learner | undefined, moduleId: string): QuizAccess {
   const quiz = quizOf(data, moduleId);
   const attempts = quiz ? data.quizAttempts.filter((a) => a.studentId === student?._id && a.quizId === quiz._id) : [];
   const base = {

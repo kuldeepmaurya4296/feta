@@ -19,8 +19,8 @@ interface Task {
  * a quiz that is open but not passed, and practicals that need changes.
  */
 export function TodayPlan({ courses, classCourse, classDay }: { courses: Course[]; classCourse?: Course; classDay: number | null }) {
-  const { activeStudent, getCurriculumDay, lessons, quizzes, submissions, isModuleUnlockedForStudent, getQuizAccess } = useLMS();
-  const done = new Set(activeStudent.completedLessonIds);
+  const { activeStudent, getCurriculumDay, lessons, quizzes, submissions, isModuleUnlockedForStudent, getQuizAccess, activeProgress } = useLMS();
+  const done = new Set(activeProgress.completedLessonIds);
   const tasks: Task[] = [];
 
   if (classCourse && classDay) {

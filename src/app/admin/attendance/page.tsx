@@ -28,6 +28,7 @@ export default function AdminAttendancePage() {
     getSyllabus,
     getCurriculumDay,
     academy,
+    getStudentBatchIds,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
   // Faculty view: a trainer marks attendance for their own batches only.
@@ -63,8 +64,8 @@ export default function AdminAttendancePage() {
   };
 
   const batchStudents = useMemo(
-    () => students.filter((s) => s.batchId === batchId && s.status === "active"),
-    [students, batchId]
+    () => students.filter((s) => getStudentBatchIds(s._id).includes(batchId) && s.status === "active"),
+    [students, batchId, getStudentBatchIds]
   );
 
   const batchRecords = useMemo(
@@ -75,8 +76,8 @@ export default function AdminAttendancePage() {
   // The register also keeps students who finished, left or moved but have records here.
   const registerStudents = useMemo(() => {
     const withRecords = new Set(batchRecords.map((a) => a.studentId));
-    return students.filter((s) => (s.batchId === batchId && s.status === "active") || withRecords.has(s._id));
-  }, [students, batchId, batchRecords]);
+    return students.filter((s) => (getStudentBatchIds(s._id).includes(batchId) && s.status === "active") || withRecords.has(s._id));
+  }, [students, batchId, batchRecords, getStudentBatchIds]);
 
   const allBatchDates = useMemo(
     () =>

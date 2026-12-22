@@ -18,7 +18,7 @@ type Tab = "saved" | "notes" | "files";
 
 /** Revision corner: saved lessons, personal notes and every file from the student's courses. */
 function LibraryContent() {
-  const { activeStudent, courses, lessons, getStudentCourseIds, isModuleUnlockedForStudent, toggleLessonBookmark } = useLMS();
+  const { activeStudent, courses, lessons, getStudentCourseIds, isModuleUnlockedForStudent, toggleLessonBookmark, activeProgress } = useLMS();
   const { values, setValues, clear } = useQueryState(["tab", "q", "course", "type"] as const);
 
   const myCourseIds = getStudentCourseIds(activeStudent._id);
@@ -26,8 +26,8 @@ function LibraryContent() {
   const courseTitle = (id: string) => courses.find((c) => c._id === id)?.title ?? "";
   const owned = (l?: Lesson): l is Lesson => Boolean(l && myCourseIds.includes(l.courseId));
 
-  const saved = (activeStudent.bookmarkedLessonIds ?? []).map((id) => lessonById.get(id)).filter(owned);
-  const notes = Object.entries(activeStudent.lessonNotes ?? {})
+  const saved = (activeProgress.bookmarkedLessonIds ?? []).map((id) => lessonById.get(id)).filter(owned);
+  const notes = Object.entries(activeProgress.lessonNotes ?? {})
     .map(([id, note]) => ({ lesson: lessonById.get(id), note }))
     .filter((x): x is { lesson: Lesson; note: { text: string; updatedAt: string } } => owned(x.lesson))
     .sort((a, b) => b.note.updatedAt.localeCompare(a.note.updatedAt));
@@ -117,7 +117,7 @@ function LibraryContent() {
                   </Link>
                   <p className="truncate text-xs text-slate-500">
                     {courseTitle(l.courseId)} · {l.durationMinutes} min
-                    {activeStudent.completedLessonIds.includes(l._id) ? " · Completed" : ""}
+                    {activeProgress.completedLessonIds.includes(l._id) ? " · Completed" : ""}
                   </p>
                 </div>
                 <Button

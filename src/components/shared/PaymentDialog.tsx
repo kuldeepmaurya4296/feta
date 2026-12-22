@@ -5,8 +5,11 @@ import { Building2, CheckCircle2, CreditCard, Loader2, ShieldCheck, Smartphone, 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
+import { toast } from "sonner";
 import { Course, FeePayment, ONLINE_PAYMENT_MODES, PaymentMode } from "@/data";
 import { cn, formatINR } from "@/lib/utils";
+import { DEMO_MODE } from "@/lib/demo";
 
 const MODE_ICON: Partial<Record<PaymentMode, typeof CreditCard>> = {
   UPI: Smartphone,
@@ -31,7 +34,8 @@ export function PaymentDialog({
   course: Course | null;
   onPaid?: (payment: FeePayment) => void;
 }) {
-  const { activeStudent, getCourseFeeSummary, payFullOnline } = useLMS();
+  const { activeStudent, getCourseFeeSummary } = useLMS();
+  const { payments } = useServices();
   const [step, setStep] = useState<Step>("review");
   const [mode, setMode] = useState<PaymentMode>("UPI");
   const [simulateFailure, setSimulateFailure] = useState(false);
@@ -51,16 +55,16 @@ export function PaymentDialog({
 
   useEffect(() => {
     if (step !== "processing" || !course) return;
-    const t = setTimeout(() => {
-      const payment = payFullOnline({
-        studentId: activeStudent._id,
-        courseId: course._id,
-        mode,
-        simulateFailure,
-      });
-      setResult(payment);
+    const t = setTimeout(async () => {
+      const res = await payments.payFullOnline({ courseId: course._id, mode, simulateFailure });
+      if (!res.ok) {
+        toast.error(res.error.message);
+        setStep("review");
+        return;
+      }
+      setResult(res.data);
       setStep("done");
-      if (payment && payment.status !== "failed") onPaid?.(payment);
+      if (res.data.status !== "failed") onPaid?.(res.data);
     }, 1200);
     return () => clearTimeout(t);
     // Runs once per "processing" step; the payment inputs are fixed by then.
@@ -144,7 +148,7 @@ export function PaymentDialog({
                 })}
               </div>
             </fieldset>
-            <label className="flex items-center gap-2 text-xs text-slate-500">
+            {DEMO_MODE && <label className="flex items-center gap-2 text-xs text-slate-500">
               <input
                 type="checkbox"
                 checked={simulateFailure}
@@ -152,10 +156,10 @@ export function PaymentDialog({
                 className="accent-rose-600"
               />
               Demo: simulate a failed payment
-            </label>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+            </label>}
+            {DEMO_MODE && <div className="flex items-center gap-2 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 text-teal-600" aria-hidden /> Demo gateway — no real money is charged.
-            </div>
+            </div>}
             <div className="flex justify-between gap-2">
               <Button variant="outline" onClick={() => setStep("review")}>
                 Back

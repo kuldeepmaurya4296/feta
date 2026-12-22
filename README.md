@@ -1,125 +1,74 @@
-# FETA LMS — Fakhri eCommerce Training Academy
+# FETA LMS
 
-A modern, lightweight **Learning Management System** built for **FETA (Fakhri eCommerce Training Academy)** — an initiative by **Fakhri IT Services**.
+Learning management system for FETA (Fakhri eCommerce Training Academy): website and admissions, an admin panel for staff, and a student panel for classroom, live and recorded courses.
 
-Built around FETA's three classroom programs — **Amazon Business Launchpad (30 days)**, **Amazon Professional (60 days)** and **Digital Commerce & Business Entrepreneurship Expert (90 days)** — the application runs 100% on the frontend right now using a centralized MongoDB-structured `src/data/` layer with `localStorage` persistence.
+**Status:** the frontend is complete and runs entirely in the browser. Data starts from `src/data/` and changes are saved in `localStorage`. There is no backend yet. [plan.md](plan.md) describes the backend work (Next.js API route handlers + MongoDB, Razorpay, OTP sign-in).
 
----
-
-## Tech Stack
-
-- **Framework:** Next.js 16 (App Router, TypeScript)
-- **Styling & UI:** Tailwind CSS v4 + Radix UI (`shadcn/ui` primitives) + `next-themes` (Light/Dark Mode)
-- **Animations & 3D:** Framer Motion, `canvas-confetti`, Three.js (`Hero3DCanvas` on the login page, lazy-loaded via `next/dynamic`)
-- **Analytics & UX:** Recharts, `lucide-react`, `sonner` toasts, `cmdk` (`⌘K` quick search), `vaul` mobile drawers
-
----
-
-## Key Features
-
-### 1. Public Portal (`/`, `/courses`, `/register`, `/login`)
-- **Animated Landing Page (`/`):** Theory/practical methodology showcase, reels, program roadmap, and instant Admin/Student portal access.
-- **Multi-Course Catalog (`/courses`, `/courses/[id]`):** Filterable catalog of **Offline** and **Online** courses, syllabus accordion, free preview video, coupon checkout (`FETA20` / `FAKHRI10`), and instant unlock celebration.
-- **Detailed Student Registration (`/register`):**
-  - **Offline Classroom Programs:** Supports **`₹0` registration fee (Pay Course Fee Later when batch starts)** or optional seat booking/installment + Free Bag Pack benefit.
-  - **Online Self-Paced Courses:** Full course fee upfront with instant course unlock.
-
-### 2. Admin Workspace (`/admin/*`)
-- **Dashboard (`/admin`):** Animated KPIs, Fee Collection `BarChart`, Daily Attendance Trend `AreaChart`, Pending Dues tracker, Practical Submission approvals, and Batch Notice / Live Class link publisher.
-- **Batches & Batch Content Manager (`/admin/batches`, `/admin/batches/[id]`):** Create/edit/delete batches, assign courses to batches, add lessons, transfer students between batches, and post batch-specific notices.
-- **Students Directory & 360° Profile (`/admin/students`, `/admin/students/[id]`):** Search/filter, register students, edit profiles, view Fee Ledger & Attendance Log, force lock/unlock modules per student, preview/print Certificates, and **Export CSV**.
-- **Daily Attendance (`/admin/attendance`):** Animated `Present / Late / Absent` segmented toggles, *"Mark All Present"*, and **Export CSV**.
-- **Fees & Receipts (`/admin/fees`):** Collected vs Pending Dues KPIs, Pending Dues tab with one-click *"Collect"*, printable official FETA receipts, and **Export CSV**.
-- **Course & Curriculum Studio (`/admin/courses`):**
-  - 2-column studio with `All | Offline | Online` filtering.
-  - Full **Create / Edit / Delete** CRUD for Courses, Modules, Lessons, and MCQ Quizzes.
-  - **Reusable Media Uploader & Rich Text Editor:** Upload or paste URLs for Course/Lesson/Reel Thumbnails, Videos (`mp4`/`webm`/YouTube/Drive), PDFs, and Content Diagrams (via `src/lib/uploadAdapter.ts`, ready for Vercel Blob), plus native React `RichTextEditor` for lesson notes.
-  - **Progression Mode Toggle:** `Sequential (Step-by-Step)` vs `Flexible (Free Navigation)`.
-- **Website Content CMS (`/admin/website`):**
-  - 4-Tab CMS with **Tabular CRUD**, **Read/Preview Dialogs**, and **`ConfirmDialog` Deletes** for **Reels & Shorts**, **Hero & Academy Info**, **FAQs**, and **Program Roadmap**.
-
-### 3. Student Portal (`/student/*`)
-- **Dashboard (`/student`):** Program progress bar, attendance %, fee balance, batch notices & live class links, and Printable Certificate preview.
-- **Module Roadmap (`/student/courses`):** Locked vs Unlocked module cards with animated padlock shake and clear unlock rules.
-- **Dynamic Sub-Sidebar Lesson Viewer (`/student/learn/[courseId]`):**
-  - Nested `Module → Lesson → Dynamic Resource Sub-Sidebar` rendering only the resources Admin added (`Pre-Quiz`, `Video`, `PDF`, `Reading & Resources`, `Practical Task`).
-  - Strict step-by-step locking when **Sequential Mode** is enabled, rich markdown notes renderer, official syllabus PDFs (`public/syllabus/`), and practical project submission.
-- **Timed Quiz Arena (`/student/quiz/[moduleId]`):** Live countdown timer, question-by-question answer review with explanations, and **Confetti + Next Module Unlocked!** celebration.
-- **Attendance & Fees (`/student/attendance`, `/student/fees`):** Attendance log, **"Pay Course Fee Now"** for pay-later students, and printable receipts.
-
----
-
-## Route Map
-
-| Route | Purpose |
-| :--- | :--- |
-| `/` | Landing page |
-| `/courses`, `/courses/[id]` | Public course catalog, syllabus & checkout |
-| `/register` | Student registration (offline ₹0 reserve seat / online full fee) |
-| `/login` | Portal sign-in (Student & Admin) |
-| `/admin` | Admin dashboard (trainers see their own version via "Viewing as") |
-| `/admin/batches`, `/admin/batches/[id]` | Batches & batch workspace (students, attendance, holidays, notices) |
-| `/admin/students`, `/admin/students/[id]` | Student directory & Student 360 |
-| `/admin/attendance` | Daily attendance register; schedule live classes for live batches |
-| `/admin/fees` | Payments, pending dues & reminders |
-| `/admin/courses` | Course, module, lesson & quiz studio, day-by-day syllabus editor (categories & levels) |
-| `/admin/faculty`, `/admin/faculty/[id]` | Trainers: profiles, courses, batches, workload |
-| `/admin/assessments` | Create practical assessments and grade them with a rubric |
-| `/admin/guest-lectures` | Guest lectures & support tickets |
-| `/admin/website` | Website CMS (reels, hero, FAQs, roadmap per course) and academy details & rules |
-| `/student` | Student home (today's plan, live class, notices) |
-| `/student/courses`, `/student/courses/[courseId]` | My courses & course detail |
-| `/student/explore`, `/student/explore/[courseId]` | Course catalog & preview |
-| `/student/learn/[courseId]` | Lesson player |
-| `/student/quiz/[moduleId]` | Timed module quiz |
-| `/student/library` | Bookmarks, notes & files |
-| `/student/progress`, `/student/certificates` | Progress & certificates |
-| `/student/attendance`, `/student/fees` | Attendance log & fee payments |
-| `/student/profile`, `/student/support` | Profile & doubt/support tickets |
-
----
-
-## Demo Data
-
-- All data lives in `src/data/` and is dated around **December 2026** (batches started Nov 18 – Dec 8, 2026).
-- Classroom attendance is written as a roster in `src/data/attendance.ts`; day numbers and topics are worked out from the batch calendar and curriculum, so they always match the admin Attendance page.
-- The browser keeps your changes in `localStorage`. When anything in `src/data/` changes, the saved state is replaced with the new seed automatically. The **Reset** button in the admin sidebar does the same by hand.
-
----
-
-## Project Structure & Future Backend Migration
-
-```text
-src/
-├── app/                # Next.js App Router pages (Public, Admin, Student)
-├── components/
-│   ├── layout/         # AppShell (sidebar, ⌘K search, role switcher), PublicNavbar
-│   ├── shared/         # VideoPlayer, PdfViewer, RichNotesRenderer, ConfirmDialog, CelebrationModal, etc.
-│   └── ui/             # Radix + Tailwind UI primitives
-├── context/            # LMSContext.tsx (centralized state + localStorage persistence)
-├── data/               # MongoDB-style collections (types.ts, courses.ts, modules.ts, lessons.ts, etc.)
-└── lib/                # Utilities (video URL parser, getLessonSteps, CSV export, INR formatter)
-```
-
-### Migrating to MongoDB Atlas Later
-All interfaces in `src/data/types.ts` already mirror MongoDB document shapes (`_id`, `createdAt`, ObjectId-style references). To connect a real backend:
-1. Create Mongoose models matching `src/data/types.ts`.
-2. Add Next.js Route Handlers under `src/app/api/*`.
-3. Swap `LMSContext.tsx` `localStorage` mutations with `fetch("/api/...")` calls.
-
----
-
-## Local Development
+## Run it
 
 ```bash
 npm install
-npm run dev
+cp .env.example .env.local   # only NEXT_PUBLIC_DEMO_MODE and NEXT_PUBLIC_SITE_URL are used today
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+| Script | What it does |
+| :--- | :--- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run lint` | ESLint (includes the React Compiler rules) |
+| `npm test` | Unit tests for the rules in `src/lib` (Node's test runner) |
+| `npm run test:e2e` | Browser tests in `e2e/` (Playwright, uses the Chrome installed on the machine). Run `npm run build` first. |
 
-### Scripts
-- `npm run dev` — Start local development server
-- `npm run build` — Build production bundle
-- `npm run lint` — Run ESLint
-# feta
+## Demo sign-ins
+
+Every seed account uses the password `feta@123`. One-time codes are shown in a toast while demo mode is on.
+
+| Role | Sign in with | Can do |
+| :--- | :--- | :--- |
+| Admin | `admin@feta.academy` | Everything |
+| Front desk | `frontdesk@feta.academy` | Admissions, enquiries, fees, students. No courses, website, staff or settings. |
+| Trainer | `abdul.quadir@feta.example` | Own batches: attendance, practical reviews, assessments |
+| Student | Roll number, e.g. `FETA-2026-001` | Own courses, fees, certificates, profile |
+
+`NEXT_PUBLIC_DEMO_MODE=false` hides the demo helpers: the "Signed in as" switch, quick-fill sign-ins, demo codes, Backup/Restore/Reset and the simulated payment failure.
+
+## How the code is organised
+
+```text
+src/
+├── app/            Pages: website, /admin/*, /student/*
+├── components/     layout (AppShell, nav, route guard), admin, student, shared, ui
+├── services/       What pages call to read or change data. One module per area.
+├── context/        LMSContext: the browser store (state, localStorage, slices/)
+├── data/           Seed collections shaped like MongoDB documents (types.ts is the model)
+├── hooks/          useAction (pending/error/sign-in redirect), useServiceData (loading/error/retry), …
+└── lib/
+    ├── schemas/        zod schemas: forms use them now, the API will use the same ones
+    ├── permissions.ts  roles and what each may do (can, canOpenAdminPath)
+    ├── learningRules.ts unlock, quiz and certificate rules
+    ├── result.ts       Result<T> and error codes shared by services and the API
+    └── …               money, GST, ids, uploads, messaging, validation
+```
+
+### Data flow
+
+```text
+page ──► useServices() ──► service (checks role + zod) ──► store (today)
+                                                     └──► fetch("/api/…") (later)
+```
+
+- Services return `Promise<Result<T>>` and check the permission and input first, as the API will.
+- Students act only on themselves: student services take no student id.
+- The quiz service sends questions without answers and grades the attempt itself. The correct answers come back only after a pass or the last attempt.
+- Prices are worked out from the course and coupon, never taken from the page.
+- Money is in whole rupees. Only the Razorpay order will be in paise.
+
+Main flows already go through services: sign-in, registration, checkout and payments, quizzes, practicals, certificates, live classes, enquiries, profile, privacy requests, settings, staff, coupons, refunds and the activity log. Admin editing screens (courses, batches, website, attendance and similar) still call the store directly. plan.md lists them, and each one moves when its API is ready.
+
+## Things to know
+
+- Changing anything in `src/data/` resets the saved browser data on the next load, because the app compares a hash of the seed data.
+- Uploaded images and small PDFs (ID proofs, practical files) are kept as data URLs in the browser. Uploaded videos and large files last only until the page is reloaded, so use links for those until storage is connected.
+- While saved data loads, the shell keeps the page mounted but hidden. A page that redirects based on data must wait for `hydrated` from `useLMS()`.
+- This Next.js version has breaking changes (see `AGENTS.md`). Read `node_modules/next/dist/docs/` before writing Next-specific code. For example, `middleware.ts` is now `proxy.ts`.

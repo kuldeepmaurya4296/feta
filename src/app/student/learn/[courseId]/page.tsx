@@ -32,9 +32,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType } from "@/data";
-import { cn, DynamicLessonStep, getLessonSteps, safeUrl } from "@/lib/utils";
+import { useAction } from "@/hooks/useAction";
+import { useServices } from "@/services";
+import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStepType, toISODate, type UploadedFile } from "@/data";
+import { cn, DynamicLessonStep, formatDate, getLessonSteps, plural, safeUrl } from "@/lib/utils";
+import { FileAttachments, FileList } from "@/components/shared/FileAttachments";
 import { toast } from "sonner";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 const stepIconMap: Record<LessonStepType, typeof PlayCircle> = {
   prequiz: HelpCircle,
@@ -321,12 +325,15 @@ function LessonViewerInner({ course }: { course: Course }) {
     submissions,
     isModuleUnlockedForStudent,
     markStepComplete,
-    submitPractical,
-    resubmitPractical,
+    getPracticalDueDate,
     saveLessonProgress,
     getQuizAccess,
     getCourseProgress,
+    activeProgress,
   } = useLMS();
+  const { learning } = useServices();
+  const sendPractical = useAction(learning.submitPractical);
+  const categoryOf = useCategoryName();
   const [confirmPracticalOpen, setConfirmPracticalOpen] = useState(false);
   const isRecorded = getCourseFormat(course) === "recorded";
   const isSequential = (course.progressionMode || "sequential") === "sequential";
@@ -367,20 +374,20 @@ function LessonViewerInner({ course }: { course: Course }) {
     for (const item of orderedSteps) {
       set.add(item.step.key);
       const isDone =
-        activeStudent.completedStepIds.includes(item.step.key) ||
-        activeStudent.completedLessonIds.includes(item.lesson._id);
+        activeProgress.completedStepIds.includes(item.step.key) ||
+        activeProgress.completedLessonIds.includes(item.lesson._id);
       if (isSequential && !isDone) {
         break; // Stop unlocking after first incomplete step
       }
     }
     return set;
-  }, [orderedSteps, activeStudent.completedStepIds, activeStudent.completedLessonIds, isSequential]);
+  }, [orderedSteps, activeProgress.completedStepIds, activeProgress.completedLessonIds, isSequential]);
 
   const firstIncomplete =
     orderedSteps.find(
       (item) =>
-        !activeStudent.completedStepIds.includes(item.step.key) &&
-        !activeStudent.completedLessonIds.includes(item.lesson._id)
+        !activeProgress.completedStepIds.includes(item.step.key) &&
+        !activeProgress.completedLessonIds.includes(item.lesson._id)
     ) || orderedSteps[0];
 
   // Start at ?lesson= (from course details), else where a recorded lesson was left, else the first open step.
@@ -393,14 +400,14 @@ function LessonViewerInner({ course }: { course: Course }) {
         )
       : undefined;
     if (fromUrl) return { lessonId: fromUrl.lesson._id, step: fromUrl.step.type };
-    const saved = Object.entries(activeStudent.lessonProgress ?? {})
+    const saved = Object.entries(activeProgress.lessonProgress ?? {})
       // A finished lesson is not the place to resume while another one is open.
       .filter(
         ([id]) =>
           courseLessons.some((l) => l._id === id) &&
-          (!activeStudent.completedLessonIds.includes(id) ||
+          (!activeProgress.completedLessonIds.includes(id) ||
             !firstIncomplete ||
-            activeStudent.completedLessonIds.includes(firstIncomplete.lesson._id))
+            activeProgress.completedLessonIds.includes(firstIncomplete.lesson._id))
       )
       .sort((a, b) => b[1].updatedAt.localeCompare(a[1].updatedAt))[0];
     if (isRecorded && saved && orderedSteps.some((o) => o.lesson._id === saved[0])) {
@@ -417,7 +424,7 @@ function LessonViewerInner({ course }: { course: Course }) {
   // Remember where a recorded lesson was left so Home can offer "Continue watching".
   useEffect(() => {
     if (!isRecorded || !activeLessonId) return;
-    const prev = activeStudent.lessonProgress?.[activeLessonId];
+    const prev = activeProgress.lessonProgress?.[activeLessonId];
     if (prev?.step === activeStepType) return;
     saveLessonProgress(activeStudent._id, activeLessonId, {
       step: activeStepType,
@@ -428,6 +435,7 @@ function LessonViewerInner({ course }: { course: Course }) {
 
   const [preQuizChoice, setPreQuizChoice] = useState<number | null>(null);
   const [projectUrl, setProjectUrl] = useState("");
+  const [practicalFiles, setPracticalFiles] = useState<UploadedFile[]>([]);
   const [urlError, setUrlError] = useState("");
   const [notes, setNotes] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -459,8 +467,8 @@ function LessonViewerInner({ course }: { course: Course }) {
 
   const isStepDone =
     activeStep && currentLesson
-      ? activeStudent.completedStepIds.includes(activeStep.key) ||
-        activeStudent.completedLessonIds.includes(currentLesson._id)
+      ? activeProgress.completedStepIds.includes(activeStep.key) ||
+        activeProgress.completedLessonIds.includes(currentLesson._id)
       : false;
 
   const existingSub = currentLesson
@@ -477,6 +485,7 @@ function LessonViewerInner({ course }: { course: Course }) {
     setPrevPracticalKey(practicalKey);
     const redo = existingSub?.status === "needs_revision";
     setProjectUrl(redo ? existingSub.projectUrl : "");
+    setPracticalFiles(redo ? existingSub.files ?? [] : []);
     setNotes(redo ? existingSub.notes : "");
     setUrlError("");
   }
@@ -519,7 +528,8 @@ function LessonViewerInner({ course }: { course: Course }) {
   const handlePracticalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentLesson) return;
-    const urlErr = validateUrl(projectUrl, true);
+    // A link or at least one attached file.
+    const urlErr = validateUrl(projectUrl, practicalFiles.length === 0);
     if (urlErr) {
       setUrlError(urlErr);
       toast.error(urlErr);
@@ -529,23 +539,19 @@ function LessonViewerInner({ course }: { course: Course }) {
     setConfirmPracticalOpen(true);
   };
 
-  const executePracticalSubmit = () => {
+  const executePracticalSubmit = async () => {
     if (!currentLesson) return;
-    if (existingSub && existingSub.status === "needs_revision") {
-      resubmitPractical(existingSub._id, projectUrl.trim(), notes.trim());
-      toast.success("Updated project resubmitted for faculty review!");
-    } else {
-      submitPractical({
-        studentId: activeStudent._id,
-        lessonId: currentLesson._id,
-        moduleId: currentLesson.moduleId,
-        projectUrl: projectUrl.trim(),
-        notes: notes.trim(),
-      });
-      toast.success("Practical submitted for faculty review!");
-    }
+    const res = await sendPractical.run({
+      lessonId: currentLesson._id,
+      projectUrl: projectUrl.trim(),
+      notes: notes.trim(),
+      files: practicalFiles,
+    });
     setConfirmPracticalOpen(false);
+    if (!res.ok) return;
+    toast.success(res.data.resubmitted ? "Updated project resubmitted for faculty review!" : "Practical submitted for faculty review!");
     setProjectUrl("");
+    setPracticalFiles([]);
     setNotes("");
     handleCompleteAndContinue(true);
   };
@@ -562,7 +568,7 @@ function LessonViewerInner({ course }: { course: Course }) {
               <ArrowLeft className="h-3.5 w-3.5" /> Course details
             </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge>{course.category}</Badge>
+              <Badge>{categoryOf(course)}</Badge>
               <Badge variant={getCourseFormat(course) === "offline" ? "secondary" : "default"}>
                 {FORMAT_LABEL[getCourseFormat(course)]}
                 {getCourseFormat(course) === "offline"
@@ -592,8 +598,8 @@ function LessonViewerInner({ course }: { course: Course }) {
                     courseMods={courseMods}
                     courseLessons={courseLessons}
                     activeStudentId={activeStudent._id}
-                    completedLessonIds={activeStudent.completedLessonIds}
-                    completedStepIds={activeStudent.completedStepIds}
+                    completedLessonIds={activeProgress.completedLessonIds}
+                    completedStepIds={activeProgress.completedStepIds}
                     currentLessonId={currentLesson?._id}
                     currentStepKey={activeStep?.key}
                     isSequential={isSequential}
@@ -619,8 +625,8 @@ function LessonViewerInner({ course }: { course: Course }) {
               courseMods={courseMods}
               courseLessons={courseLessons}
               activeStudentId={activeStudent._id}
-              completedLessonIds={activeStudent.completedLessonIds}
-              completedStepIds={activeStudent.completedStepIds}
+              completedLessonIds={activeProgress.completedLessonIds}
+              completedStepIds={activeProgress.completedStepIds}
               currentLessonId={currentLesson?._id}
               currentStepKey={activeStep?.key}
               isSequential={isSequential}
@@ -790,6 +796,16 @@ function LessonViewerInner({ course }: { course: Course }) {
                       <p className="mt-1 text-slate-700 dark:text-slate-300">
                         {currentLesson.practicalPrompt}
                       </p>
+                      {(() => {
+                        const due = existingSub?.dueDate ?? getPracticalDueDate(activeStudent._id, currentLesson._id);
+                        if (!due) return null;
+                        const overdue = !existingSub && toISODate(new Date()) > due;
+                        return (
+                          <p className={cn("mt-2 font-semibold", overdue ? "text-rose-600" : "text-slate-600 dark:text-slate-300")}>
+                            {overdue ? `Overdue: it was due on ${formatDate(due)}. You can still submit; it will be marked late.` : `Due by ${formatDate(due)}`}
+                          </p>
+                        );
+                      })()}
                     </div>
 
                     {existingSub && (
@@ -819,7 +835,9 @@ function LessonViewerInner({ course }: { course: Course }) {
                             {existingSub.status === "needs_revision" ? "Needs Revision" : existingSub.status}
                           </Badge>
                         </div>
-                        <p className="text-teal-600 truncate">{existingSub.projectUrl}</p>
+                        {existingSub.projectUrl && <p className="text-teal-600 truncate">{existingSub.projectUrl}</p>}
+                        {existingSub.files?.length ? <FileList files={existingSub.files} /> : null}
+                        {existingSub.late && <Badge variant="warning">Submitted late</Badge>}
                         {existingSub.adminFeedback && (
                           <p className="rounded-lg bg-white/80 p-2 text-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
                             <span className="font-bold">Faculty Feedback: </span>
@@ -833,11 +851,10 @@ function LessonViewerInner({ course }: { course: Course }) {
                       <form onSubmit={handlePracticalSubmit} className="space-y-3">
                         <div>
                           <label htmlFor="practical-url" className="text-xs font-semibold">
-                            Project / Canva / Website URL *
+                            Project / Canva / Website URL {practicalFiles.length === 0 && "*"}
                           </label>
                           <Input
                             id="practical-url"
-                            required
                             type="url"
                             placeholder="https://..."
                             value={projectUrl}
@@ -848,6 +865,11 @@ function LessonViewerInner({ course }: { course: Course }) {
                             }}
                           />
                           <FieldError message={urlError} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold">Files (optional)</p>
+                          <p className="mb-1.5 text-[11px] text-slate-500">Screenshots or a PDF, up to 3. A link or a file is needed.</p>
+                          <FileAttachments id="practical-files" files={practicalFiles} onChange={setPracticalFiles} />
                         </div>
                         <div>
                           <label htmlFor="practical-notes" className="text-xs font-semibold">Notes</label>
@@ -940,7 +962,7 @@ function LessonViewerInner({ course }: { course: Course }) {
         open={confirmPracticalOpen}
         onOpenChange={setConfirmPracticalOpen}
         title={existingSub?.status === "needs_revision" ? "Resubmit Practical Work?" : "Submit Practical Work?"}
-        description={`Submit ${projectUrl} for Day ${currentLesson?.dayNumber || ""} review.`}
+        description={`Submit ${projectUrl || plural(practicalFiles.length, "file")} for Day ${currentLesson?.dayNumber || ""} review.`}
         confirmLabel={existingSub?.status === "needs_revision" ? "Resubmit Now" : "Submit Project"}
         destructive={false}
         onConfirm={executePracticalSubmit}

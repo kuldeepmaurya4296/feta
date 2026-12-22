@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BellRing, CreditCard, Download, MessageCircle, Pencil, Plus, Receipt, Trash2 } from "lucide-react";
+import { BellRing, CreditCard, Download, MessageCircle, Pencil, Plus, Receipt, Trash2, Undo2 } from "lucide-react";
 import { FeeReceiptModal, PAYMENT_CATEGORY_LABEL } from "@/components/shared/FeeReceiptModal";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -14,13 +14,15 @@ import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { CENTRE_PAYMENT_MODES, FeePayment, PaymentMode, paymentCategory, paymentChannel, paymentStatus } from "@/data";
 import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
+import { can } from "@/lib/permissions";
 import { toast } from "sonner";
 
 type FeeStatus = NonNullable<FeePayment["status"]>;
-const STATUS_VARIANT = { success: "success", pending: "warning", failed: "destructive", refunded: "secondary" } as const;
-const STATUS_LABEL = { success: "Paid", pending: "Pending", failed: "Failed", refunded: "Refunded" } as const;
+const STATUS_VARIANT = { success: "success", pending: "warning", failed: "destructive" } as const;
+const STATUS_LABEL = { success: "Paid", pending: "Pending", failed: "Failed" } as const;
 const PAGE_SIZE = 10;
 
 /** Days between an ISO date and now (module-level so render stays pure). */
@@ -50,14 +52,30 @@ function AdminFeesContent() {
     fees,
     enrollments,
     feeReminders,
-    addFeePayment,
     deleteFeePayment,
     getStudentCourseIds,
     getCourseFeeSummary,
     logFeeReminder,
     academy,
     updateFeePayment,
+    getStudentBatch,
+    getStudentBatchIds,
+    currentUser,
+    refunds,
+    refundableAmount,
   } = useLMS();
+  const { payments } = useServices();
+  const canEditFees = can(currentUser?.role, "fees.edit");
+  const canRefund = can(currentUser?.role, "fees.refund");
+  const refundedOn = (paymentId: string) => refunds.filter((r) => r.paymentId === paymentId).reduce((s, r) => s + r.amount, 0);
+  const [refundFor, setRefundFor] = useState<FeePayment | null>(null);
+  const [refundForm, setRefundForm] = useState({ amount: 0, mode: "UPI" as PaymentMode, reason: "", referenceId: "" });
+  const [refundError, setRefundError] = useState("");
+  const openRefund = (f: FeePayment) => {
+    setRefundFor(f);
+    setRefundError("");
+    setRefundForm({ amount: refundableAmount(f._id), mode: f.mode, reason: "", referenceId: "" });
+  };
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<"receipts" | "dues">("receipts");
   const [selected, setSelected] = useState<string[]>([]);
@@ -168,7 +186,7 @@ function AdminFeesContent() {
   const dueRows = dueRowsAll
     .filter((r) => !df.course || r.courseId === df.course)
     .filter((r) => !df.state || r.fee.status === df.state)
-    .filter((r) => !df.batch || r.student.batchId === df.batch)
+    .filter((r) => !df.batch || getStudentBatchIds(r.student._id).includes(df.batch))
     .filter((r) => !df.age || AGE_BUCKETS.find((b) => b.value === df.age)?.test(r.age))
     .filter((r) => !dq || `${r.student.name} ${r.student.rollNo} ${r.student.phone}`.toLowerCase().includes(dq))
     .sort((a, b) => {
@@ -246,7 +264,7 @@ function AdminFeesContent() {
         r.student.name,
         r.student.rollNo,
         r.student.phone,
-        batches.find((b) => b._id === r.student.batchId)?.code ?? "",
+        getStudentBatch(r.student._id, r.courseId)?.code ?? "",
         courseTitle(r.courseId),
         r.fee.netFee,
         r.fee.paid,
@@ -266,22 +284,20 @@ function AdminFeesContent() {
     setConfirmFeeOpen(true);
   };
 
-  const executeRecordFee = () => {
+  const executeRecordFee = async () => {
     const amount = Number(form.amount);
     const fee = getCourseFeeSummary(form.studentId, form.courseId);
-    const created = addFeePayment({
+    const res = await payments.collectAtCentre({
       studentId: form.studentId,
       courseId: form.courseId,
-      enrollmentId: fee.enrollmentId,
       amount,
       mode: form.mode,
       referenceId: form.referenceId || `${form.mode.toUpperCase().replace(/\s+/g, "")}-CENTRE`,
       note: form.note || (amount === fee.due ? "Final balance at centre" : "Part payment at centre"),
-      category: amount === fee.due && fee.paid === 0 ? "full_payment" : "installment",
-      channel: "centre",
-      status: "success",
     });
     setConfirmFeeOpen(false);
+    if (!res.ok) return toast.error(res.error.message);
+    const created = res.data;
     setModalOpen(false);
     setReceiptPayment(created);
     toast.success(`Payment recorded! Receipt ${created.receiptNo} generated.`);
@@ -435,24 +451,36 @@ function AdminFeesContent() {
                         </td>
                         <td className={cn("px-4 py-3 text-right font-extrabold", st === "success" ? "text-emerald-600" : "text-slate-400")}>
                           {formatINR(f.amount)}
+                          {refundedOn(f._id) > 0 && (
+                            <span className="block text-[10px] font-semibold text-slate-500">{formatINR(refundedOn(f._id))} refunded</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-1">
                             <Button size="sm" variant="outline" onClick={() => setReceiptPayment(f)}>
                               <Receipt className="h-3.5 w-3.5" /> View
                             </Button>
-                            <Button size="sm" variant="ghost" onClick={() => openEditFee(f)} aria-label={`Edit ${f.receiptNo}`}>
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-rose-500 hover:text-rose-600"
-                              onClick={() => setDeleteFeeTarget(f)}
-                              aria-label={`Delete ${f.receiptNo}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                            {canRefund && st === "success" && refundableAmount(f._id) > 0 && (
+                              <Button size="sm" variant="ghost" onClick={() => openRefund(f)} aria-label={`Refund ${f.receiptNo}`} title="Record a refund">
+                                <Undo2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {canEditFees && (
+                              <>
+                                <Button size="sm" variant="ghost" onClick={() => openEditFee(f)} aria-label={`Edit ${f.receiptNo}`}>
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="text-rose-500 hover:text-rose-600"
+                                  onClick={() => setDeleteFeeTarget(f)}
+                                  aria-label={`Delete ${f.receiptNo}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -687,12 +715,80 @@ function AdminFeesContent() {
         student={students.find((s) => s._id === receiptPayment?.studentId)}
       />
 
+      <Dialog open={!!refundFor} onOpenChange={(v) => !v && setRefundFor(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Refund on {refundFor?.receiptNo}</DialogTitle>
+            <DialogDescription>
+              {refundFor ? `${studentName(refundFor.studentId)} paid ${formatINR(refundFor.amount)}. Up to ${formatINR(refundableAmount(refundFor._id))} can be refunded.` : ""}{" "}
+              The refund is saved as its own record; the original receipt stays.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            noValidate
+            className="space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!refundFor) return;
+              const res = await payments.recordRefund({ paymentId: refundFor._id, ...refundForm, amount: Number(refundForm.amount) });
+              if (!res.ok) return setRefundError(res.error.message);
+              toast.success(`Refund ${res.data.refundNo} recorded`);
+              setRefundFor(null);
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="refund-amount" className="text-xs font-semibold">Amount (₹)</label>
+                <Input
+                  id="refund-amount"
+                  type="number"
+                  min={1}
+                  value={refundForm.amount}
+                  onChange={(e) => setRefundForm({ ...refundForm, amount: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <label htmlFor="refund-mode" className="text-xs font-semibold">Paid back by</label>
+                <Select id="refund-mode" value={refundForm.mode} onChange={(e) => setRefundForm({ ...refundForm, mode: e.target.value as PaymentMode })}>
+                  {CENTRE_PAYMENT_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="refund-reason" className="text-xs font-semibold">Reason</label>
+              <Input
+                id="refund-reason"
+                placeholder="e.g. Left before the batch started"
+                value={refundForm.reason}
+                onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor="refund-ref" className="text-xs font-semibold">Transaction ID (optional)</label>
+              <Input id="refund-ref" value={refundForm.referenceId} onChange={(e) => setRefundForm({ ...refundForm, referenceId: e.target.value })} />
+            </div>
+            {refundError && (
+              <p role="alert" className="text-xs font-medium text-red-600">
+                {refundError}
+              </p>
+            )}
+            <Button type="submit" className="w-full">
+              Record refund
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!editFee} onOpenChange={(v) => !v && setEditFee(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit receipt {editFee?.receiptNo}</DialogTitle>
             <DialogDescription>
-              Fix a wrong amount or mode, or mark the payment refunded / failed. Only successful payments count as paid.
+              Fix a wrong amount, mode or status. Only successful payments count as paid. To give money back, use Refund instead.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={saveEditFee} className="space-y-3">

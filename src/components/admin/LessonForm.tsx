@@ -11,7 +11,7 @@ import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { parseDayRange } from "@/components/admin/ModuleForm";
 import { useLMS } from "@/context/LMSContext";
-import { getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag, nextOrder } from "@/data";
+import { DEFAULT_PRACTICAL_DUE_DAYS, getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag, nextOrder } from "@/data";
 import { cn, safeUrl } from "@/lib/utils";
 
 const STEP_META: Record<LessonStepType, { label: string; icon: typeof Video; help: string }> = {
@@ -52,6 +52,7 @@ function initialForm(l: Lesson | null | undefined, moduleId: string, day: number
     content: l?.content ?? "",
     resources: (l?.resources ?? []) as LessonResource[],
     practicalPrompt: l?.practicalPrompt ?? "",
+    practicalDueDays: l?.practicalDueDays !== undefined ? String(l.practicalDueDays) : "",
     quizQuestion: l?.preQuiz?.question ?? "",
     quizOptions: l?.preQuiz?.options?.length ? [...l.preQuiz.options] : ["", ""],
     quizCorrect: l?.preQuiz?.correctIndex ?? 0,
@@ -138,6 +139,8 @@ export function LessonForm({
       if (!safeUrl(form.pdfUrl, { allowBlob: true, allowRelative: true })) return "Enter a valid http(s) PDF URL.";
     }
     if (on("practical") && !form.practicalPrompt.trim()) return "Write the practical task, or turn it off.";
+    if (on("practical") && form.practicalDueDays !== "" && !(Number.isInteger(Number(form.practicalDueDays)) && Number(form.practicalDueDays) >= 0 && Number(form.practicalDueDays) <= 60))
+      return "Days to submit must be a whole number from 0 to 60.";
     if (on("prequiz")) {
       const opts = form.quizOptions.map((o) => o.trim());
       if (!form.quizQuestion.trim()) return "Write the pre-quiz question.";
@@ -170,6 +173,7 @@ export function LessonForm({
       content: on("notes") ? form.content.trim() : "",
       resources: on("notes") ? form.resources.map((r) => ({ ...r, label: r.label.trim(), url: r.url.trim() })) : [],
       practicalPrompt: on("practical") ? form.practicalPrompt.trim() : undefined,
+      practicalDueDays: on("practical") && form.practicalDueDays !== "" ? Number(form.practicalDueDays) : undefined,
       preQuiz: on("prequiz")
         ? {
             question: form.quizQuestion.trim(),
@@ -481,13 +485,29 @@ export function LessonForm({
                     </>
                   )}
                   {type === "practical" && (
-                    <Textarea
-                      aria-label="Practical task"
-                      rows={3}
-                      value={form.practicalPrompt}
-                      onChange={(e) => set("practicalPrompt", e.target.value)}
-                      placeholder="e.g. Make a Canva infographic for your product and submit the share link."
-                    />
+                    <>
+                      <Textarea
+                        aria-label="Practical task"
+                        rows={3}
+                        value={form.practicalPrompt}
+                        onChange={(e) => set("practicalPrompt", e.target.value)}
+                        placeholder="e.g. Make a Canva infographic for your product and submit the share link."
+                      />
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <label htmlFor="lf-due-days" className="font-semibold">Days to submit after the class day</label>
+                        <Input
+                          id="lf-due-days"
+                          type="number"
+                          min={0}
+                          max={60}
+                          className="h-8 w-20"
+                          placeholder={String(DEFAULT_PRACTICAL_DUE_DAYS)}
+                          value={form.practicalDueDays}
+                          onChange={(e) => set("practicalDueDays", e.target.value)}
+                        />
+                        <span className="text-slate-500">Empty = {DEFAULT_PRACTICAL_DUE_DAYS} days. Later work is marked late.</span>
+                      </div>
+                    </>
                   )}
                   {type === "prequiz" && (
                     <>

@@ -10,16 +10,18 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { COUNSELLING_HOURS } from "@/data";
 import { validateEmail, validateIndianPhone, validateRequired } from "@/lib/validation";
 
 export default function ContactPage() {
-  const { academy, addEnquiry } = useLMS();
+  const { academy } = useLMS();
+  const { people } = useServices();
   const [form, setForm] = useState({ name: "", phone: "", email: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [sent, setSent] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors = {
       name: validateRequired(form.name, "Full name"),
@@ -32,12 +34,13 @@ export default function ContactPage() {
       toast.error("Please fix the highlighted fields.");
       return;
     }
-    addEnquiry({
+    const res = await people.submitEnquiry({
       name: form.name.trim(),
       phone: form.phone.trim(),
       email: form.email.trim(),
       message: form.message.trim(),
     });
+    if (!res.ok) return toast.error(res.error.message);
     setSent(true);
     setForm({ name: "", phone: "", email: "", message: "" });
     toast.success("Enquiry submitted! Our admissions counselor will reach out soon.");

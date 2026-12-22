@@ -13,7 +13,6 @@ const classroomModules: CourseModule[] = [
       "7-Day Theory Foundation covering FETA orientation, online vs offline business models, GST & trademark basics, Amazon Marketplace, product research, SEO, policies, pricing, and advertising fundamentals.",
     dayRange: "Days 1 – 7",
     unlockRule: "open",
-    passingScore: 60,
     createdAt: "2026-11-01T08:00:00Z",
   },
   {
@@ -25,7 +24,6 @@ const classroomModules: CourseModule[] = [
       "23-Day hands-on Amazon Seller Central execution: real seller account creation, single/bulk/mapping listings, pricing, Sponsored Products ads, A+ Content, order fulfillment, reports, and certification.",
     dayRange: "Days 8 – 30",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-01T08:00:00Z",
   },
 
@@ -41,7 +39,6 @@ const classroomModules: CourseModule[] = [
       "4 Theory + 7 Practical days covering computer fundamentals, Windows, file management, cloud storage, MS Word, MS Excel formulas, and professional email communication.",
     dayRange: "Days 1 – 11",
     unlockRule: "open",
-    passingScore: 60,
     createdAt: "2026-11-05T08:00:00Z",
   },
   {
@@ -53,7 +50,6 @@ const classroomModules: CourseModule[] = [
       "1 Theory + 4 Practical days on Canva fundamentals, AI-assisted social media creatives, eCommerce product graphics, A+ Content & Brand Story banners, and brand kits.",
     dayRange: "Days 12 – 16",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-05T08:00:00Z",
   },
   {
@@ -65,7 +61,6 @@ const classroomModules: CourseModule[] = [
       "10 Theory + 30 Practical days: eCommerce ecosystem, GST & trademark, product research & SEO, seller account creation, single/bulk/mapping listings, ads assessment, A+ Content, order management, and Account Health & POA.",
     dayRange: "Days 17 – 56",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-05T08:00:00Z",
   },
   {
@@ -77,7 +72,6 @@ const classroomModules: CourseModule[] = [
       "Interactive personality development & communication skills workshops followed by the official FETA Certification Ceremony.",
     dayRange: "Days 57 – 60",
     unlockRule: "quiz_gated",
-    passingScore: 75,
     createdAt: "2026-11-05T08:00:00Z",
   },
 
@@ -93,7 +87,6 @@ const classroomModules: CourseModule[] = [
       "4 Theory + 7 Practical days: FETA orientation, Windows & internet safety, file management, Google Drive cloud storage, MS Word, MS Excel, and professional email communication.",
     dayRange: "Days 1 – 11",
     unlockRule: "open",
-    passingScore: 60,
     createdAt: "2026-11-10T08:00:00Z",
   },
   {
@@ -105,7 +98,6 @@ const classroomModules: CourseModule[] = [
       "1 Theory + 4 Practical days: Canva workspace, social media creatives with AI tools, eCommerce product creatives, A+ Content & Brand Story layouts, and Brand Kits.",
     dayRange: "Days 12 – 16",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-10T08:00:00Z",
   },
   {
@@ -117,7 +109,6 @@ const classroomModules: CourseModule[] = [
       "12 Theory + 44 Practical days: GST & Trademark, APOB process, FBA shipment creation, single/bulk/mapping listings, Sponsored Products/Brands/Display ads, promotions, Account Health & POA, and Live Marketplace Implementation Project.",
     dayRange: "Days 17 – 72",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-10T08:00:00Z",
   },
   {
@@ -129,7 +120,6 @@ const classroomModules: CourseModule[] = [
       "1 Theory + 2 Practical days: Digital marketing fundamentals, social media content creation practical, and Meta Ads basics for product promotion.",
     dayRange: "Days 73 – 75",
     unlockRule: "quiz_gated",
-    passingScore: 70,
     createdAt: "2026-11-10T08:00:00Z",
   },
   {
@@ -141,7 +131,6 @@ const classroomModules: CourseModule[] = [
       "4 Special Guest Lectures covering business communication skills, personality development, professional presence & confidence, and career & entrepreneurship guidance.",
     dayRange: "Days 76 – 79",
     unlockRule: "quiz_gated",
-    passingScore: 75,
     createdAt: "2026-11-10T08:00:00Z",
   },
   {
@@ -153,7 +142,6 @@ const classroomModules: CourseModule[] = [
       "Freelancing & career opportunities, business scaling & automation, 8 days of Extended Support (one-on-one doubt solving, business guidance & e-commerce help), and the Certification Ceremony.",
     dayRange: "Days 80 – 90",
     unlockRule: "quiz_gated",
-    passingScore: 75,
     createdAt: "2026-11-10T08:00:00Z",
   },
 ];

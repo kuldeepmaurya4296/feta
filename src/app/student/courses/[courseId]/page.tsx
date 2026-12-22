@@ -30,6 +30,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import type { CertificateCheck } from "@/context/LMSContext";
 import { Course, getBatchDayNumber, getCourseFormat, LessonResource, requiresAttendance } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
@@ -65,7 +66,6 @@ function CourseDetailContent({ course }: { course: Course }) {
     assessmentResults,
     submissions,
     attendance,
-    batches,
     syllabi,
     getCourseProgress,
     getCourseFeeSummary,
@@ -73,9 +73,11 @@ function CourseDetailContent({ course }: { course: Course }) {
     getCertificateStatus,
     isModuleUnlockedForStudent,
     getQuizAccess,
-    issueCertificate,
     academy,
+    activeProgress,
+    getStudentBatch,
   } = useLMS();
+  const { certificates } = useServices();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab", "rq", "rtype"] as const);
   const [certOpen, setCertOpen] = useState(false);
@@ -88,14 +90,14 @@ function CourseDetailContent({ course }: { course: Course }) {
     .filter((l) => l.courseId === course._id)
     .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order);
   const lockOf = new Map(courseMods.map((m) => [m._id, isModuleUnlockedForStudent(m._id, activeStudent._id)]));
-  const done = new Set(activeStudent.completedLessonIds);
+  const done = new Set(activeProgress.completedLessonIds);
   const progress = getCourseProgress(activeStudent._id, course._id);
   const nextLesson = courseLessons.find((l) => !done.has(l._id) && lockOf.get(l.moduleId)?.unlocked);
   const fee = getCourseFeeSummary(activeStudent._id, course._id);
   const cert = getCertificateStatus(activeStudent._id, course._id);
 
   const batch = tracked
-    ? batches.find((b) => b._id === activeStudent.batchId && (b.assignedCourseIds ?? []).includes(course._id))
+    ? getStudentBatch(activeStudent._id, course._id)
     : undefined;
   const classDay = batch && syllabus ? getBatchDayNumber(batch, syllabus.totalDays) : null;
   const attRate = tracked ? getStudentAttendanceRate(activeStudent._id, course._id) : null;
@@ -535,9 +537,10 @@ function CourseDetailContent({ course }: { course: Course }) {
               <div className="flex gap-2">
                 {!cert.certificate && cert.eligible && !tracked && (
                   <Button
-                    onClick={() => {
-                      const no = issueCertificate(activeStudent._id, course._id);
-                      toast.success(`Certificate ${no} issued!`);
+                    onClick={async () => {
+                      const res = await certificates.claimMyCertificate(course._id);
+                      if (!res.ok) return toast.error(res.error.message);
+                      toast.success(`Certificate ${res.data} issued!`);
                       setCertOpen(true);
                     }}
                   >
@@ -623,13 +626,16 @@ function SummaryTile({
 function CourseDetailGuard() {
   const params = useParams<{ courseId: string }>();
   const router = useRouter();
-  const { courses, activeStudent, isStudentEnrolledInCourse } = useLMS();
+  const { courses, activeStudent, isStudentEnrolledInCourse, hydrated } = useLMS();
   const course = courses.find((c) => c._id === params.courseId);
   const enrolled = course ? isStudentEnrolledInCourse(activeStudent._id, course._id) : false;
 
+  // The page is mounted (hidden) while saved data loads: decide only once the student is known.
   useEffect(() => {
-    if (course && !enrolled) router.replace(`/student/explore/${course._id}`);
-  }, [course, enrolled, router]);
+    if (hydrated && course && !enrolled) router.replace(`/student/explore/${course._id}`);
+  }, [hydrated, course, enrolled, router]);
+
+  if (!hydrated) return null;
 
   if (!course) {
     return (

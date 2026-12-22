@@ -1,6 +1,8 @@
 import { Enrollment, QuizAttempt } from "./types";
+import { initialBatches } from "./batches";
+import { seedStudentBatch } from "./students";
 
-export const initialEnrollments: Enrollment[] = [
+const seedEnrollments: Enrollment[] = [
   {
     _id: "enr_01",
     studentId: "stu_01",
@@ -214,3 +216,10 @@ export const initialQuizAttempts: QuizAttempt[] = [
     attemptedAt: "2026-12-06T20:00:00Z",
   },
 ];
+
+/** Each student's seed batch goes on the enrolment for the course that batch teaches. */
+export const initialEnrollments: Enrollment[] = seedEnrollments.map((e) => {
+  const batchId = seedStudentBatch[e.studentId];
+  const batch = initialBatches.find((b) => b._id === batchId);
+  return batch?.assignedCourseIds.includes(e.courseId) ? { ...e, batchId } : e;
+});

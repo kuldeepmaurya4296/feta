@@ -14,6 +14,7 @@ import { DeleteFacultyDialog } from "@/components/admin/DeleteFacultyDialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
 import { Faculty } from "@/data";
@@ -22,14 +23,14 @@ import { cn, downloadCsv } from "@/lib/utils";
 const FILTER_KEYS = ["q", "cat", "status", "type", "view"] as const;
 
 function FacultyContent() {
-  const { faculty, categories, students, activeFaculty, getFacultyCourses, getFacultyBatches } = useLMS();
+  const { faculty, categories, students, currentUser, getFacultyCourses, getFacultyBatches, getStudentBatchIds } = useLMS();
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Faculty | undefined>();
   const [deleting, setDeleting] = useState<Faculty | null>(null);
   const [page, setPage] = useState(1);
   const pageSize = 10;
-  const isAdmin = !activeFaculty;
+  const isAdmin = can(currentUser?.role, "faculty.manage");
   const view = values.view === "table" ? "table" : "grid";
 
   const q = values.q.toLowerCase();
@@ -48,7 +49,7 @@ function FacultyContent() {
 
   const studentsTaught = (f: Faculty) => {
     const batchIds = new Set(getFacultyBatches(f._id).map((b) => b._id));
-    return students.filter((s) => batchIds.has(s.batchId) && s.status === "active").length;
+    return students.filter((s) => getStudentBatchIds(s._id).some((id) => batchIds.has(id)) && s.status === "active").length;
   };
 
   const categoryItems = [...categories]

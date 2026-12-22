@@ -15,9 +15,9 @@ import { toast } from "sonner";
  * or ask a doubt that is linked to this lesson.
  */
 export function LessonTools({ lesson }: { lesson: Lesson }) {
-  const { activeStudent, toggleLessonBookmark, saveLessonNote } = useLMS();
-  const saved = activeStudent.bookmarkedLessonIds?.includes(lesson._id) ?? false;
-  const existing = activeStudent.lessonNotes?.[lesson._id];
+  const { activeStudent, toggleLessonBookmark, saveLessonNote, activeProgress } = useLMS();
+  const saved = activeProgress.bookmarkedLessonIds?.includes(lesson._id) ?? false;
+  const existing = activeProgress.lessonNotes?.[lesson._id];
   const [open, setOpen] = useState(Boolean(existing));
   const [text, setText] = useState(existing?.text ?? "");
   const dirty = text.trim() !== (existing?.text ?? "");

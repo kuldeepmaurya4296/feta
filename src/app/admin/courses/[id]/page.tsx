@@ -35,6 +35,7 @@ import { useLMS } from "@/context/LMSContext";
 import { formatDayRange, getCourseFormat } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import { cn, formatINR, safeUrl, plural } from "@/lib/utils";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 type StudioTab = "curriculum" | "syllabus" | "quizzes" | "students";
 
@@ -59,6 +60,7 @@ function CourseManagementContent() {
     getStudentCourseIds,
     getCourseProgress,
   } = useLMS();
+  const categoryOf = useCategoryName();
 
   const { values, setValues } = useQueryState(["tab"] as const);
   const tab: StudioTab =
@@ -138,7 +140,7 @@ function CourseManagementContent() {
                   <ArrowLeft className="h-4 w-4" /> All Courses
                 </Link>
                 <FormatBadge format={getCourseFormat(course)} />
-                <Badge variant="secondary">{course.category}</Badge>
+                <Badge variant="secondary">{categoryOf(course)}</Badge>
                 <Badge variant="outline">{course.level}</Badge>
                 <Badge variant={course.published ? "success" : "warning"}>
                   {course.published ? "Published" : "Draft"}

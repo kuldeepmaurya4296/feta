@@ -28,6 +28,7 @@ export default function AdminAssessmentsPage() {
     addAssessment,
     updateAssessment,
     deleteAssessment,
+    getStudentBatchIds,
   } = useLMS();
 
   // Viewing as a trainer: only their batches' students and those batches' courses.
@@ -36,7 +37,7 @@ export default function AdminAssessmentsPage() {
     : batches;
   const myBatchIds = new Set(myBatches.map((b) => b._id));
   const myCourseIds = new Set(myBatches.flatMap((b) => b.assignedCourseIds ?? []));
-  const students = activeFaculty ? allStudents.filter((s) => myBatchIds.has(s.batchId)) : allStudents;
+  const students = activeFaculty ? allStudents.filter((s) => getStudentBatchIds(s._id).some((id) => myBatchIds.has(id))) : allStudents;
   const assessments = activeFaculty
     ? allAssessments.filter((a) => myCourseIds.has(a.courseId))
     : allAssessments;

@@ -1,4 +1,8 @@
+/** Which portal a signed-in user sees: staff use the admin panel, students the student panel. */
 export type UserRole = "admin" | "student";
+/** Account roles. front_desk registers students, handles enquiries and takes centre payments. */
+export type StaffRole = "admin" | "front_desk" | "trainer";
+export type AccountRole = StaffRole | "student";
 export type CourseDeliveryMode = "offline" | "online";
 export type CourseProgressionMode = "sequential" | "flexible";
 export type LessonStepType = "prequiz" | "video" | "pdf" | "notes" | "practical";
@@ -12,7 +16,7 @@ export type CourseFormat = "offline" | "live" | "recorded";
 export type CourseLevel = string;
 /** online = student paid on the portal (full due only); centre = recorded by admin at the FETA centre. */
 export type PaymentChannel = "online" | "centre";
-export type PaymentStatus = "success" | "pending" | "failed" | "refunded";
+export type PaymentStatus = "success" | "pending" | "failed";
 export type PaymentCategory = "registration" | "installment" | "full_payment" | "course_purchase";
 export type MethodologyTag = "theory" | "practical" | "live";
 export type UnlockRule = "open" | "quiz_gated" | "completion_gated" | "manual_locked";
@@ -25,14 +29,13 @@ export interface Batch {
   startDate: string;
   endDate: string;
   timing: string;
-  instructor: string;
   capacity: number;
   status: "active" | "upcoming" | "completed";
   assignedCourseIds: string[];
   holidays?: string[];
   /** Live batches meet online; offline batches meet at the centre. Defaults to "offline". */
   mode?: "offline" | "live";
-  /** Trainers who run this batch (→ Faculty). `instructor` stays as a display fallback. */
+  /** Trainers who run this batch (→ Faculty). */
   facultyIds?: string[];
   createdAt: string;
 }
@@ -42,15 +45,12 @@ export interface Course {
   slug: string;
   title: string;
   subtitle: string;
-  /** Display label kept for older screens; the real grouping is categoryId. */
-  category: string;
   /** → CourseCategory._id (admin-managed). */
-  categoryId?: string;
-  /** offline classroom · live online class · recorded self-paced. Falls back to deliveryMode. */
-  format?: CourseFormat;
+  categoryId: string;
+  /** offline classroom · live online class · recorded self-paced. */
+  format: CourseFormat;
   tags?: string[];
   durationDays?: number;
-  deliveryMode: CourseDeliveryMode;
   progressionMode: CourseProgressionMode;
   duration: string;
   level: CourseLevel;
@@ -88,8 +88,6 @@ export interface CourseModule {
   description: string;
   dayRange: string;
   unlockRule: UnlockRule;
-  /** Pass mark of this module's quiz (kept equal to Quiz.passingScore by the store). */
-  passingScore: number;
   createdAt: string;
 }
 
@@ -120,6 +118,8 @@ export interface Lesson {
   pdfTitle?: string;
   content: string; // Markdown-like rich text sections
   practicalPrompt?: string;
+  /** Practical is due this many days after the lesson's class day (or after enrolment + day, for recorded courses). */
+  practicalDueDays?: number;
   preQuiz?: LessonPreQuiz;
   stepOrder?: LessonStepType[];
   resources: LessonResource[];
@@ -177,38 +177,131 @@ export interface Student {
   guardianName?: string;
   guardianPhone?: string;
   careerGoal?: string;
-  batchId: string;
   status: StudentStatus;
-  totalFee: number;
   joinedAt: string;
-  completedLessonIds: string[];
-  completedStepIds: string[];
-  unlockedModuleOverrides: string[]; // Admin force-unlocked modules
-  lockedModuleOverrides: string[]; // Admin force-locked modules
-  portfolioCompleted?: string[];
-  /** Where each recorded lesson was left: lessonId → { step, watchedPercent, updatedAt }. */
-  lessonProgress?: Record<string, LessonProgress>;
-  /** YYYY-MM-DD days with learning activity (for the streak). */
-  activityDates?: string[];
-  /** Lessons the student saved for revision (My Library). */
-  bookmarkedLessonIds?: string[];
-  /** Private notes the student wrote on a lesson: lessonId → note. */
-  lessonNotes?: Record<string, { text: string; updatedAt: string }>;
-  /** Notification ids the student has already seen (bell in the header). */
-  readNotificationIds?: string[];
   avatarColor: string;
   /** Profile photo; falls back to initials on avatarColor. */
   photoUrl?: string;
-  /** Private notes by admin / trainers (`by` = "Admin" or a faculty id). */
+  /** ID proof and other admission documents. */
+  documents?: StudentDocument[];
+  /** DPDP consent given at registration. */
+  consent?: StudentConsent;
+  /** Private notes by admin / trainers (`by` = the account name). */
   adminNotes?: { _id: string; text: string; by: string; at: string }[];
   createdAt: string;
 }
 
+export type IdProofType = "aadhaar" | "pan" | "passport" | "driving_licence" | "voter_id" | "other";
+
+export interface StudentDocument {
+  _id: string;
+  kind: "id_proof" | "photo" | "other";
+  /** Set for ID proofs. */
+  idType?: IdProofType;
+  label: string;
+  url: string;
+  fileName: string;
+  sizeBytes?: number;
+  uploadedAt: string;
+  /** Set when staff checked the document. */
+  verifiedAt?: string;
+  verifiedBy?: string;
+}
+
+export interface StudentConsent {
+  /** When the student accepted the terms and privacy policy. */
+  acceptedAt: string;
+  /** Version of the privacy policy they accepted. */
+  policyVersion: string;
+  /** "self" on the website, "staff" when the centre recorded it at admission. */
+  recordedBy: "self" | "staff";
+  /** Agreed to course news and offers (optional). */
+  marketing?: boolean;
+}
+
+/**
+ * One row per student and lesson: where they left off, which steps are done and when the lesson was completed.
+ * Server collection: lessonProgress (unique on studentId + lessonId).
+ */
+export interface LessonProgressDoc {
+  _id: string;
+  studentId: string;
+  lessonId: string;
+  /** Step the student was last on. */
+  step?: LessonStepType;
+  watchedPercent: number;
+  positionSec?: number;
+  completedSteps: LessonStepType[];
+  /** Set once every step of the lesson is done. */
+  completedAt?: string;
+  updatedAt: string;
+}
+
+/** Resume point of one lesson (the part of LessonProgressDoc the player needs). */
 export interface LessonProgress {
   step?: LessonStepType;
   watchedPercent: number;
   positionSec?: number;
   updatedAt: string;
+}
+
+export interface Bookmark {
+  _id: string;
+  studentId: string;
+  lessonId: string;
+  createdAt: string;
+}
+
+export interface LessonNote {
+  _id: string;
+  studentId: string;
+  lessonId: string;
+  text: string;
+  updatedAt: string;
+}
+
+/** A day the student learned something (drives the streak). Unique on studentId + date. */
+export interface ActivityDay {
+  _id: string;
+  studentId: string;
+  /** YYYY-MM-DD in Asia/Kolkata. */
+  date: string;
+}
+
+/** A notification or alert a user has already seen. Unique on userId + notificationId. */
+export interface NotificationRead {
+  _id: string;
+  /** Account id (students and staff). */
+  userId: string;
+  notificationId: string;
+  readAt: string;
+}
+
+/** Admin forced a module open or shut for one student. */
+export interface ModuleOverride {
+  _id: string;
+  studentId: string;
+  moduleId: string;
+  action: "unlock" | "lock";
+  by: string;
+  at: string;
+}
+
+/**
+ * Everything about one student's learning, put together from the collections above.
+ * The API can return the same shape from GET /students/:id/progress.
+ */
+export interface StudentProgress {
+  completedLessonIds: string[];
+  /** "lessonId:step" keys. */
+  completedStepIds: string[];
+  lessonProgress: Record<string, LessonProgress>;
+  bookmarkedLessonIds: string[];
+  lessonNotes: Record<string, { text: string; updatedAt: string }>;
+  readNotificationIds: string[];
+  activityDates: string[];
+  unlockedModuleOverrides: string[];
+  lockedModuleOverrides: string[];
 }
 
 export interface FeePayment {
@@ -251,9 +344,16 @@ export interface PracticalSubmission {
   studentId: string;
   lessonId: string;
   moduleId: string;
+  /** Link to the work (Drive, Canva, store listing…). Optional when a file is attached. */
   projectUrl: string;
+  /** Files the student uploaded. */
+  files?: UploadedFile[];
   notes: string;
   status: SubmissionStatus;
+  /** Due date of this practical for this student (YYYY-MM-DD), fixed when first submitted. */
+  dueDate?: string;
+  /** Submitted after the due date. */
+  late?: boolean;
   attempt?: number;
   adminFeedback?: string;
   reviewedAt?: string;
@@ -276,6 +376,8 @@ export interface Enrollment {
   _id: string;
   studentId: string;
   courseId: string;
+  /** Batch the student attends for this course (offline and live courses only). */
+  batchId?: string;
   enrolledAt: string;
   amountPaid: number;
   couponUsed?: string;
@@ -294,7 +396,6 @@ export interface Reel {
   description: string;
   tag: string;
   duration: string;
-  views: string;
   gradient: string;
   thumbnailUrl?: string;
   videoUrl: string;
@@ -515,14 +616,31 @@ export interface Enquiry {
   phone: string;
   email: string;
   message: string;
-  status: "new" | "contacted" | "closed";
+  status: "new" | "contacted" | "converted" | "closed";
+  /** Course the person asked about. */
+  courseId?: string;
+  /** Follow-up notes by staff. */
+  notes?: { _id: string; text: string; by: string; at: string }[];
+  /** Next call or message planned (YYYY-MM-DD). */
+  nextFollowUpOn?: string;
+  /** Set when the enquiry became a student. */
+  studentId?: string;
   createdAt: string;
 }
 
-/** Discount code accepted at checkout. */
+/** Discount code accepted at checkout, managed in Admin → Settings → Coupons. */
 export interface Coupon {
+  _id: string;
   code: string;
   percent: number;
+  active: boolean;
+  /** Last day the code works (YYYY-MM-DD). */
+  expiresOn?: string;
+  /** Most enrolments that can use it. */
+  usageLimit?: number;
+  /** Only these courses; empty = every course. */
+  courseIds?: string[];
+  createdAt: string;
 }
 
 /** Fee reminder sent from Admin → Fees (WhatsApp link). */
@@ -568,6 +686,8 @@ export type LandingIcon =
 
 /** Every piece of marketing text on the home page, register page and public navbar (Website CMS → Landing Text). */
 export interface LandingContent {
+  /** Home page hero: badge, headline, tagline, fee benefit and highlights. */
+  hero: HeroConfig;
   heroPrimaryCta: string;
   heroSecondaryCta: string;
   /** {count} is replaced by the number of published courses, {academy} by the short name. */
@@ -582,24 +702,6 @@ export interface LandingContent {
     badge: string;
     title: string;
     pillars: { phase: string; label: string; title: string; text: string; points: string[] }[];
-  };
-  demoQuiz: {
-    badge: string;
-    title: string;
-    question: string;
-    options: string[];
-    correctIndex: number;
-    /** Name of the module the demo "unlocks". */
-    moduleName: string;
-  };
-  portals: {
-    label: string;
-    studentTitle: string;
-    studentPoints: string[];
-    studentCta: string;
-    adminTitle: string;
-    adminPoints: string[];
-    adminCta: string;
   };
   features: {
     badge: string;
@@ -629,4 +731,151 @@ export interface LandingContent {
     payLaterBadge: string;
     fullText: string;
   };
+}
+
+// ---------------------------------------------------------------------------
+// Accounts, settings, messages and records kept for the backend
+// ---------------------------------------------------------------------------
+/** A sign-in account. Students and trainers link to their Student / Faculty record. */
+export interface UserAccount {
+  _id: string;
+  role: AccountRole;
+  name: string;
+  email: string;
+  phone: string;
+  studentId?: string;
+  facultyId?: string;
+  /**
+   * Browser demo only: a simple hash of the password so the demo can check it.
+   * The server keeps a real hash (bcrypt/argon2) and never sends it to the browser.
+   */
+  passwordHash?: string;
+  status: "active" | "disabled";
+  lastLoginAt?: string;
+  createdAt: string;
+}
+
+/** The signed-in user. On the server this is an httpOnly session cookie. */
+export interface Session {
+  userId: string;
+  role: AccountRole;
+  signedInAt: string;
+}
+
+export type OtpChannel = "sms" | "whatsapp" | "email";
+export type MessageChannel = OtpChannel;
+export type MessageEvent =
+  | "otp"
+  | "registration"
+  | "fee_receipt"
+  | "batch_assigned"
+  | "live_reminder"
+  | "password_reset"
+  | "fee_reminder"
+  | "practical_due";
+
+export interface ChannelConfig {
+  /** True once the provider (SMTP, WhatsApp API, SMS gateway) is set up on the server. */
+  configured: boolean;
+  /** Sender shown to students: from-address, WhatsApp number or SMS sender id. */
+  sender: string;
+}
+
+/** Which providers exist and which events send a message. Messages go out on every configured channel. */
+export interface NotificationSettings {
+  email: ChannelConfig;
+  whatsapp: ChannelConfig;
+  sms: ChannelConfig;
+  events: Record<MessageEvent, boolean>;
+}
+
+/** A message the app sent (or would send). The server's queue writes the same rows. */
+export interface OutboxMessage {
+  _id: string;
+  event: MessageEvent;
+  channel: MessageChannel;
+  to: string;
+  recipientName: string;
+  studentId?: string;
+  subject?: string;
+  body: string;
+  status: "sent" | "failed";
+  createdAt: string;
+}
+
+/** GST on receipts. Off = plain receipts. */
+export interface BillingSettings {
+  gstEnabled: boolean;
+  legalName: string;
+  gstin: string;
+  /** SAC for commercial training and coaching is 999293. */
+  hsnSac: string;
+  ratePercent: number;
+  /** True: course prices already include GST. False: GST is added on top. */
+  pricesIncludeGst: boolean;
+  /** Same state as the academy → CGST + SGST; other state → IGST. Students are billed as same-state by default. */
+  splitType: "cgst_sgst" | "igst";
+}
+
+/** A refund paid back to a student, kept as its own record. */
+export interface Refund {
+  _id: string;
+  refundNo: string;
+  paymentId: string;
+  studentId: string;
+  courseId?: string;
+  amount: number;
+  mode: PaymentMode;
+  reason: string;
+  referenceId: string;
+  refundedAt: string;
+  by: string;
+  createdAt: string;
+}
+
+export type ActivityEntity =
+  | "fee"
+  | "refund"
+  | "attendance"
+  | "certificate"
+  | "student"
+  | "enrollment"
+  | "staff"
+  | "settings"
+  | "coupon"
+  | "course"
+  | "batch"
+  | "privacy";
+
+/** Who changed what and when (Admin → Activity log). */
+export interface ActivityEntry {
+  _id: string;
+  at: string;
+  actorId: string;
+  actorName: string;
+  actorRole: AccountRole | "system";
+  entity: ActivityEntity;
+  entityId: string;
+  action: string;
+  summary: string;
+}
+
+/** A student's request to download or delete their data (DPDP Act). */
+export interface PrivacyRequest {
+  _id: string;
+  studentId: string;
+  type: "export" | "deletion";
+  reason?: string;
+  status: "open" | "completed" | "rejected";
+  resolution?: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+  createdAt: string;
+}
+
+export interface UploadedFile {
+  name: string;
+  url: string;
+  sizeBytes?: number;
+  type?: string;
 }

@@ -34,7 +34,6 @@ const STATUS_BADGE: Record<string, { label: string; variant: "success" | "warnin
   success: { label: "Paid", variant: "success" },
   pending: { label: "Pending", variant: "warning" },
   failed: { label: "Failed", variant: "destructive" },
-  refunded: { label: "Refunded", variant: "secondary" },
 };
 
 const TAB_TEST: Record<HistoryTab, (f: FeePayment) => boolean> = {
@@ -42,14 +41,15 @@ const TAB_TEST: Record<HistoryTab, (f: FeePayment) => boolean> = {
   program: (f) => ["registration", "installment", "full_payment"].includes(paymentCategory(f)),
   purchases: (f) => paymentCategory(f) === "course_purchase",
   issues: (f) => ["pending", "failed"].includes(paymentStatus(f)),
-  refunds: (f) => paymentStatus(f) === "refunded",
+  // Refunds are their own records: this tab is filtered by them below.
+  refunds: () => true,
 };
 
 const KEYS = ["course", "tab", "q", "mode", "channel", "status", "from", "to", "sort"] as const;
 const PAGE_SIZE = 8;
 
 function FeesContent() {
-  const { activeStudent, fees, courses, getStudentCourseIds, getCourseFeeSummary, getStudentFeeSummary } = useLMS();
+  const { activeStudent, fees, courses, getStudentCourseIds, getCourseFeeSummary, getStudentFeeSummary, getStudentRefunds } = useLMS();
   const { values, setValues, clear } = useQueryState(KEYS);
   const [selected, setSelected] = useState<FeePayment | null>(null);
   const [payCourse, setPayCourse] = useState<Course | null>(null);
@@ -64,6 +64,8 @@ function FeesContent() {
   const courseTitle = (f: FeePayment) => courses.find((c) => c._id === courseIdOf(f))?.title ?? "FETA Program";
 
   const myFees = fees.filter((f) => f.studentId === activeStudent._id);
+  const myRefunds = getStudentRefunds(activeStudent._id);
+  const refundedOn = (f: FeePayment) => myRefunds.filter((r) => r.paymentId === f._id).reduce((sum, r) => sum + r.amount, 0);
   const lastPaid = myFees
     .filter((f) => paymentStatus(f) === "success")
     .sort((a, b) => b.paidAt.localeCompare(a.paidAt))[0];
@@ -74,6 +76,7 @@ function FeesContent() {
   const q = values.q.trim().toLowerCase();
   const history = myFees
     .filter(TAB_TEST[tab])
+    .filter((f) => tab !== "refunds" || refundedOn(f) > 0)
     .filter((f) => !values.course || courseIdOf(f) === values.course)
     .filter((f) => !values.mode || f.mode === values.mode)
     .filter((f) => !values.channel || paymentChannel(f) === values.channel)
@@ -316,8 +319,13 @@ function FeesContent() {
                             {paymentChannel(f) === "online" ? "Online" : "Centre"}
                           </span>
                         </td>
-                        <td className={cn("py-2.5 pr-3 text-right font-bold", st === "refunded" && "text-slate-400 line-through")}>
+                        <td className="py-2.5 pr-3 text-right font-bold">
                           {formatINR(f.amount)}
+                          {refundedOn(f) > 0 && (
+                            <span className="block text-[10px] font-semibold text-slate-500">
+                              {formatINR(refundedOn(f))} refunded
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 pr-3">
                           <Badge variant={STATUS_BADGE[st].variant}>{STATUS_BADGE[st].label}</Badge>

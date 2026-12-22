@@ -14,7 +14,7 @@ import { FacultyPicker } from "@/components/admin/FacultyPicker";
 import { SplitSliders, Split, normaliseSplit } from "@/components/admin/SplitSliders";
 import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { useLMS } from "@/context/LMSContext";
-import { Course, CourseDeliveryMode, CourseFormat, CourseProgressionMode, getCourseFormat } from "@/data";
+import { Course, CourseFormat, CourseProgressionMode, getCourseFormat } from "@/data";
 import { levelNames } from "@/lib/courseFilters";
 import { cn, formatINR } from "@/lib/utils";
 
@@ -149,13 +149,10 @@ export function CourseForm({
     const payload = {
       title: form.title.trim(),
       subtitle: form.subtitle.trim(),
-      category: cat?.name ?? course?.category ?? "",
-      categoryId: cat?._id,
+      categoryId: cat?._id ?? form.categoryId,
       format: form.format,
       tags: list(form.tagsText),
       durationDays: Number(form.durationDays) || undefined,
-      // Recorded and live are both delivered online.
-      deliveryMode: (form.format === "offline" ? "offline" : "online") as CourseDeliveryMode,
       progressionMode: form.progressionMode,
       duration: form.duration || `${form.durationDays} Days`,
       level: form.level,
@@ -193,10 +190,8 @@ export function CourseForm({
     slug: "",
     title: form.title || "Course title",
     subtitle: form.subtitle || "Short description shows here.",
-    category: "",
     categoryId: form.categoryId,
     format: form.format,
-    deliveryMode: form.format === "offline" ? "offline" : "online",
     progressionMode: form.progressionMode,
     duration: form.duration,
     level: form.level,

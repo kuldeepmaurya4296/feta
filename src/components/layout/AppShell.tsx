@@ -13,6 +13,10 @@ import {
   CreditCard,
   Download,
   Globe,
+  History,
+  Inbox,
+  BarChart3,
+  Settings,
   GraduationCap,
   Home,
   Layers,
@@ -46,6 +50,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { NotificationBell } from "@/components/student/NotificationBell";
 import { buildStudentNav, StudentNavItem } from "@/lib/studentSelectors";
+import { DEMO_MODE } from "@/lib/demo";
+import { can, canOpenAdminPath, ROLE_LABEL } from "@/lib/permissions";
+import { AdminAlertsBell } from "@/components/admin/AdminAlertsBell";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -61,11 +68,12 @@ const adminNav: StudentNavItem[] = [
   { href: "/admin/practicals", label: "Practicals", short: "Practicals", icon: Wrench },
   { href: "/admin/assessments", label: "Assessments", short: "Assess.", icon: ClipboardCheck },
   { href: "/admin/guest-lectures", label: "Guests & Support", short: "Support", icon: Mic2 },
+  { href: "/admin/enquiries", label: "Enquiries", short: "Enquiries", icon: Inbox },
+  { href: "/admin/reports", label: "Reports", short: "Reports", icon: BarChart3 },
   { href: "/admin/website", label: "Website Content", short: "Website", icon: Globe },
+  { href: "/admin/activity", label: "Activity Log", short: "Activity", icon: History },
+  { href: "/admin/settings", label: "Settings", short: "Settings", icon: Settings },
 ];
-
-/** Admin pages a faculty member (teacher view) does not get. */
-const FACULTY_HIDDEN = ["/admin/fees", "/admin/website", "/admin/faculty"];
 
 const STUDENT_ICONS = {
   home: Home,
@@ -99,8 +107,10 @@ export function AppShell({
     students,
     courses,
     activeStudent,
-    setActiveStudentId,
-    setRole,
+    currentUser,
+    accounts,
+    signOut: endSession,
+    demoSignInAs,
     exportStateJson,
     importStateJson,
     resetDemoData,
@@ -109,29 +119,39 @@ export function AppShell({
     getStudentCertificates,
     getStudentFeeSummary,
     isStudentEnrolledInCourse,
-    faculty,
-    adminViewerId,
-    activeFaculty,
-    setAdminViewerId,
   } = useLMS();
-  const showDemoSwitcher = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+  const showDemoSwitcher = DEMO_MODE;
   const [cmdOpen, setCmdOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
   const [switchingTo, setSwitchingTo] = useState<"admin" | "student" | null>(null);
 
+  const isStaff = Boolean(currentUser && currentUser.role !== "student");
+  // Who may be here: signed in, with the right kind of account for this portal.
+  const wrongPortal = Boolean(currentUser) && (portal === "admin" ? !isStaff : isStaff);
+  const pageAllowed = portal === "student" || canOpenAdminPath(currentUser?.role, pathname);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (!currentUser) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    else if (wrongPortal) router.replace(isStaff ? "/admin" : "/student");
+  }, [hydrated, currentUser, wrongPortal, isStaff, pathname, router]);
+
+  // Demo only: jump to the other portal by signing in as a sample account of that kind.
   const switchPortal = (target: "admin" | "student") => {
     if (target === portal) return;
+    const account =
+      target === "admin"
+        ? accounts.find((a) => a.role === "admin" && a.status === "active")
+        : accounts.find((a) => a.role === "student" && a.status === "active");
+    if (!account) return toast.error(`No ${target} account to switch to.`);
     setSwitchingTo(target);
+    demoSignInAs(account._id);
     setTimeout(() => {
       router.push(target === "admin" ? "/admin" : "/student");
     }, 420);
   };
-
-  useEffect(() => {
-    setRole(portal);
-  }, [portal, setRole]);
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -154,12 +174,7 @@ export function AppShell({
       }),
     [activeStudent._id, studentHasAttendance, getStudentCertificates, getStudentFeeSummary]
   );
-  const navItems =
-    portal === "admin"
-      ? adminNav.filter((i) => !activeFaculty || !FACULTY_HIDDEN.some((h) => i.href.startsWith(h)))
-      : studentNav;
-  const blockedForFaculty =
-    portal === "admin" && Boolean(activeFaculty) && FACULTY_HIDDEN.some((h) => pathname.startsWith(h));
+  const navItems = portal === "admin" ? adminNav.filter((i) => canOpenAdminPath(currentUser?.role, i.href)) : studentNav;
   // Students search what they own plus the published catalogue; drafts stay in the admin panel.
   const searchCourses =
     portal === "admin"
@@ -170,66 +185,56 @@ export function AppShell({
   const moreActive = moreItems.some((i) => isActive(pathname, i.href));
 
   const signOut = () => {
-    setRole("student");
-    setAdminViewerId("admin");
+    endSession();
     toast.info("Signed out");
     router.push("/login");
   };
 
-  // Demo only: look at the panel as another trainer or student. Shown in the sidebar and the phone menu.
+  // Who is signed in. In demo mode it is a picker that signs in as another sample account of this portal.
+  const switchable = accounts.filter(
+    (a) => a.status === "active" && (portal === "admin" ? a.role !== "student" : a.role === "student")
+  );
   const viewingAs =
-    !showDemoSwitcher || !hydrated ? null : portal === "admin" ? (
-      <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
-        <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-          Viewing as (demo)
-        </p>
-        <div className="mt-1.5 flex items-center gap-2">
-          {activeFaculty && (
-            <Avatar name={activeFaculty.name} photoUrl={activeFaculty.photoUrl} color={activeFaculty.avatarColor} size="xs" />
-          )}
-          <select
-            value={adminViewerId}
-            onChange={(e) => {
-              setAdminViewerId(e.target.value);
-              const f = faculty.find((x) => x._id === e.target.value);
-              toast.success(f ? `Viewing as ${f.name} (trainer)` : "Viewing as FETA Admin");
-            }}
-            aria-label="Viewing as"
-            className="w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
-          >
-            <option value="admin">FETA Admin (full access)</option>
-            {faculty
-              .filter((f) => f.status !== "inactive")
-              .map((f) => (
-                <option key={f._id} value={f._id}>
-                  {f.name} (trainer)
-                </option>
-              ))}
-          </select>
-        </div>
-      </div>
-    ) : (
+    !hydrated || !currentUser ? null : (
       <div className="rounded-xl bg-teal-50/80 p-3 dark:bg-teal-950/50">
         <div className="flex items-center gap-2">
-          {hydrated && (
+          {portal === "student" && (
             <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="xs" />
           )}
           <p className="text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-300">
-            Viewing as (demo)
+            {showDemoSwitcher ? "Signed in as (demo)" : "Signed in as"}
           </p>
         </div>
-        <select
-          aria-label="Viewing as"
-          value={activeStudent._id}
-          onChange={(e) => setActiveStudentId(e.target.value)}
-          className="mt-1.5 w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
+        {showDemoSwitcher ? (
+          <select
+            aria-label="Signed in as"
+            value={currentUser._id}
+            onChange={(e) => {
+              const next = switchable.find((a) => a._id === e.target.value);
+              if (!next) return;
+              demoSignInAs(next._id);
+              toast.success(`Signed in as ${next.name} (${ROLE_LABEL[next.role]})`);
+              if (portal === "admin" && !canOpenAdminPath(next.role, pathname)) router.push("/admin");
+            }}
+            className="mt-1.5 w-full rounded-lg border border-teal-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 dark:border-teal-800 dark:bg-slate-900 dark:text-white"
+          >
+            {switchable.map((a) => (
+              <option key={a._id} value={a._id}>
+                {a.name} ({portal === "student" ? (a.email || a.phone) : ROLE_LABEL[a.role]})
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="mt-1 text-xs font-semibold text-slate-900 dark:text-white">
+            {currentUser.name} · {ROLE_LABEL[currentUser.role]}
+          </p>
+        )}
+        <Link
+          href={portal === "admin" ? "/admin/account" : "/student/profile"}
+          className="mt-1.5 inline-block text-[11px] font-semibold text-teal-700 hover:underline dark:text-teal-300"
         >
-          {students.map((s) => (
-            <option key={s._id} value={s._id}>
-              {s.name} ({s.rollNo})
-            </option>
-          ))}
-        </select>
+          My account &amp; password
+        </Link>
       </div>
     );
 
@@ -285,7 +290,7 @@ export function AppShell({
         <div className="border-t border-slate-200 p-4 space-y-2.5 dark:border-slate-800">
           {viewingAs}
 
-          {portal === "admin" && (
+          {portal === "admin" && showDemoSwitcher && (
             <div className="mb-3 flex items-center gap-1.5">
               <Button
                 variant="outline"
@@ -406,7 +411,8 @@ export function AppShell({
               </div>
             )}
 
-            {portal === "student" && hydrated && <NotificationBell />}
+            {portal === "student" && hydrated && currentUser && !wrongPortal && <NotificationBell />}
+            {portal === "admin" && hydrated && isStaff && <AdminAlertsBell />}
 
             <Button
               variant="ghost"
@@ -423,12 +429,12 @@ export function AppShell({
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {switchingTo ? (
             <BrandLoader variant={switchingTo} />
-          ) : hydrated ? (
-            blockedForFaculty ? (
+          ) : hydrated && currentUser && !wrongPortal ? (
+            !pageAllowed ? (
               <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-                <p className="font-bold">This page is for FETA Admin only</p>
+                <p className="font-bold">You don&apos;t have access to this page</p>
                 <p className="mt-1 text-sm text-slate-500">
-                  You are viewing as {activeFaculty?.name}. Fees, website content and faculty records are managed by FETA Admin.
+                  You are signed in as {currentUser.name} ({ROLE_LABEL[currentUser.role]}). Ask FETA Admin if you need it.
                 </p>
                 <Button className="mt-4" size="sm" onClick={() => router.push("/admin")}>
                   Go to dashboard
@@ -436,10 +442,10 @@ export function AppShell({
               </div>
             ) : portal === "student" && !activeStudent._id ? (
               <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-                <p className="font-bold">No student account to show</p>
-                <p className="mt-1 text-sm text-slate-500">Register a student to open the student portal.</p>
-                <Button className="mt-4" size="sm" onClick={() => router.push("/register")}>
-                  Register now
+                <p className="font-bold">This student record is missing</p>
+                <p className="mt-1 text-sm text-slate-500">Your sign-in is no longer linked to a student. Please contact the FETA front desk.</p>
+                <Button className="mt-4" size="sm" onClick={signOut}>
+                  Sign out
                 </Button>
               </div>
             ) : (
@@ -605,7 +611,7 @@ export function AppShell({
                   );
                 })}
               </Command.Group>
-              {portal === "admin" && (
+              {portal === "admin" && can(currentUser?.role, "students.view") && (
                 <Command.Group heading="Students" className="text-[11px] font-bold text-slate-500 px-2 py-1 mt-1">
                   {students.map((s) => (
                     <Command.Item

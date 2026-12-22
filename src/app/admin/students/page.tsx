@@ -11,6 +11,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
 import { downloadCsv, formatINR } from "@/lib/utils";
 import { toast } from "sonner";
@@ -19,22 +20,25 @@ export default function AdminStudentsPage() {
   const {
     students: allStudents,
     batches: allBatches,
-    activeFaculty,
+    activeFaculty, currentUser,
     deleteStudent,
     getStudentFeeSummary,
     getStudentAttendanceRate,
     getStudentRiskFlags,
     academy,
+    getStudentBatch,
+    getStudentBatchIds,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: students of this trainer's batches only; admission stays with FETA Admin.
-  const canEdit = !activeFaculty;
+  const canEdit = can(currentUser?.role, "students.register");
+  const canDelete = can(currentUser?.role, "students.delete");
   const batches = activeFaculty
     ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
     : allBatches;
   const batchIds = new Set(batches.map((b) => b._id));
-  const students = activeFaculty ? allStudents.filter((s) => batchIds.has(s.batchId)) : allStudents;
+  const students = activeFaculty ? allStudents.filter((s) => getStudentBatchIds(s._id).some((id) => batchIds.has(id))) : allStudents;
 
   const [query, setQuery] = useState("");
   const [batchFilter, setBatchFilter] = useState("all");
@@ -45,7 +49,7 @@ export default function AdminStudentsPage() {
   const debouncedQuery = useDebounce(query, 200);
 
   const filtered = students.filter((s) => {
-    const matchBatch = batchFilter === "all" || s.batchId === batchFilter;
+    const matchBatch = batchFilter === "all" || getStudentBatchIds(s._id).includes(batchFilter);
     const q = debouncedQuery.trim().toLowerCase();
     const matchQ =
       s.name.toLowerCase().includes(q) ||
@@ -88,7 +92,7 @@ export default function AdminStudentsPage() {
                       s.name,
                       s.phone,
                       s.city,
-                      allBatches.find((b) => b._id === s.batchId)?.code || "",
+                      getStudentBatchIds(s._id).map((id) => allBatches.find((b) => b._id === id)?.code).filter(Boolean).join(" / "),
                       getStudentAttendanceRate(s._id) ?? "",
                       fee.paidFee,
                       fee.totalCourseFee,
@@ -182,7 +186,7 @@ export default function AdminStudentsPage() {
               {paginated.map((s) => {
                 const { paidFee: paid, pendingDue: pending, totalCourseFee } = getStudentFeeSummary(s._id);
                 const att = getStudentAttendanceRate(s._id);
-                const batch = allBatches.find((b) => b._id === s.batchId);
+                const batch = getStudentBatch(s._id);
                 const flags = getStudentRiskFlags(s._id);
                 return (
                   <tr key={s._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
@@ -228,7 +232,7 @@ export default function AdminStudentsPage() {
                         >
                           <Eye className="h-3.5 w-3.5" /> 360° Profile
                         </Link>
-                        {canEdit && allStudents.length > 1 && (
+                        {canDelete && allStudents.length > 1 && (
                           <Button
                             size="sm"
                             variant="ghost"

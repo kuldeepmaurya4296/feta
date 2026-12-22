@@ -21,7 +21,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConsentCheckbox, makeConsent } from "@/components/shared/ConsentCheckbox";
+import { IdProofPicker, type IdProofDraft } from "@/components/shared/IdProofPicker";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import {
   CURRENT_STATUS_OPTIONS,
   Course,
@@ -35,9 +38,13 @@ import {
   openBatchesForCourse,
   requiresAttendance,
   seatsTaken,
+  isOfflineCourse,
 } from "@/data";
 import { formatDate, formatINR } from "@/lib/utils";
 import { findDuplicateStudent, validateEmail, validateIndianPhone } from "@/lib/validation";
+
+/** The register page groups courses as offline classroom or online (live and recorded). */
+const courseMode = (c: Course): CourseDeliveryMode => (isOfflineCourse(c) ? "offline" : "online");
 
 
 /** Waits for the saved browser data, so courses and batches edited by admin are the ones offered. */
@@ -57,7 +64,9 @@ function RegistrationGate() {
 
 function DetailedStudentRegistrationContent({ programParam }: { programParam: string }) {
   const router = useRouter();
-  const { academy, batches, courses, students, landing, registerStudent, setActiveStudentId } = useLMS();
+  const { academy, batches, courses, students, landing, enrollments } = useLMS();
+  const { enrollment, auth } = useServices();
+  const [submitting, setSubmitting] = useState(false);
   // Offline classroom fee choices (text from Website CMS → Landing Text). Online payment is always
   // the full fee; part payments (installments) are taken at the centre only.
   const offlineFeePlans = [
@@ -71,11 +80,11 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
     ? publishedCourses.find((c) => c._id === programParam || c.slug === programParam)
     : undefined;
   const [deliveryMode, setDeliveryMode] = useState<CourseDeliveryMode>(
-    matchedProgram?.deliveryMode ?? publishedCourses.find((c) => c.deliveryMode === "offline")?.deliveryMode ?? "online"
+    matchedProgram ? courseMode(matchedProgram) : publishedCourses.some((c) => isOfflineCourse(c)) ? "offline" : "online"
   );
 
   const modeCourses = publishedCourses.filter(
-    (c) => c.deliveryMode === deliveryMode
+    (c) => courseMode(c) === deliveryMode
   );
   // ?program=<id or slug> comes from the "Register" buttons on program pages.
   const [selectedCourseId, setSelectedCourseId] = useState<string>(
@@ -89,10 +98,13 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
   const batchesFor = (course?: Course) =>
     course && requiresAttendance(course) ? openBatchesForCourse(batches, course._id) : [];
   const seatsLeft = (batch: (typeof batches)[number]) =>
-    Math.max(0, batch.capacity - seatsTaken(students, batch._id));
+    Math.max(0, batch.capacity - seatsTaken(students, enrollments, batch._id));
   const firstOpenBatch = (course?: Course) => batchesFor(course).find((b) => seatsLeft(b) > 0)?._id ?? "";
   const [phoneError, setPhoneError] = useState("");
   const [guardianPhoneError, setGuardianPhoneError] = useState("");
+  const [idProof, setIdProof] = useState<IdProofDraft | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
 
   const selectedCourse =
     modeCourses.find((c) => c._id === selectedCourseId) ||
@@ -155,7 +167,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
 
   const handleModeChange = (mode: CourseDeliveryMode) => {
     setDeliveryMode(mode);
-    const first = publishedCourses.find((c) => c.deliveryMode === mode);
+    const first = publishedCourses.find((c) => courseMode(c) === mode);
     if (first) chooseCourse(first._id);
   };
 
@@ -192,13 +204,19 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
       toast.error(`${selectedBatch.name} is currently full. Please select another batch.`);
       return;
     }
+    if (!consent) {
+      setConsentError("Please agree to the terms and privacy policy to register.");
+      document.getElementById("reg-consent")?.focus();
+      return;
+    }
     setPhoneError("");
     setConfirmOpen(true);
   };
 
-  const executeRegistration = () => {
-    if (!selectedCourse) return;
-    const { student } = registerStudent({
+  const executeRegistration = async () => {
+    if (!selectedCourse || submitting) return;
+    setSubmitting(true);
+    const res = await enrollment.register({
       ...form,
       name: form.name.trim(),
       email: form.email.trim(),
@@ -208,9 +226,20 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
       totalFee: totalCourseFee,
       initialPayment,
       paymentMode,
+      consent: makeConsent("self"),
+      idProof: idProof ?? undefined,
+      channel: "online",
     });
+    setSubmitting(false);
+    if (!res.ok) {
+      setConfirmOpen(false);
+      if (res.error.field === "phone") setPhoneError(res.error.message);
+      toast.error(res.error.message);
+      return;
+    }
+    const { student } = res.data;
     setConfirmOpen(false);
-    setActiveStudentId(student._id);
+    await auth.signInAfterRegistration(student._id);
     toast.success(`Registration confirmed! Roll No: ${student.rollNo}`);
     setCelebration({
       open: true,
@@ -252,7 +281,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  {publishedCourses.some((c) => c.deliveryMode === "offline") && <button
+                  {publishedCourses.some((c) => isOfflineCourse(c)) && <button
                     type="button"
                     onClick={() => handleModeChange("offline")}
                     className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
@@ -272,7 +301,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                     </div>
                   </button>}
 
-                  {publishedCourses.some((c) => c.deliveryMode === "online") && (
+                  {publishedCourses.some((c) => !isOfflineCourse(c)) && (
                     <button
                       type="button"
                       onClick={() => handleModeChange("online")}
@@ -505,6 +534,12 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                     onChange={(e) => setForm({ ...form, careerGoal: e.target.value })}
                   />
                 </div>
+                <IdProofPicker
+                  idPrefix="reg-id"
+                  value={idProof}
+                  onChange={setIdProof}
+                  hint="Optional now. A photo or PDF (under 700 KB) of the front side, or bring it to the centre."
+                />
               </CardContent>
             </Card>
 
@@ -641,6 +676,16 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
                     : "Instant full course unlock after payment"}
                 </p>
               </div>
+
+              <ConsentCheckbox
+                id="reg-consent"
+                checked={consent}
+                onChange={(v) => {
+                  setConsent(v);
+                  if (v) setConsentError("");
+                }}
+                error={consentError}
+              />
 
               <Button type="submit" size="lg" className="w-full">
                 {initialPayment === 0

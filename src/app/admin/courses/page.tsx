@@ -29,10 +29,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
-import { Course, getCourseFormat } from "@/data";
+import { Course, getCourseFormat, isOfflineCourse } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import { levelNames } from "@/lib/courseFilters";
 import { cn, formatINR } from "@/lib/utils";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 const FILTER_KEYS = ["q", "mode", "cat", "level", "faculty", "status", "view"] as const;
 
@@ -51,6 +52,7 @@ function CoursesDirectoryContent() {
     toggleCoursePublish,
     getStudentCourseIds,
   } = useLMS();
+  const categoryOf = useCategoryName();
 
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
   const canEdit = !activeFaculty;
@@ -67,7 +69,7 @@ function CoursesDirectoryContent() {
   const q = values.q.trim().toLowerCase();
   const filtered = courses.filter((c) => {
     if (values.mode && getCourseFormat(c) !== values.mode) return false;
-    if (values.cat && c.categoryId !== values.cat && c.category !== values.cat) return false;
+    if (values.cat && c.categoryId !== values.cat && categoryOf(c) !== values.cat) return false;
     if (values.level && c.level !== values.level) return false;
     if (values.faculty && !(c.facultyIds ?? []).includes(values.faculty)) return false;
     if (values.status === "published" && !c.published) return false;
@@ -75,7 +77,7 @@ function CoursesDirectoryContent() {
     if (
       q &&
       !c.title.toLowerCase().includes(q) &&
-      !c.category.toLowerCase().includes(q) &&
+      !categoryOf(c).toLowerCase().includes(q) &&
       !c.slug.toLowerCase().includes(q)
     ) {
       return false;
@@ -149,8 +151,8 @@ function CoursesDirectoryContent() {
             Offline / Online
           </p>
           <p className="mt-1 text-2xl font-extrabold">
-            {courses.filter((c) => c.deliveryMode === "offline").length} /{" "}
-            {courses.filter((c) => c.deliveryMode === "online").length}
+            {courses.filter((c) => isOfflineCourse(c)).length} /{" "}
+            {courses.filter((c) => !isOfflineCourse(c)).length}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
@@ -340,12 +342,12 @@ function CoursesDirectoryContent() {
                       {course.title}
                     </Link>
                     <p className="mt-1 text-xs text-slate-500 line-clamp-2">
-                      {course.subtitle || course.category}
+                      {course.subtitle || categoryOf(course)}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <Badge variant="secondary">{course.category}</Badge>
+                    <Badge variant="secondary">{categoryOf(course)}</Badge>
                     <Badge variant="outline">{course.level}</Badge>
                     <Badge variant="outline">{course.duration}</Badge>
                   </div>
@@ -453,7 +455,7 @@ function CoursesDirectoryContent() {
                     <td className="px-4 py-3.5">
                       <p className="font-bold text-slate-900 dark:text-white">{course.title}</p>
                       <p className="text-xs text-slate-500">
-                        {course.category} · {course.level} · {course.duration}
+                        {categoryOf(course)} · {course.level} · {course.duration}
                       </p>
                     </td>
                     <td className="px-4 py-3.5">

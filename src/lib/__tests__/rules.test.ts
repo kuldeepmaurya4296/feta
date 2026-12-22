@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Batch, Course, CourseModule, Lesson, Quiz, QuizAttempt, Student } from "../../data/types.ts";
+import type { Learner } from "../learningRules.ts";
 import {
   coursesWaitingForBatch,
   enrolledByDate,
@@ -17,18 +18,16 @@ import { safeUrl } from "../utils.ts";
 import { findDuplicateStudent, phoneDigits, validateIndianPhone } from "../validation.ts";
 
 const mod = (id: string, order: number, unlockRule: CourseModule["unlockRule"]) =>
-  ({ _id: id, courseId: "c1", order, title: `${id}: title`, unlockRule, passingScore: 70 }) as CourseModule;
+  ({ _id: id, courseId: "c1", order, title: `${id}: title`, unlockRule }) as CourseModule;
 const lesson = (id: string, moduleId: string, status?: "draft") =>
   ({ _id: id, courseId: "c1", moduleId, order: 1, status }) as Lesson;
-const student = (patch: Partial<Student> = {}) =>
-  ({
-    _id: "s1",
-    completedLessonIds: [],
-    unlockedModuleOverrides: [],
-    lockedModuleOverrides: [],
-    status: "active",
-    ...patch,
-  }) as unknown as Student;
+const student = (patch: Partial<Learner> = {}): Learner => ({
+  _id: "s1",
+  completedLessonIds: [],
+  unlockedModuleOverrides: [],
+  lockedModuleOverrides: [],
+  ...patch,
+});
 const attempt = (percentage: number, passed: boolean) =>
   ({ studentId: "s1", quizId: "q1", moduleId: "m1", percentage, passed }) as QuizAttempt;
 
@@ -74,8 +73,10 @@ test("module order and next order survive gaps", () => {
 });
 
 test("seats count active students only, and finished batches are not offered", () => {
-  const people = (["active", "dropped", "completed", "inquiry"] as const).map((status) => ({ batchId: "b1", status }));
-  assert.equal(seatsTaken(people, "b1"), 1);
+  const people = (["active", "dropped", "completed", "inquiry"] as const).map((status, i) => ({ _id: `s${i}`, status }));
+  const places = people.map((p) => ({ studentId: p._id, batchId: "b1" }));
+  assert.equal(seatsTaken(people, places, "b1"), 1);
+  assert.equal(seatsTaken(people, places, "b2"), 0);
   const batches = [
     { _id: "b1", status: "active", assignedCourseIds: ["c1"] },
     { _id: "b2", status: "completed", assignedCourseIds: ["c1"] },
@@ -122,9 +123,15 @@ test("the same phone number matches however it is typed", () => {
 test("offline and live courses without a teaching batch are reported as waiting", () => {
   const offline = { _id: "c1", format: "offline" } as unknown as Course;
   const recorded = { _id: "c2", format: "recorded" } as unknown as Course;
-  const batches = [{ _id: "b1", assignedCourseIds: ["c1"] }];
   const ids = (batchId: string, status: Student["status"]) =>
-    coursesWaitingForBatch({ batchId, status }, [offline, recorded], batches).map((c) => c._id);
+    coursesWaitingForBatch(
+      { _id: "s1", status },
+      [offline, recorded],
+      [
+        { studentId: "s1", courseId: "c1", batchId: batchId || undefined },
+        { studentId: "s1", courseId: "c2" },
+      ]
+    ).map((c) => c._id);
   assert.deepEqual(ids("", "active"), ["c1"]);
   assert.deepEqual(ids("b1", "active"), []);
   assert.deepEqual(ids("", "dropped"), []);

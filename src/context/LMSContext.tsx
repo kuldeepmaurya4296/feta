@@ -1,16 +1,22 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AcademySettings,
+  ActivityDay,
+  ActivityEntity,
+  ActivityEntry,
   Announcement,
   Assessment,
   AssessmentResult,
   AttendanceRecord,
   AttendanceStatus,
   Batch,
+  BillingSettings,
+  Bookmark,
   Certificate,
+  Coupon,
   Course,
   CourseCategory,
   CourseModule,
@@ -21,24 +27,38 @@ import {
   FAQItem,
   FeePayment,
   GuestLecture,
-  HeroConfig,
   LandingContent,
   Lesson,
-  LessonProgress,
+  LessonNote,
+  LessonProgressDoc,
   LiveSession,
   LiveWatchLog,
   PaymentCategory,
   PaymentChannel,
   PaymentMode,
+  MessageChannel,
+  MessageEvent,
+  ModuleOverride,
+  NotificationRead,
+  NotificationSettings,
+  OutboxMessage,
   PracticalSubmission,
+  PrivacyRequest,
   Quiz,
   QuizAttempt,
   Reel,
+  Refund,
   RoadmapStep,
+  Session,
   Student,
+  StudentConsent,
+  StudentDocument,
+  StudentProgress,
   SubmissionStatus,
   SupportTicket,
   UnlockRule,
+  UploadedFile,
+  UserAccount,
   UserRole,
   buildSyllabusIndex,
   countsAsPaid,
@@ -48,6 +68,20 @@ import {
   liveWatchedPercent,
   nextModule,
   enrolledByDate,
+  practicalDueDate,
+  refundedAmount,
+  studentBatchIds,
+  studentsInBatch,
+  DEFAULT_PRACTICAL_DUE_DAYS,
+  initialAccounts,
+  initialActivityDays,
+  initialBillingSettings,
+  initialBookmarks,
+  initialCoupons,
+  initialLessonNotes,
+  initialLessonProgress,
+  initialModuleOverrides,
+  initialNotificationSettings,
   requiresAttendance,
   toISODate,
   initialAcademy,
@@ -64,8 +98,8 @@ import {
   initialEnrollments,
   initialFaqs,
   initialFees,
+  initialRefunds,
   initialGuestLectures,
-  initialHeroConfig,
   initialLessons,
   initialLiveSessions,
   initialLiveWatchLogs,
@@ -84,11 +118,27 @@ import {
   initialSubmissions,
   initialSupportTickets,
 } from "@/data";
-import { moduleAccess, quizAccess, type ModuleAccess, type QuizAccess } from "@/lib/learningRules";
+import { moduleAccess, quizAccess, type Learner, type ModuleAccess, type QuizAccess } from "@/lib/learningRules";
+import { makeVerifyCode, nextSequence, paymentReference, shortRef, timeId } from "@/lib/ids";
+import { buildMessages, type MessageContent, type Recipient } from "@/lib/messaging";
+import { formatINR } from "@/lib/utils";
+import { createAuthActions, type AuthActions, type OtpStore } from "./slices/auth";
+import { createLearningActions, type LearningActions } from "./slices/learning";
+import { createAdminActions, type AdminActions } from "./slices/admin";
+import type { Actor, SliceContext } from "./slices/types";
 
-interface LMSState {
-  role: UserRole;
-  activeStudentId: string;
+/** Student fields admin can edit. */
+type StudentPatch = Partial<
+  Pick<
+    Student,
+    "name" | "phone" | "email" | "city" | "education" | "status" | "photoUrl" | "address" | "dob" | "gender" | "currentRole" | "guardianName" | "guardianPhone" | "careerGoal"
+  >
+>;
+
+export interface LMSState {
+  /** Signed-in user; null when signed out. On the server this is a session cookie. */
+  session: Session | null;
+  accounts: UserAccount[];
   batches: Batch[];
   courses: Course[];
   modules: CourseModule[];
@@ -115,17 +165,27 @@ interface LMSState {
   faculty: Faculty[];
   levels: CourseLevelItem[];
   feeReminders: FeeReminder[];
-  /** Admin panel demo: "admin" (FETA Admin) or a faculty id (teacher view). */
-  adminViewerId: string;
+  lessonProgress: LessonProgressDoc[];
+  bookmarks: Bookmark[];
+  lessonNotes: LessonNote[];
+  activityDays: ActivityDay[];
+  notificationReads: NotificationRead[];
+  moduleOverrides: ModuleOverride[];
+  coupons: Coupon[];
+  refunds: Refund[];
+  activityLog: ActivityEntry[];
+  outbox: OutboxMessage[];
+  privacyRequests: PrivacyRequest[];
+  notificationSettings: NotificationSettings;
+  billing: BillingSettings;
   reels: Reel[];
-  heroConfig: HeroConfig;
   faqs: FAQItem[];
   roadmap: RoadmapStep[];
   academy: AcademySettings;
   landing: LandingContent;
 }
 
-const STORAGE_KEY = "feta_lms_state_v16";
+const STORAGE_KEY = "feta_lms_state_v17";
 const SEED_HASH_KEY = `${STORAGE_KEY}_seed_hash`;
 
 function computeSeedHash(payload: unknown): string {
@@ -139,8 +199,8 @@ function computeSeedHash(payload: unknown): string {
 }
 
 const defaultState: LMSState = {
-  role: "admin",
-  activeStudentId: "stu_01",
+  session: null,
+  accounts: initialAccounts,
   batches: initialBatches,
   courses: initialCourses,
   modules: initialModules,
@@ -166,9 +226,20 @@ const defaultState: LMSState = {
   faculty: initialFaculty,
   levels: initialLevels,
   feeReminders: initialFeeReminders,
-  adminViewerId: "admin",
+  lessonProgress: initialLessonProgress,
+  bookmarks: initialBookmarks,
+  lessonNotes: initialLessonNotes,
+  activityDays: initialActivityDays,
+  notificationReads: [],
+  moduleOverrides: initialModuleOverrides,
+  coupons: initialCoupons,
+  refunds: initialRefunds,
+  activityLog: [],
+  outbox: [],
+  privacyRequests: [],
+  notificationSettings: initialNotificationSettings,
+  billing: initialBillingSettings,
   reels: initialReels,
-  heroConfig: initialHeroConfig,
   faqs: initialFaqs,
   roadmap: initialRoadmap,
   academy: initialAcademy,
@@ -196,20 +267,16 @@ function normalizeState(raw: unknown, base: LMSState): LMSState {
       next[key] = value;
     }
   }
+  const savedSession = saved.session as Session | null | undefined;
+  next.session = savedSession && typeof savedSession === "object" && typeof savedSession.userId === "string" ? savedSession : null;
   const state = next as unknown as LMSState;
   return {
     ...state,
     courses: state.courses.map((c) => ({
       ...c,
-      deliveryMode: c.deliveryMode || "offline",
+      format: c.format || "offline",
+      categoryId: c.categoryId || "",
       progressionMode: c.progressionMode || "sequential",
-    })),
-    students: state.students.map((s) => ({
-      ...s,
-      completedLessonIds: s.completedLessonIds || [],
-      completedStepIds: s.completedStepIds || [],
-      unlockedModuleOverrides: s.unlockedModuleOverrides || [],
-      lockedModuleOverrides: s.lockedModuleOverrides || [],
     })),
   };
 }
@@ -223,14 +290,8 @@ const NO_STUDENT: Student = {
   phone: "",
   city: "",
   education: "",
-  batchId: "",
   status: "inquiry",
-  totalFee: 0,
   joinedAt: "",
-  completedLessonIds: [],
-  completedStepIds: [],
-  unlockedModuleOverrides: [],
-  lockedModuleOverrides: [],
   avatarColor: "bg-slate-500",
   createdAt: "",
 };
@@ -249,6 +310,7 @@ interface RegisterStudentInput {
   guardianPhone?: string;
   careerGoal?: string;
   photoUrl?: string;
+  /** Batch for the course (offline/live); "" when none picked yet. */
   batchId: string;
   courseId?: string;
   totalFee: number;
@@ -256,6 +318,8 @@ interface RegisterStudentInput {
   paymentMode: PaymentMode;
   /** "online" from /register (default), "centre" when admin adds the student. */
   channel?: PaymentChannel;
+  consent?: StudentConsent;
+  idProof?: Omit<StudentDocument, "_id" | "uploadedAt">;
 }
 
 interface CourseFeeSummary {
@@ -291,11 +355,24 @@ interface AddFeePaymentInput {
   status?: FeePayment["status"];
 }
 
-interface LMSContextValue extends LMSState {
+export interface LMSContextValue extends LMSState, AuthActions, LearningActions, AdminActions {
   hydrated: boolean;
+  /** "admin" for every staff role, "student", or "guest" when signed out. */
+  role: UserRole | "guest";
+  /** The signed-in account, if any. */
+  currentUser?: UserAccount;
+  /** The signed-in student (a blank stand-in for staff and guests). */
   activeStudent: Student;
-  setRole: (role: UserRole) => void;
-  setActiveStudentId: (id: string) => void;
+  /** The signed-in student's progress. */
+  activeProgress: StudentProgress;
+  getStudentProgress: (studentId: string) => StudentProgress;
+  /** Batch a student attends for a course, or for any course when none is given. */
+  getStudentBatch: (studentId: string, courseId?: string) => Batch | undefined;
+  getStudentBatchIds: (studentId: string) => string[];
+  getBatchStudents: (batchId: string, activeOnly?: boolean) => Student[];
+  getStudentRefunds: (studentId: string) => Refund[];
+  /** When the student's practical for a lesson is due (YYYY-MM-DD). */
+  getPracticalDueDate: (studentId: string, lessonId: string) => string | undefined;
   registerStudent: (input: RegisterStudentInput) => { student: Student; receiptNo?: string };
   setAttendanceStatus: (
     studentId: string,
@@ -321,10 +398,8 @@ interface LMSContextValue extends LMSState {
   updateCategory: (categoryId: string, patch: Partial<Omit<CourseCategory, "_id" | "createdAt">>) => void;
   deleteCategory: (categoryId: string, reassignToId: string) => void;
   moveCategory: (categoryId: string, direction: "up" | "down") => void;
-  saveLessonProgress: (studentId: string, lessonId: string, patch: Partial<LessonProgress>) => void;
   /** The faculty member the admin panel is viewing as, or undefined for FETA Admin. */
   activeFaculty?: Faculty;
-  setAdminViewerId: (id: string) => void;
   addFaculty: (input: Omit<Faculty, "_id" | "createdAt">) => Faculty;
   updateFaculty: (facultyId: string, patch: Partial<Omit<Faculty, "_id" | "createdAt">>) => void;
   /** Courses and batches move to reassignToId (or just drop this faculty when empty). */
@@ -342,9 +417,6 @@ interface LMSContextValue extends LMSState {
   addStudentNote: (studentId: string, text: string) => void;
   /** Warning flags for Student 360 / lists: low attendance, fee overdue, inactive, practical needs changes. */
   getStudentRiskFlags: (studentId: string) => { key: string; label: string }[];
-  toggleLessonBookmark: (studentId: string, lessonId: string) => boolean;
-  saveLessonNote: (studentId: string, lessonId: string, text: string) => void;
-  markNotificationsRead: (studentId: string, ids: string[]) => void;
   joinLiveSession: (sessionId: string, studentId: string) => void;
   leaveLiveSession: (sessionId: string, studentId: string) => void;
   finalizeLiveSession: (sessionId: string) => { present: number; absent: number };
@@ -408,16 +480,9 @@ interface LMSContextValue extends LMSState {
   addLesson: (input: Omit<Lesson, "_id" | "createdAt">) => Lesson;
   updateLesson: (lessonId: string, patch: Partial<Omit<Lesson, "_id" | "createdAt">>) => void;
   deleteLesson: (lessonId: string) => void;
-  updateStudent: (studentId: string, patch: Partial<Pick<Student, "name" | "phone" | "email" | "city" | "education" | "batchId" | "status" | "totalFee" | "photoUrl" | "address" | "dob" | "gender" | "currentRole" | "guardianName" | "guardianPhone" | "careerGoal">>) => void;
+  updateStudent: (studentId: string, patch: StudentPatch) => void;
   deleteStudent: (studentId: string) => void;
-  updateModuleRule: (moduleId: string, unlockRule: UnlockRule, passingScore?: number) => void;
-  toggleStudentModuleOverride: (studentId: string, moduleId: string, action: "unlock" | "lock" | "clear") => void;
-  markStepComplete: (
-    studentId: string,
-    lessonId: string,
-    stepKey: string,
-    allLessonStepKeys: string[]
-  ) => void;
+  updateModuleRule: (moduleId: string, unlockRule: UnlockRule) => void;
   isModuleUnlockedForStudent: (moduleId: string, studentId: string) => ModuleAccess;
   /** One answer for every page: may this student take the module quiz now, and if not, why. */
   getQuizAccess: (studentId: string, moduleId: string) => QuizAccess;
@@ -438,6 +503,7 @@ interface LMSContextValue extends LMSState {
     moduleId: string;
     projectUrl: string;
     notes: string;
+    files?: UploadedFile[];
   }) => PracticalSubmission;
   reviewSubmission: (
     submissionId: string,
@@ -447,7 +513,8 @@ interface LMSContextValue extends LMSState {
   resubmitPractical: (
     submissionId: string,
     projectUrl: string,
-    notes: string
+    notes: string,
+    files?: UploadedFile[]
   ) => void;
   updateBatchHolidays: (batchId: string, holidays: string[]) => void;
   updateStudentProfile: (
@@ -459,7 +526,6 @@ interface LMSContextValue extends LMSState {
       >
     >
   ) => void;
-  togglePortfolioItem: (studentId: string, itemTitle: string) => void;
   issueCertificate: (studentId: string, courseId?: string, ceremonyDate?: string) => string;
   gradeAssessment: (input: {
     assessmentId: string;
@@ -492,7 +558,6 @@ interface LMSContextValue extends LMSState {
   updateReel: (reelId: string, patch: Partial<Omit<Reel, "_id" | "createdAt">>) => void;
   deleteReel: (reelId: string) => void;
   toggleReelPublish: (reelId: string) => void;
-  updateHeroConfig: (patch: Partial<HeroConfig>) => void;
   addFaq: (input: Omit<FAQItem, "_id" | "createdAt">) => FAQItem;
   updateFaq: (faqId: string, patch: Partial<Omit<FAQItem, "_id" | "createdAt">>) => void;
   deleteFaq: (faqId: string) => void;
@@ -527,28 +592,11 @@ interface LMSContextValue extends LMSState {
 
 const LMSContext = createContext<LMSContextValue | null>(null);
 
-// Id/reference helpers live outside the component so they're never treated as render-time work.
-let idSeq = 0;
-/** Unique within a session even when several are made in the same millisecond. */
-const timeId = (prefix: string) => `${prefix}_${Date.now()}${idSeq++ ? `_${idSeq.toString(36)}` : ""}`;
-/** Who did an admin-panel action: "Admin" or the faculty id being viewed as. */
-const viewerTag = (st: { adminViewerId: string }) => (st.adminViewerId === "admin" ? "Admin" : st.adminViewerId);
+/** One-time codes waiting to be typed in (per browser tab). The server keeps these with a short expiry. */
+const pendingOtps: OtpStore = new Map();
+
 const isPublished = (l: Lesson) => l.status !== "draft";
 const daysSince = (iso: string) => (Date.now() - new Date(iso).getTime()) / 86_400_000;
-const shortRef = () => Date.now().toString().slice(-6);
-/** Short public code printed on certificates, e.g. "7KQ-29D". */
-const makeVerifyCode = () =>
-  `${Math.random().toString(36).slice(2, 5)}-${Math.random().toString(36).slice(2, 5)}`.toUpperCase();
-
-/** Next free number for a prefix like "FETA-2027-" (max existing + 1, so deletions never cause repeats). */
-function nextSequence(existing: string[], prefix: string, start: number, pad = 0) {
-  const max = existing
-    .filter((v) => v.startsWith(prefix))
-    .map((v) => Number(v.slice(prefix.length)))
-    .filter((n) => Number.isFinite(n))
-    .reduce((m, n) => Math.max(m, n), start);
-  return `${prefix}${String(max + 1).padStart(pad, "0")}`;
-}
 
 const slugify = (text: string) =>
   text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -561,23 +609,27 @@ function uniqueSlug(text: string, taken: string[], fallback: string) {
   return slug;
 }
 
-const without = (ids: string[] | undefined, removed: Set<string>) => (ids ?? []).filter((id) => !removed.has(id));
-const withoutKeys = <T,>(map: Record<string, T> | undefined, removed: Set<string>): Record<string, T> =>
-  Object.fromEntries(Object.entries(map ?? {}).filter(([key]) => !removed.has(key)));
-
-/** Removes deleted lessons and modules from a student's progress, bookmarks, notes and overrides. */
-function forgetContent(s: Student, lessonIds: Set<string>, moduleIds: Set<string> = new Set()): Student {
+/** Removes deleted lessons and modules from every student's progress, bookmarks, notes and overrides. */
+function forgetContent(prev: LMSState, lessonIds: Set<string>, moduleIds: Set<string> = new Set()): Partial<LMSState> {
   return {
-    ...s,
-    completedLessonIds: without(s.completedLessonIds, lessonIds),
-    completedStepIds: (s.completedStepIds || []).filter((k) => !lessonIds.has(k.split(":")[0])),
-    bookmarkedLessonIds: without(s.bookmarkedLessonIds, lessonIds),
-    lessonNotes: withoutKeys(s.lessonNotes, lessonIds),
-    lessonProgress: withoutKeys(s.lessonProgress, lessonIds),
-    unlockedModuleOverrides: without(s.unlockedModuleOverrides, moduleIds),
-    lockedModuleOverrides: without(s.lockedModuleOverrides, moduleIds),
+    lessonProgress: prev.lessonProgress.filter((p) => !lessonIds.has(p.lessonId)),
+    bookmarks: prev.bookmarks.filter((b) => !lessonIds.has(b.lessonId)),
+    lessonNotes: prev.lessonNotes.filter((n) => !lessonIds.has(n.lessonId)),
+    moduleOverrides: prev.moduleOverrides.filter((o) => !moduleIds.has(o.moduleId)),
   };
 }
+
+const EMPTY_PROGRESS: StudentProgress = {
+  completedLessonIds: [],
+  completedStepIds: [],
+  lessonProgress: {},
+  bookmarkedLessonIds: [],
+  lessonNotes: {},
+  readNotificationIds: [],
+  activityDates: [],
+  unlockedModuleOverrides: [],
+  lockedModuleOverrides: [],
+};
 
 /** Course an attendance mark belongs to: the classroom/live course the student takes in this batch. */
 function attendanceCourseId(st: LMSState, studentId: string, batchId: string): string | undefined {
@@ -663,12 +715,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       try {
         const saved = JSON.parse(e.newValue);
         fromOtherTab.current = true;
-        setState((prev) => ({
-          ...normalizeState(saved, defaultState),
-          role: prev.role,
-          activeStudentId: prev.activeStudentId,
-          adminViewerId: prev.adminViewerId,
-        }));
+        // The session is shared like a cookie: signing out in one tab signs out every tab.
+        setState(normalizeState(saved, defaultState));
       } catch {
         // ignore a half-written value
       }
@@ -693,23 +741,44 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hydrated]);
 
-  const activeStudent =
-    state.students.find((s) => s._id === state.activeStudentId) || state.students[0] || NO_STUDENT;
+  const studentById = useMemo(() => indexById(state.students), [state.students]);
+  const batchById = useMemo(() => indexById(state.batches), [state.batches]);
 
-  const setRole = useCallback(
-    (role: UserRole) =>
-      setState((prev) => (prev.role === role ? prev : { ...prev, role })),
-    []
-  );
-  const setActiveStudentId = useCallback(
-    (activeStudentId: string) =>
-      setState((prev) =>
-        prev.activeStudentId === activeStudentId
-          ? prev
-          : { ...prev, activeStudentId }
-      ),
-    []
-  );
+  // A switched-off account loses its session at once.
+  const currentUser = state.session
+    ? state.accounts.find((a) => a._id === state.session?.userId && a.status === "active")
+    : undefined;
+  const activeStudent =
+    (currentUser?.studentId && state.students.find((s) => s._id === currentUser.studentId)) || NO_STUDENT;
+  const actor: Actor = currentUser
+    ? { id: currentUser._id, name: currentUser.name, role: currentUser.role }
+    : { id: "system", name: "System", role: "system" };
+
+  const log = (entity: ActivityEntity, entityId: string, action: string, summary: string) => {
+    const entry: ActivityEntry = {
+      _id: timeId("act"),
+      at: new Date().toISOString(),
+      actorId: actor.id,
+      actorName: actor.name,
+      actorRole: actor.role,
+      entity,
+      entityId,
+      action,
+      summary,
+    };
+    setState((prev) => ({ ...prev, activityLog: [entry, ...prev.activityLog].slice(0, 3000) }));
+  };
+
+  const send = (event: MessageEvent, to: Recipient, content: MessageContent, only?: MessageChannel) => {
+    const rows = buildMessages(state.notificationSettings, event, to, content, only);
+    if (rows.length) setState((prev) => ({ ...prev, outbox: [...rows, ...prev.outbox].slice(0, 2000) }));
+    return rows;
+  };
+
+  const sliceCtx: SliceContext = { state, setState, actor, log, send };
+  const authActions = createAuthActions(sliceCtx, pendingOtps);
+  const learningActions = createLearningActions(sliceCtx);
+  const adminActions = createAdminActions(sliceCtx);
 
   const registerStudent = (input: RegisterStudentInput) => {
     const nextNum = state.students.length + 1;
@@ -733,17 +802,24 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       guardianName: input.guardianName,
       guardianPhone: input.guardianPhone,
       careerGoal: input.careerGoal,
-      batchId: input.batchId,
       status: "active",
-      totalFee: input.totalFee,
       joinedAt: toISODate(new Date()),
-      completedLessonIds: [],
-      completedStepIds: [],
-      unlockedModuleOverrides: [],
-      lockedModuleOverrides: [],
       avatarColor: colors[nextNum % colors.length],
       photoUrl: input.photoUrl || undefined,
+      consent: input.consent,
+      documents: input.idProof ? [{ ...input.idProof, _id: timeId("doc"), uploadedAt: new Date().toISOString() }] : undefined,
       createdAt: new Date().toISOString(),
+    };
+    // Students made by admin start without a password: they sign in with an OTP and set one.
+    const account: UserAccount = {
+      _id: timeId("acc"),
+      role: "student",
+      name: student.name,
+      email: student.email,
+      phone: student.phone,
+      studentId: id,
+      status: "active",
+      createdAt: student.createdAt,
     };
 
     // The chosen program wins; otherwise the program the batch teaches.
@@ -753,6 +829,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       _id: timeId("enr"),
       studentId: id,
       courseId: targetCourseId,
+      batchId: regBatch?.assignedCourseIds.includes(targetCourseId) ? regBatch._id : undefined,
       enrolledAt: new Date().toISOString(),
       amountPaid: input.initialPayment,
       paymentMode: input.initialPayment > 0 ? input.paymentMode : "Pay Later",
@@ -777,7 +854,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         status: "success",
         amount: input.initialPayment,
         mode: input.paymentMode,
-        referenceId: `${input.paymentMode.toUpperCase().replace(/\s+/g, "")}-${Math.floor(100000 + Math.random() * 900000)}`,
+        referenceId: paymentReference(input.paymentMode),
         note: input.initialPayment >= input.totalFee ? "Full Course Fee (at registration)" : "Admission Registration Fee",
         paidAt: toISODate(new Date()),
         createdAt: new Date().toISOString(),
@@ -787,9 +864,23 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       students: [student, ...prev.students],
+      accounts: [...prev.accounts, account],
       enrollments: [enrollment, ...prev.enrollments],
       fees: newPayment ? [newPayment, ...prev.fees] : prev.fees,
     }));
+    const course = state.courses.find((c) => c._id === targetCourseId);
+    send(
+      "registration",
+      { name: student.name, email: student.email, phone: student.phone, studentId: id },
+      {
+        subject: `Welcome to ${state.academy.shortName}, ${student.name}`,
+        body: `Hi ${student.name}, your registration for ${course?.title ?? "your course"} is done. Roll no ${rollNo}. Sign in to the FETA LMS with your email or phone and a one-time code. — ${state.academy.shortName}`,
+      }
+    );
+    if (newPayment) sendReceipt(newPayment, student);
+    if (actor.role !== "system" && actor.role !== "student") {
+      log("student", id, "registered", `Registered ${student.name} (${rollNo}) for ${course?.title ?? "a course"}`);
+    }
 
     return { student, receiptNo: newPayment?.receiptNo };
   };
@@ -811,7 +902,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           ...updated[idx],
           source: "manual",
           status,
-          markedBy: viewerTag(prev),
+          markedBy: actor.name,
           dayNumber: meta?.dayNumber ?? updated[idx].dayNumber,
           topicTitle: meta?.topicTitle ?? updated[idx].topicTitle,
         };
@@ -827,11 +918,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         status,
         dayNumber: meta?.dayNumber,
         topicTitle: meta?.topicTitle,
-        markedBy: viewerTag(prev),
+        markedBy: actor.name,
         createdAt: new Date().toISOString(),
       };
       return { ...prev, attendance: [record, ...prev.attendance] };
     });
+    const who = state.students.find((s) => s._id === studentId)?.name ?? "student";
+    log("attendance", `${batchId}:${date}`, "marked", `Marked ${who} ${status} on ${date}`);
   };
 
   const markAllPresent = (
@@ -840,9 +933,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     meta?: { dayNumber?: number; topicTitle?: string }
   ) => {
     setState((prev) => {
-      const batchStudents = prev.students.filter(
-        (s) => s.batchId === batchId && s.status === "active"
-      );
+      const batchStudents = studentsInBatch(prev.students, prev.enrollments, batchId, true);
       const onThisDay = (a: AttendanceRecord) => a.batchId === batchId && a.date === date;
       const autoLiveIds = new Set(
         prev.attendance.filter((a) => onThisDay(a) && a.source === "auto_live").map((a) => a.studentId)
@@ -861,18 +952,20 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         status: "present",
         dayNumber: meta?.dayNumber,
         topicTitle: meta?.topicTitle,
-        markedBy: viewerTag(prev),
+        markedBy: actor.name,
         createdAt: new Date().toISOString(),
       }));
       return { ...prev, attendance: [...newRecords, ...filtered] };
     });
+    const batch = state.batches.find((b) => b._id === batchId);
+    log("attendance", `${batchId}:${date}`, "marked_all", `Marked everyone present in ${batch?.code ?? "batch"} on ${date}`);
   };
 
   const addFeePayment = (input: AddFeePaymentInput) => {
     const status = input.status ?? "success";
     // Only successful payments get an official receipt number; attempts get a transaction id.
     const receiptNo =
-      status === "success" || status === "refunded"
+      status === "success"
         ? nextSequence(state.fees.map((f) => f.receiptNo), "FETA-RCP-", 1000)
         : nextSequence(state.fees.map((f) => f.receiptNo), "FETA-TXN-", 5000);
     const courseId = input.courseId || getStudentCourseIds(input.studentId)[0];
@@ -896,6 +989,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, fees: [payment, ...prev.fees] }));
+    const student = state.students.find((s) => s._id === input.studentId);
+    if (status === "success" && student) sendReceipt(payment, student);
+    if (payment.channel === "centre") {
+      log("fee", payment._id, "created", `Recorded ${formatINR(payment.amount)} from ${student?.name ?? "student"} (${payment.receiptNo})`);
+    }
     return payment;
   };
 
@@ -923,6 +1021,19 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       channel: "online",
       status: input.simulateFailure ? "failed" : "success",
     });
+  };
+
+  /** Receipt message after a successful payment. */
+  const sendReceipt = (payment: FeePayment, student: Student) => {
+    const course = state.courses.find((c) => c._id === payment.courseId);
+    send(
+      "fee_receipt",
+      { name: student.name, email: student.email, phone: student.phone, studentId: student._id },
+      {
+        subject: `Fee receipt ${payment.receiptNo}`,
+        body: `Hi ${student.name}, we received ${formatINR(payment.amount)} for ${course?.title ?? "your course"} (receipt ${payment.receiptNo}, ${payment.mode}). Download it from Fees & Payments in the FETA LMS. — ${state.academy.shortName}`,
+      }
+    );
   };
 
   // ---------------- Categories (admin-managed) ----------------
@@ -966,13 +1077,12 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCategory = (categoryId: string, reassignToId: string) => {
     setState((prev) => {
-      const target = prev.categories.find((c) => c._id === reassignToId);
       return {
         ...prev,
         categories: prev.categories.filter((c) => c._id !== categoryId),
         courses: prev.courses.map((c) =>
           c.categoryId === categoryId
-            ? { ...c, categoryId: reassignToId, category: target?.name ?? c.category }
+            ? { ...c, categoryId: reassignToId }
             : c
         ),
         faculty: prev.faculty.map((f) => ({
@@ -994,73 +1104,10 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  // ---------------- Recorded lessons: resume point & streak ----------------
-  const saveLessonProgress = (studentId: string, lessonId: string, patch: Partial<LessonProgress>) => {
-    const today = toISODate(new Date());
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => {
-        if (s._id !== studentId) return s;
-        const current = s.lessonProgress?.[lessonId];
-        const next: LessonProgress = {
-          watchedPercent: Math.max(current?.watchedPercent ?? 0, patch.watchedPercent ?? 0),
-          step: patch.step ?? current?.step,
-          positionSec: patch.positionSec ?? current?.positionSec,
-          updatedAt: new Date().toISOString(),
-        };
-        const dates = s.activityDates || [];
-        return {
-          ...s,
-          lessonProgress: { ...(s.lessonProgress || {}), [lessonId]: next },
-          activityDates: dates.includes(today) ? dates : [...dates, today],
-        };
-      }),
-    }));
-  };
-
-  // ---------------- My Library: bookmarks, personal notes, notification reads ----------------
-  const patchStudent = (studentId: string, fn: (s: Student) => Student) =>
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => (s._id === studentId ? fn(s) : s)),
-    }));
-
-  /** Returns true when the lesson is now saved. */
-  const toggleLessonBookmark = (studentId: string, lessonId: string) => {
-    const saved = state.students.find((s) => s._id === studentId)?.bookmarkedLessonIds?.includes(lessonId) ?? false;
-    patchStudent(studentId, (s) => {
-      const ids = s.bookmarkedLessonIds || [];
-      return {
-        ...s,
-        bookmarkedLessonIds: ids.includes(lessonId) ? ids.filter((id) => id !== lessonId) : [lessonId, ...ids],
-      };
-    });
-    return !saved;
-  };
-
-  /** Empty text deletes the note. */
-  const saveLessonNote = (studentId: string, lessonId: string, text: string) => {
-    patchStudent(studentId, (s) => {
-      const notes = { ...(s.lessonNotes || {}) };
-      if (text.trim()) notes[lessonId] = { text: text.trim(), updatedAt: new Date().toISOString() };
-      else delete notes[lessonId];
-      return { ...s, lessonNotes: notes };
-    });
-  };
-
-  const markNotificationsRead = (studentId: string, ids: string[]) => {
-    patchStudent(studentId, (s) => {
-      const read = new Set(s.readNotificationIds || []);
-      ids.forEach((id) => read.add(id));
-      return { ...s, readNotificationIds: [...read].slice(-200) };
-    });
-  };
-
   // ---------------- Faculty, levels, fee reminders ----------------
+  /** The signed-in trainer's profile; undefined for admin, front desk and students. */
   const activeFaculty =
-    state.adminViewerId === "admin" ? undefined : state.faculty.find((f) => f._id === state.adminViewerId);
-
-  const setAdminViewerId = (id: string) => setState((prev) => ({ ...prev, adminViewerId: id }));
+    currentUser?.role === "trainer" ? state.faculty.find((f) => f._id === currentUser.facultyId) : undefined;
 
   const addFaculty = (input: Omit<Faculty, "_id" | "createdAt">) => {
     const fac: Faculty = { ...input, _id: timeId("fac"), createdAt: new Date().toISOString() };
@@ -1086,7 +1133,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         faculty: prev.faculty.filter((f) => f._id !== facultyId),
         courses: prev.courses.map((c) => ({ ...c, facultyIds: swap(c.facultyIds) })),
         batches: prev.batches.map((b) => ({ ...b, facultyIds: swap(b.facultyIds) })),
-        adminViewerId: prev.adminViewerId === facultyId ? "admin" : prev.adminViewerId,
+        // A deleted trainer can no longer sign in.
+        accounts: prev.accounts.map((a) => (a.facultyId === facultyId ? { ...a, status: "disabled" as const, facultyId: undefined } : a)),
       };
     });
 
@@ -1166,7 +1214,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           ? {
               ...st,
               adminNotes: [
-                { _id: timeId("note"), text, by: viewerTag(prev), at: new Date().toISOString() },
+                { _id: timeId("note"), text, by: actor.name, at: new Date().toISOString() },
                 ...(st.adminNotes ?? []),
               ],
             }
@@ -1174,7 +1222,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       ),
     }));
 
-  const logFeeReminder = (input: { studentId: string; courseId: string; amount: number }) =>
+  const logFeeReminder = (input: { studentId: string; courseId: string; amount: number }) => {
     setState((prev) => ({
       ...prev,
       feeReminders: [
@@ -1182,6 +1230,23 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         ...prev.feeReminders,
       ],
     }));
+    const student = state.students.find((s) => s._id === input.studentId);
+    const course = state.courses.find((c) => c._id === input.courseId);
+    if (student) {
+      send(
+        "fee_reminder",
+        { name: student.name, email: student.email, phone: student.phone, studentId: student._id },
+        {
+          subject: `Fee reminder: ${course?.title ?? "your course"}`,
+          body: state.academy.feeReminderTemplate
+            .replaceAll("{name}", student.name)
+            .replaceAll("{amount}", formatINR(input.amount))
+            .replaceAll("{course}", course?.title ?? "your course")
+            .replaceAll("{academy}", state.academy.shortName),
+        }
+      );
+    }
+  };
 
   // ---------------- Live classes: auto attendance (≥ 50% watched) ----------------
   const joinLiveSession = (sessionId: string, studentId: string) => {
@@ -1214,11 +1279,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     const session = state.liveSessions.find((s) => s._id === sessionId);
     if (!session) return { present: 0, absent: 0 };
     const date = toISODate(new Date(session.startAt));
-    const batchStudents = state.students.filter(
-      (s) =>
-        s.batchId === session.batchId &&
-        s.status === "active" &&
-        enrolledByDate(s, state.enrollments, session.courseId, date)
+    const batchStudents = studentsInBatch(state.students, state.enrollments, session.batchId, true).filter((s) =>
+      enrolledByDate(s, state.enrollments, session.courseId, date)
     );
     // A mark the trainer made by hand for that day wins over the watch time.
     const manual = new Map(
@@ -1330,7 +1392,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       description: "Foundational concepts and practical setup for this course.",
       dayRange: "Days 1 – 7",
       unlockRule: "open",
-      passingScore: 70,
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({
@@ -1361,69 +1422,13 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     return lesson;
   };
 
-  const updateModuleRule = (
-    moduleId: string,
-    unlockRule: UnlockRule,
-    passingScore?: number
-  ) => {
-    updateModule(moduleId, passingScore === undefined ? { unlockRule } : { unlockRule, passingScore });
+  const updateModuleRule = (moduleId: string, unlockRule: UnlockRule) => {
+    updateModule(moduleId, { unlockRule });
   };
 
-  const toggleStudentModuleOverride = (
-    studentId: string,
-    moduleId: string,
-    action: "unlock" | "lock" | "clear"
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => {
-        if (s._id !== studentId) return s;
-        const unlocked = s.unlockedModuleOverrides.filter((id) => id !== moduleId);
-        const locked = s.lockedModuleOverrides.filter((id) => id !== moduleId);
-        if (action === "unlock") unlocked.push(moduleId);
-        if (action === "lock") locked.push(moduleId);
-        return {
-          ...s,
-          unlockedModuleOverrides: unlocked,
-          lockedModuleOverrides: locked,
-        };
-      }),
-    }));
-  };
-
-  const markStepComplete = (
-    studentId: string,
-    lessonId: string,
-    stepKey: string,
-    allLessonStepKeys: string[]
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => {
-        if (s._id !== studentId) return s;
-        const nextSteps = s.completedStepIds.includes(stepKey)
-          ? s.completedStepIds
-          : [...s.completedStepIds, stepKey];
-        const allStepsDone =
-          allLessonStepKeys.length > 0 &&
-          allLessonStepKeys.every((k) => nextSteps.includes(k));
-        const nextLessons =
-          allStepsDone && !s.completedLessonIds.includes(lessonId)
-            ? [...s.completedLessonIds, lessonId]
-            : s.completedLessonIds;
-        const today = toISODate(new Date());
-        const dates = s.activityDates || [];
-        return {
-          ...s,
-          completedStepIds: nextSteps,
-          completedLessonIds: nextLessons,
-          activityDates: dates.includes(today) ? dates : [...dates, today],
-        };
-      }),
-    }));
-  };
-
-  const studentOf = (studentId: string) => state.students.find((s) => s._id === studentId);
+  /** The student's id and progress, as the learning rules read it. */
+  const studentOf = (studentId: string): Learner | undefined =>
+    studentById.get(studentId) ? { _id: studentId, ...getStudentProgress(studentId) } : undefined;
   const isModuleUnlockedForStudent = (moduleId: string, studentId: string) =>
     moduleAccess(state, studentOf(studentId), moduleId);
   const getQuizAccess = (studentId: string, moduleId: string) =>
@@ -1465,16 +1470,30 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       quizAttempts: prev.quizAttempts.filter((a) => !(a.studentId === studentId && a.quizId === quizId)),
     }));
 
+  /** When this student's practical for the lesson is due (YYYY-MM-DD), if the lesson has a practical. */
+  const getPracticalDueDate = (studentId: string, lessonId: string) => {
+    const lesson = state.lessons.find((l) => l._id === lessonId);
+    if (!lesson?.practicalPrompt) return undefined;
+    const enrolment = state.enrollments.find((e) => e.studentId === studentId && e.courseId === lesson.courseId);
+    const batch = enrolment?.batchId ? batchById.get(enrolment.batchId) : undefined;
+    return practicalDueDate(lesson, DEFAULT_PRACTICAL_DUE_DAYS, batch, enrolment?.enrolledAt);
+  };
+
   const submitPractical = (input: {
     studentId: string;
     lessonId: string;
     moduleId: string;
     projectUrl: string;
     notes: string;
+    files?: UploadedFile[];
   }) => {
+    const dueDate = getPracticalDueDate(input.studentId, input.lessonId);
+    const today = toISODate(new Date());
     const submission: PracticalSubmission = {
       _id: timeId("sub"),
       ...input,
+      dueDate,
+      late: Boolean(dueDate && today > dueDate),
       status: "pending",
       submittedAt: new Date().toISOString(),
     };
@@ -1499,7 +1518,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
               status,
               adminFeedback: feedback,
               reviewedAt: new Date().toISOString(),
-              reviewedBy: state.adminViewerId,
+              reviewedBy: actor.id,
             }
           : s
       ),
@@ -1509,7 +1528,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const resubmitPractical = (
     submissionId: string,
     projectUrl: string,
-    notes: string
+    notes: string,
+    files?: UploadedFile[]
   ) => {
     setState((prev) => ({
       ...prev,
@@ -1519,6 +1539,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
               ...s,
               projectUrl,
               notes,
+              files,
               status: "pending",
               attempt: (s.attempt || 1) + 1,
               submittedAt: new Date().toISOString(),
@@ -1549,23 +1570,11 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       students: prev.students.map((s) => (s._id === studentId ? { ...s, ...patch } : s)),
-    }));
-  };
-
-  const togglePortfolioItem = (studentId: string, itemTitle: string) => {
-    setState((prev) => ({
-      ...prev,
-      students: prev.students.map((s) => {
-        if (s._id !== studentId) return s;
-        const curr = s.portfolioCompleted || [];
-        const exists = curr.includes(itemTitle);
-        return {
-          ...s,
-          portfolioCompleted: exists
-            ? curr.filter((x) => x !== itemTitle)
-            : [...curr, itemTitle],
-        };
-      }),
+      // The sign-in account uses the same phone, so codes go to the new number.
+      accounts:
+        patch.phone === undefined
+          ? prev.accounts
+          : prev.accounts.map((a) => (a.studentId === studentId ? { ...a, phone: patch.phone as string } : a)),
     }));
   };
 
@@ -1600,6 +1609,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
     setState((prev) => ({ ...prev, certificates: [cert, ...prev.certificates] }));
+    const holder = state.students.find((s) => s._id === studentId);
+    log("certificate", cert._id, "issued", `Issued ${certNo} to ${holder?.name ?? "student"} for ${course?.title ?? "course"}`);
     return certNo;
   };
 
@@ -1713,6 +1724,15 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     paymentMode: PaymentMode;
     couponUsed?: string;
   }) => {
+    // The price is worked out here (the server will do the same): offer price minus a valid coupon.
+    const offer = state.courses.find((c) => c._id === input.courseId)?.offerPrice ?? input.amount;
+    const coupon = input.couponUsed ? adminActions.checkCoupon(input.couponUsed, input.courseId) : undefined;
+    const couponCode = coupon?.ok ? coupon.data.code : undefined;
+    input = {
+      ...input,
+      couponUsed: couponCode,
+      amount: coupon?.ok ? Math.round(offer * (1 - coupon.data.percent / 100)) : offer,
+    };
     const existingEnr = state.enrollments.find(
       (e) => e.studentId === input.studentId && e.courseId === input.courseId
     );
@@ -1749,7 +1769,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       status: "success",
       amount: input.amount,
       mode: input.paymentMode,
-      referenceId: `${input.paymentMode.toUpperCase()}-${Math.floor(100000 + Math.random() * 900000)}`,
+      referenceId: paymentReference(input.paymentMode),
       note: `Course Purchase: ${course?.title || input.courseId}`,
       paidAt: toISODate(new Date()),
       createdAt: new Date().toISOString(),
@@ -1760,6 +1780,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       enrollments: [enrollment, ...prev.enrollments],
       fees: [payment, ...prev.fees],
     }));
+    const buyer = state.students.find((s) => s._id === input.studentId);
+    if (buyer) sendReceipt(payment, buyer);
 
     return { enrollment, payment };
   };
@@ -1822,8 +1844,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         courseId: input.courseId,
         moduleId: input.moduleId,
         title: `${mod?.title || "Module"} Assessment`,
-        description: `Score ${mod?.passingScore || 70}%+ to unlock the next module.`,
-        passingScore: mod?.passingScore || 70,
+        description: "Score 70%+ to unlock the next module.",
+        passingScore: 70,
         timeLimitMinutes: 10,
         questions: [newQ],
         createdAt: new Date().toISOString(),
@@ -1879,7 +1901,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           ...b,
           assignedCourseIds: (b.assignedCourseIds || []).filter((id) => id !== courseId),
         })),
-        students: prev.students.map((s) => forgetContent(s, removedLessonIds, removedModIds)),
+        ...forgetContent(prev, removedLessonIds, removedModIds),
       };
     });
   };
@@ -1900,7 +1922,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       lessons: prev.lessons.filter((l) => l._id !== lessonId),
       submissions: prev.submissions.filter((sub) => sub.lessonId !== lessonId),
       supportTickets: prev.supportTickets.filter((t) => t.lessonId !== lessonId),
-      students: prev.students.map((s) => forgetContent(s, new Set([lessonId]))),
+      ...forgetContent(prev, new Set([lessonId])),
     }));
   };
 
@@ -1920,9 +1942,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       return {
         ...prev,
         batches: prev.batches.filter((b) => b._id !== batchId),
-        students: prev.students.map((s) =>
-          s.batchId === batchId ? { ...s, batchId: "" } : s
-        ),
+        enrollments: prev.enrollments.map((e) => (e.batchId === batchId ? { ...e, batchId: undefined } : e)),
         attendance: prev.attendance.filter((a) => a.batchId !== batchId),
         announcements: prev.announcements.filter((a) => a.batchId !== batchId),
         guestLectures: prev.guestLectures.filter((g) => g.batchId !== batchId),
@@ -1939,11 +1959,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       modules: prev.modules.map((m) => (m._id === moduleId ? { ...m, ...patch } : m)),
-      // One pass mark per module: the module and its quiz always show the same number.
-      quizzes:
-        patch.passingScore === undefined
-          ? prev.quizzes
-          : prev.quizzes.map((q) => (q.moduleId === moduleId ? { ...q, passingScore: patch.passingScore! } : q)),
     }));
   };
 
@@ -1961,7 +1976,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         submissions: prev.submissions.filter((sub) => sub.moduleId !== moduleId),
         quizAttempts: prev.quizAttempts.filter((qa) => qa.moduleId !== moduleId),
         supportTickets: prev.supportTickets.filter((t) => !t.lessonId || !removedLessonIds.has(t.lessonId)),
-        students: prev.students.map((s) => forgetContent(s, removedLessonIds, new Set([moduleId]))),
+        ...forgetContent(prev, removedLessonIds, new Set([moduleId])),
         syllabi: prev.syllabi.map((s) =>
           s.days.some((d) => d.moduleId === moduleId)
             ? { ...s, days: s.days.filter((d) => d.moduleId !== moduleId) }
@@ -2009,55 +2024,50 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({
       ...prev,
       quizzes: prev.quizzes.map((q) => (q._id === quizId ? { ...q, ...patch } : q)),
-      modules:
-        patch.passingScore === undefined
-          ? prev.modules
-          : prev.modules.map((m) =>
-              prev.quizzes.some((q) => q._id === quizId && q.moduleId === m._id)
-                ? { ...m, passingScore: patch.passingScore! }
-                : m
-            ),
     }));
   };
 
-  const updateStudent = (
-    studentId: string,
-    patch: Partial<
-      Pick<
-        Student,
-        "name" | "phone" | "email" | "city" | "education" | "batchId" | "status" | "totalFee" | "photoUrl" | "address" | "dob" | "gender" | "currentRole" | "guardianName" | "guardianPhone" | "careerGoal"
-      >
-    >
-  ) => {
-    setState((prev) => {
-      // totalFee is the fee of the main course: the first classroom/live one, as in getCourseFeeSummary.
-      const mine = prev.enrollments.filter((e) => e.studentId === studentId);
-      const mainEnrollmentId = (
-        mine.find((e) => prev.courses.some((c) => c._id === e.courseId && requiresAttendance(c))) ?? mine[0]
-      )?._id;
-      return {
-        ...prev,
-        students: prev.students.map((s) =>
-          s._id === studentId ? { ...s, ...patch } : s
-        ),
-        enrollments:
-          patch.totalFee !== undefined && mainEnrollmentId
-            ? prev.enrollments.map((e) =>
-                e._id === mainEnrollmentId ? { ...e, netFee: patch.totalFee! } : e
-              )
-            : prev.enrollments,
-      };
-    });
+  const updateStudent = (studentId: string, patch: StudentPatch) => {
+    setState((prev) => ({
+      ...prev,
+      students: prev.students.map((s) => (s._id === studentId ? { ...s, ...patch } : s)),
+      // The login follows the student's contact details and status.
+      accounts: prev.accounts.map((a) =>
+        a.studentId === studentId
+          ? {
+              ...a,
+              name: patch.name ?? a.name,
+              email: patch.email ?? a.email,
+              phone: patch.phone ?? a.phone,
+              status: patch.status === "dropped" ? "disabled" : patch.status ? "active" : a.status,
+            }
+          : a
+      ),
+    }));
+    const name = patch.name ?? state.students.find((s) => s._id === studentId)?.name ?? "student";
+    if (actor.role !== "student" && actor.role !== "system") {
+      log("student", studentId, "updated", `Updated ${name}: ${Object.keys(patch).join(", ")}`);
+    }
   };
 
   const deleteStudent = (studentId: string) => {
+    const student = state.students.find((s) => s._id === studentId);
     setState((prev) => {
       const remaining = prev.students.filter((s) => s._id !== studentId);
+      const accountIds = new Set(prev.accounts.filter((a) => a.studentId === studentId).map((a) => a._id));
       return {
         ...prev,
         students: remaining,
-        activeStudentId:
-          prev.activeStudentId === studentId ? (remaining[0]?._id ?? "") : prev.activeStudentId,
+        accounts: prev.accounts.filter((a) => a.studentId !== studentId),
+        // Messages hold their phone and email, so they go too. Privacy requests stay as the record of the deletion.
+        outbox: prev.outbox.filter((m) => m.studentId !== studentId),
+        notificationReads: prev.notificationReads.filter((r) => !accountIds.has(r.userId)),
+        lessonProgress: prev.lessonProgress.filter((p) => p.studentId !== studentId),
+        bookmarks: prev.bookmarks.filter((b) => b.studentId !== studentId),
+        lessonNotes: prev.lessonNotes.filter((n) => n.studentId !== studentId),
+        activityDays: prev.activityDays.filter((d) => d.studentId !== studentId),
+        moduleOverrides: prev.moduleOverrides.filter((o) => o.studentId !== studentId),
+        refunds: prev.refunds.filter((r) => r.studentId !== studentId),
         fees: prev.fees.filter((f) => f.studentId !== studentId),
         attendance: prev.attendance.filter((a) => a.studentId !== studentId),
         submissions: prev.submissions.filter((sub) => sub.studentId !== studentId),
@@ -2074,6 +2084,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         })),
       };
     });
+    if (student) log("student", studentId, "deleted", `Deleted ${student.name} (${student.rollNo}) and all their records`);
   };
 
   const addAnnouncement = (input: Omit<Announcement, "_id" | "createdAt">) => {
@@ -2125,12 +2136,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const updateHeroConfig = (patch: Partial<HeroConfig>) => {
-    setState((prev) => ({
-      ...prev,
-      heroConfig: { ...prev.heroConfig, ...patch },
-    }));
-  };
 
   const addFaq = (input: Omit<FAQItem, "_id" | "createdAt">) => {
     const item: FAQItem = {
@@ -2194,16 +2199,21 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteFeePayment = (feeId: string) => {
+    const fee = state.fees.find((f) => f._id === feeId);
     setState((prev) => ({
       ...prev,
       fees: prev.fees.filter((f) => f._id !== feeId),
+      refunds: prev.refunds.filter((r) => r.paymentId !== feeId),
     }));
+    if (fee) log("fee", feeId, "deleted", `Deleted payment ${fee.receiptNo} of ${formatINR(fee.amount)}`);
   };
 
   const updateFeePayment = (
     feeId: string,
     patch: Partial<Pick<FeePayment, "amount" | "mode" | "referenceId" | "note" | "paidAt" | "status">>
-  ) =>
+  ) => {
+    const fee = state.fees.find((f) => f._id === feeId);
+    if (fee) log("fee", feeId, "updated", `Edited payment ${fee.receiptNo}: ${Object.keys(patch).join(", ")}`);
     setState((prev) => ({
       ...prev,
       fees: prev.fees.map((f) => {
@@ -2216,6 +2226,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         return next;
       }),
     }));
+  };
 
   const addAssessment = (input: Omit<Assessment, "_id" | "createdAt">) => {
     const item: Assessment = { ...input, _id: timeId("asmt"), createdAt: new Date().toISOString() };
@@ -2258,14 +2269,20 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       guestLectures: prev.guestLectures.map((g) => (g._id === lectureId ? { ...g, ...patch } : g)),
     }));
 
-  const updateCertificate = (certId: string, patch: Partial<Pick<Certificate, "grade" | "ceremonyDate">>) =>
+  const updateCertificate = (certId: string, patch: Partial<Pick<Certificate, "grade" | "ceremonyDate">>) => {
     setState((prev) => ({
       ...prev,
       certificates: prev.certificates.map((c) => (c._id === certId ? { ...c, ...patch } : c)),
     }));
+    const cert = state.certificates.find((c) => c._id === certId);
+    if (cert) log("certificate", certId, "updated", `Updated ${cert.certificateNo}: ${Object.keys(patch).join(", ")}`);
+  };
 
-  const revokeCertificate = (certId: string) =>
+  const revokeCertificate = (certId: string) => {
+    const cert = state.certificates.find((c) => c._id === certId);
     setState((prev) => ({ ...prev, certificates: prev.certificates.filter((c) => c._id !== certId) }));
+    if (cert) log("certificate", certId, "revoked", `Revoked ${cert.certificateNo}`);
+  };
 
   const enrollStudent = (studentId: string, courseId: string, netFee: number) => {
     const course = state.courses.find((c) => c._id === courseId);
@@ -2286,14 +2303,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     return enrollment;
   };
 
-  const updateAcademy = (patch: Partial<AcademySettings>) =>
+  const updateAcademy = (patch: Partial<AcademySettings>) => {
     setState((prev) => ({ ...prev, academy: { ...prev.academy, ...patch } }));
+    log("settings", "academy", "updated", `Changed academy details: ${Object.keys(patch).join(", ")}`);
+  };
 
   const updateLanding = (patch: Partial<LandingContent>) =>
     setState((prev) => ({ ...prev, landing: { ...prev.landing, ...patch } }));
 
-  const studentById = useMemo(() => indexById(state.students), [state.students]);
-  const batchById = useMemo(() => indexById(state.batches), [state.batches]);
   const courseById = useMemo(() => indexById(state.courses), [state.courses]);
   // Progress counts published lessons only (drafts are invisible to students).
   const lessonsByCourse = useMemo(
@@ -2313,6 +2330,67 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const batchCourseId = (batchId: string) => batchById.get(batchId)?.assignedCourseIds?.[0];
 
+  // One progress view per student, built from the collections (the API returns the same shape).
+  const progressByStudent = useMemo(() => {
+    const map = new Map<string, StudentProgress>();
+    const get = (id: string) => {
+      let p = map.get(id);
+      if (!p) {
+        p = {
+          completedLessonIds: [],
+          completedStepIds: [],
+          lessonProgress: {},
+          bookmarkedLessonIds: [],
+          lessonNotes: {},
+          readNotificationIds: [],
+          activityDates: [],
+          unlockedModuleOverrides: [],
+          lockedModuleOverrides: [],
+        };
+        map.set(id, p);
+      }
+      return p;
+    };
+    for (const row of state.lessonProgress) {
+      const p = get(row.studentId);
+      if (row.completedAt) p.completedLessonIds.push(row.lessonId);
+      row.completedSteps.forEach((step) => p.completedStepIds.push(`${row.lessonId}:${step}`));
+      p.lessonProgress[row.lessonId] = {
+        step: row.step,
+        watchedPercent: row.watchedPercent,
+        positionSec: row.positionSec,
+        updatedAt: row.updatedAt,
+      };
+    }
+    for (const b of [...state.bookmarks].sort((x, y) => y.createdAt.localeCompare(x.createdAt))) get(b.studentId).bookmarkedLessonIds.push(b.lessonId);
+    for (const n of state.lessonNotes) get(n.studentId).lessonNotes[n.lessonId] = { text: n.text, updatedAt: n.updatedAt };
+    for (const d of state.activityDays) get(d.studentId).activityDates.push(d.date);
+    for (const o of state.moduleOverrides) {
+      const p = get(o.studentId);
+      (o.action === "unlock" ? p.unlockedModuleOverrides : p.lockedModuleOverrides).push(o.moduleId);
+    }
+    const studentByAccount = new Map(state.accounts.filter((a) => a.studentId).map((a) => [a._id, a.studentId as string]));
+    for (const r of state.notificationReads) {
+      const sid = studentByAccount.get(r.userId);
+      if (sid) get(sid).readNotificationIds.push(r.notificationId);
+    }
+    return map;
+  }, [state.lessonProgress, state.bookmarks, state.lessonNotes, state.activityDays, state.moduleOverrides, state.notificationReads, state.accounts]);
+
+  const getStudentProgress = (studentId: string): StudentProgress => progressByStudent.get(studentId) ?? EMPTY_PROGRESS;
+
+  const getStudentBatchIds = (studentId: string) => studentBatchIds(state.enrollments, studentId);
+
+  const getStudentBatch = (studentId: string, courseId?: string) => {
+    const mine = (enrollmentsByStudent.get(studentId) || []).filter((e) => e.batchId && (!courseId || e.courseId === courseId));
+    return mine.map((e) => batchById.get(e.batchId as string)).find(Boolean);
+  };
+
+  const getBatchStudents = (batchId: string, activeOnly = false) =>
+    studentsInBatch(state.students, state.enrollments, batchId, activeOnly);
+
+  const getStudentRefunds = (studentId: string) => state.refunds.filter((r) => r.studentId === studentId);
+
   const getStudentAttendanceRate = (studentId: string, courseId?: string) => {
     const recs = (attendanceByStudent.get(studentId) || []).filter((a) => {
       const cId = a.courseId || batchCourseId(a.batchId);
@@ -2329,10 +2407,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const getStudentCourseIds = (studentId: string) => {
     const enrolled = (enrollmentsByStudent.get(studentId) || []).map((e) => e.courseId);
-    if (enrolled.length) return Array.from(new Set(enrolled));
-    const stu = studentById.get(studentId);
-    const batch = stu ? batchById.get(stu.batchId) : undefined;
-    return batch?.assignedCourseIds?.slice(0, 1) || [];
+    return Array.from(new Set(enrolled));
   };
 
   const isStudentEnrolledInCourse = (studentId: string, courseId: string) =>
@@ -2352,7 +2427,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     if (!stu || totalLessons === 0) {
       return { completedLessons: 0, totalLessons, percentage: 0 };
     }
-    const completedSet = new Set(stu.completedLessonIds);
+    const completedSet = new Set(getStudentProgress(studentId).completedLessonIds);
     const completedLessons = courseLessons.filter((l) => completedSet.has(l._id)).length;
     return {
       completedLessons,
@@ -2361,30 +2436,17 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
-  /**
-   * Fees for one course. The first offline/live enrolment owns any old payment
-   * that has no courseId, and falls back to Student.totalFee when the
-   * enrolment has no netFee (older saved data).
-   */
+  /** Fees for one course: the enrolment's net fee minus successful payments for that course. */
   const getCourseFeeSummary = (studentId: string, courseId: string): CourseFeeSummary => {
     const enrollments = enrollmentsByStudent.get(studentId) || [];
     const enrollment = enrollments.find((e) => e.courseId === courseId);
     const course = courseById.get(courseId);
-    const stu = studentById.get(studentId);
-    const firstScheduled = enrollments.find((e) => {
-      const c = courseById.get(e.courseId);
-      return c && requiresAttendance(c);
-    });
-    const ownsLegacy = (firstScheduled?.courseId ?? getStudentCourseIds(studentId)[0]) === courseId;
-    const netFee =
-      enrollment?.netFee ??
-      (ownsLegacy ? stu?.totalFee : undefined) ??
-      course?.offerPrice ??
-      0;
-    const payments = (feesByStudent.get(studentId) || []).filter(
-      (f) => f.courseId === courseId || (!f.courseId && ownsLegacy)
-    );
-    const paid = payments.filter(countsAsPaid).reduce((sum, f) => sum + f.amount, 0);
+    const netFee = enrollment?.netFee ?? course?.offerPrice ?? 0;
+    const payments = (feesByStudent.get(studentId) || []).filter((f) => f.courseId === courseId);
+    const paidIds = new Set(payments.filter(countsAsPaid).map((f) => f._id));
+    // Refunds come off what was paid, so the money is owed again.
+    const paid =
+      payments.filter(countsAsPaid).reduce((sum, f) => sum + f.amount, 0) - refundedAmount(state.refunds, paidIds);
     const due = Math.max(0, netFee - paid);
     return {
       courseId,
@@ -2426,7 +2488,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       return due > 0 && daysSince(enrolledAt) > 30;
     });
     if (overdue) flags.push({ key: "fees", label: "Fee overdue" });
-    const lastActive = [...(stu.activityDates ?? [])].sort().pop();
+    const lastActive = [...getStudentProgress(studentId).activityDates].sort().pop();
     if (courseIds.length > 0 && (!lastActive || daysSince(lastActive) > 14)) {
       flags.push({ key: "inactive", label: lastActive ? "Inactive 14+ days" : "No activity yet" });
     }
@@ -2535,7 +2597,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
-  const exportStateJson = () => JSON.stringify(state, null, 2);
+  const exportStateJson = () => JSON.stringify({ ...state, session: null }, null, 2);
 
   const importStateJson = (raw: string): { ok: boolean; error?: string } => {
     try {
@@ -2547,7 +2609,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       ) {
         return { ok: false, error: "Invalid FETA LMS backup file structure." };
       }
-      setState((prev) => normalizeState(parsed, prev));
+      setState((prev) => ({ ...normalizeState(parsed, prev), session: prev.session }));
       return { ok: true };
     } catch {
       return { ok: false, error: "Could not parse JSON backup file." };
@@ -2556,19 +2618,32 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = () => {
     localStorage.removeItem(STORAGE_KEY);
-    setState(defaultState);
+    setState((prev) => ({ ...defaultState, session: prev.session }));
   };
+
+  const role: UserRole | "guest" = !currentUser ? "guest" : currentUser.role === "student" ? "student" : "admin";
+  const activeProgress = getStudentProgress(activeStudent._id);
 
   return (
     <LMSContext.Provider
       value={{
         ...state,
+        ...authActions,
+        ...learningActions,
+        ...adminActions,
+        role,
+        currentUser,
+        activeProgress,
+        getStudentProgress,
+        getStudentBatch,
+        getStudentBatchIds,
+        getBatchStudents,
+        getStudentRefunds,
+        getPracticalDueDate,
         // Students never see draft lessons; the admin panel sees everything.
-        lessons: state.role === "student" ? studentLessons : state.lessons,
+        lessons: role === "student" ? studentLessons : state.lessons,
         hydrated,
         activeStudent,
-        setRole,
-        setActiveStudentId,
         registerStudent,
         setAttendanceStatus,
         markAllPresent,
@@ -2578,9 +2653,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         updateCategory,
         deleteCategory,
         moveCategory,
-        saveLessonProgress,
         activeFaculty,
-        setAdminViewerId,
         addFaculty,
         updateFaculty,
         deleteFaculty,
@@ -2594,9 +2667,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         logFeeReminder,
         addStudentNote,
         getStudentRiskFlags,
-        toggleLessonBookmark,
-        saveLessonNote,
-        markNotificationsRead,
         joinLiveSession,
         leaveLiveSession,
         finalizeLiveSession,
@@ -2640,8 +2710,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         updateStudent,
         deleteStudent,
         updateModuleRule,
-        toggleStudentModuleOverride,
-        markStepComplete,
         isModuleUnlockedForStudent,
         getQuizAccess,
         resetQuizAttempts,
@@ -2651,7 +2719,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         resubmitPractical,
         updateBatchHolidays,
         updateStudentProfile,
-        togglePortfolioItem,
         issueCertificate,
         gradeAssessment,
         addGuestLecture,
@@ -2668,7 +2735,6 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         updateReel,
         deleteReel,
         toggleReelPublish,
-        updateHeroConfig,
         addFaq,
         updateFaq,
         deleteFaq,

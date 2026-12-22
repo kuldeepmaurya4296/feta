@@ -12,6 +12,10 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
+import { LoadState } from "@/components/shared/LoadState";
+import { useServiceData } from "@/hooks/useServiceData";
+import { useServices } from "@/services";
+import type { QuizReview, StudentQuizAccess } from "@/services/learning";
 import type { CourseModule } from "@/data";
 import { cn } from "@/lib/utils";
 
@@ -41,14 +45,17 @@ function QuizNotice({
 function QuizGuard() {
   const params = useParams<{ moduleId: string }>();
   const router = useRouter();
-  const { modules, activeStudent, isStudentEnrolledInCourse } = useLMS();
+  const { modules, activeStudent, isStudentEnrolledInCourse, hydrated } = useLMS();
   const mod = modules.find((m) => m._id === params.moduleId);
   const enrolled = mod ? isStudentEnrolledInCourse(activeStudent._id, mod.courseId) : false;
 
   // Quizzes belong to bought courses only; others go to the in-panel preview.
+  // The page is mounted (hidden) while saved data loads: decide only once the student is known.
   useEffect(() => {
-    if (mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
-  }, [mod, enrolled, router]);
+    if (hydrated && mod && !enrolled) router.replace(`/student/explore/${mod.courseId}`);
+  }, [hydrated, mod, enrolled, router]);
+
+  if (!hydrated) return null;
 
   if (!mod) {
     return (
@@ -64,10 +71,30 @@ function QuizGuard() {
 }
 
 function QuizArena({ mod }: { mod: CourseModule }) {
+  const { learning } = useServices();
+  const loaded = useServiceData(() => learning.getQuiz(mod._id), mod._id);
+  if (!loaded.data) return <LoadState loading={loaded.loading} error={loaded.error} onRetry={loaded.reload} label="Loading quiz…" />;
+  return <QuizRunner mod={mod} access={loaded.data.access} savedReview={loaded.data.review} reload={loaded.reload} />;
+}
+
+/** The quiz as the student gets it: questions without answers, graded by the service. */
+function QuizRunner({
+  mod,
+  access,
+  savedReview,
+  reload,
+}: {
+  mod: CourseModule;
+  access: StudentQuizAccess;
+  savedReview?: QuizReview;
+  reload: () => void;
+}) {
   const router = useRouter();
-  const { activeStudent, submitQuizAttempt, getQuizAccess } = useLMS();
-  const access = getQuizAccess(activeStudent._id, mod._id);
+  const { activeStudent } = useLMS();
+  const { learning } = useServices();
   const quiz = access.quiz;
+  const [submitting, setSubmitting] = useState(false);
+  const [review, setReview] = useState<QuizReview | undefined>(undefined);
 
   const [confirmQuizOpen, setConfirmQuizOpen] = useState(false);
   // The clock runs only after the student presses Start.
@@ -92,14 +119,21 @@ function QuizArena({ mod }: { mod: CourseModule }) {
     setStarted(true);
   };
 
-  const handleFinish = () => {
-    if (!quiz) return;
-    const { attempt, unlockedNextModule } = submitQuizAttempt(activeStudent._id, quiz._id, answers);
+  const handleFinish = async () => {
+    if (!quiz || submitting) return;
+    setSubmitting(true);
+    // Unanswered questions are sent as -1 (counted wrong).
+    const sent = quiz.questions.map((_, i) => answers[i] ?? -1);
+    const res = await learning.submitQuiz({ moduleId: mod._id, answers: sent });
+    setSubmitting(false);
     setStarted(false);
-    if (!attempt) {
-      toast.error("This quiz can't be submitted right now.");
+    if (!res.ok) {
+      toast.error(res.error.message);
       return;
     }
+    const { attempt, unlockedNextModule } = res.data;
+    setReview(res.data.review);
+    reload();
     setResult({
       passed: attempt.passed,
       percentage: attempt.percentage,
@@ -220,8 +254,10 @@ function QuizArena({ mod }: { mod: CourseModule }) {
     );
   }
 
-  // Answers stay hidden while the student can still retry a failed quiz.
-  const showAnswers = Boolean(result?.passed || access.passed || !access.allowed);
+  // Answers stay hidden while the student can still retry a failed quiz (the service sends none until then).
+  const answerKey = review ?? savedReview;
+  const showAnswers = Boolean(answerKey);
+  const keyFor = (questionId: string) => answerKey?.find((k) => k._id === questionId);
   const question = quiz.questions[step];
   const progressPct = Math.round(((step + 1) / quiz.questions.length) * 100);
 
@@ -289,6 +325,7 @@ function QuizArena({ mod }: { mod: CourseModule }) {
                       <button
                         key={idx}
                         type="button"
+                        aria-pressed={selected}
                         onClick={() => selectOption(idx)}
                         className={cn(
                           "w-full flex items-center justify-between rounded-2xl border p-4 text-left text-sm font-medium transition-all cursor-pointer",
@@ -360,14 +397,17 @@ function QuizArena({ mod }: { mod: CourseModule }) {
                 )}
                 {quiz.questions.map((q, idx) => {
                   const chosen = answers[idx];
-                  const isRight = chosen === q.correctIndex;
+                  const key = keyFor(q._id);
+                  const isRight = key ? chosen === key.correctIndex : undefined;
                   return (
                     <div
                       key={q._id}
                       className={`rounded-xl border p-3.5 text-xs ${
-                        isRight
-                          ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/30"
-                          : "border-rose-200 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/30"
+                        isRight === undefined
+                          ? "border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40"
+                          : isRight
+                            ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+                            : "border-rose-200 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/30"
                       }`}
                     >
                       <p className="font-bold text-slate-900 dark:text-white">
@@ -375,19 +415,23 @@ function QuizArena({ mod }: { mod: CourseModule }) {
                       </p>
                       <p className="mt-1">
                         Your answer:{" "}
-                        <span className={isRight ? "font-bold text-emerald-700" : "font-bold text-rose-600"}>
+                        <span
+                          className={
+                            isRight === undefined ? "font-bold" : isRight ? "font-bold text-emerald-700" : "font-bold text-rose-600"
+                          }
+                        >
                           {q.options[chosen] ?? "Skipped"}
                         </span>
-                        {!isRight && showAnswers && (
+                        {key && !isRight && (
                           <>
                             {" "}· Correct:{" "}
                             <span className="font-bold text-emerald-700">
-                              {q.options[q.correctIndex]}
+                              {q.options[key.correctIndex]}
                             </span>
                           </>
                         )}
                       </p>
-                      {showAnswers && <p className="mt-1 text-slate-500 dark:text-slate-400">{q.explanation}</p>}
+                      {key?.explanation && <p className="mt-1 text-slate-500 dark:text-slate-400">{key.explanation}</p>}
                     </div>
                   );
                 })}
@@ -421,7 +465,7 @@ function QuizArena({ mod }: { mod: CourseModule }) {
             : undefined
         }
         ctaLabel="Continue Learning"
-        onCtaClick={() => router.push(`/student/learn/${quiz.courseId}`)}
+        onCtaClick={() => router.push(`/student/learn/${mod.courseId}`)}
       />
       <ConfirmDialog
         open={confirmQuizOpen}

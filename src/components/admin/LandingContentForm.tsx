@@ -44,11 +44,6 @@ export function LandingContentForm() {
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    const options = clean(f.demoQuiz.options);
-    if (options.length < 2) return toast.error("The demo quiz needs at least two answers.");
-    // Blank lines are dropped, so point at the same answer in the cleaned list.
-    const correctText = f.demoQuiz.options[f.demoQuiz.correctIndex]?.trim() ?? "";
-    const correctIndex = Math.max(0, options.indexOf(correctText));
     updateLanding({
       ...f,
       methodology: {
@@ -57,8 +52,6 @@ export function LandingContentForm() {
           .filter((p) => p.label.trim() || p.title.trim())
           .map((p) => ({ ...p, points: clean(p.points) })),
       },
-      demoQuiz: { ...f.demoQuiz, options, correctIndex },
-      portals: { ...f.portals, studentPoints: clean(f.portals.studentPoints), adminPoints: clean(f.portals.adminPoints) },
       features: { ...f.features, items: f.features.items.filter((i) => i.title.trim()) },
       banner: { ...f.banner, points: clean(f.banner.points) },
       navLinks: f.navLinks.filter((l) => l.label.trim() && safeUrl(l.href, { allowRelative: true })),
@@ -143,55 +136,6 @@ export function LandingContentForm() {
           >
             <Plus className="h-3.5 w-3.5" /> Add pillar
           </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Unlock demo quiz &amp; portal preview</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <Field label="Demo badge" value={f.demoQuiz.badge} onChange={(v) => set("demoQuiz", { ...f.demoQuiz, badge: v })} />
-          <Field label="Demo heading" value={f.demoQuiz.title} onChange={(v) => set("demoQuiz", { ...f.demoQuiz, title: v })} />
-          <div className="sm:col-span-2">
-            <Field label="Question" value={f.demoQuiz.question} onChange={(v) => set("demoQuiz", { ...f.demoQuiz, question: v })} />
-          </div>
-          <LinesField label="Answers" value={f.demoQuiz.options} onChange={(v) => set("demoQuiz", { ...f.demoQuiz, options: v })} />
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-semibold">Correct answer</label>
-              <Select aria-label="Correct answer"
-                value={f.demoQuiz.correctIndex}
-                onChange={(e) => set("demoQuiz", { ...f.demoQuiz, correctIndex: Number(e.target.value) })}
-              >
-                {f.demoQuiz.options.map((o, i) =>
-                  o.trim() ? (
-                    <option key={i} value={i}>
-                      {o}
-                    </option>
-                  ) : null
-                )}
-              </Select>
-            </div>
-            <Field
-              label="Module it unlocks"
-              value={f.demoQuiz.moduleName}
-              onChange={(v) => set("demoQuiz", { ...f.demoQuiz, moduleName: v })}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <Field label="Portal preview label" value={f.portals.label} onChange={(v) => set("portals", { ...f.portals, label: v })} />
-          </div>
-          <div className="space-y-3">
-            <Field label="Student heading" value={f.portals.studentTitle} onChange={(v) => set("portals", { ...f.portals, studentTitle: v })} />
-            <LinesField label="Student points" value={f.portals.studentPoints} onChange={(v) => set("portals", { ...f.portals, studentPoints: v })} />
-            <Field label="Student button" value={f.portals.studentCta} onChange={(v) => set("portals", { ...f.portals, studentCta: v })} />
-          </div>
-          <div className="space-y-3">
-            <Field label="Admin heading" value={f.portals.adminTitle} onChange={(v) => set("portals", { ...f.portals, adminTitle: v })} />
-            <LinesField label="Admin points" value={f.portals.adminPoints} onChange={(v) => set("portals", { ...f.portals, adminPoints: v })} />
-            <Field label="Admin button" value={f.portals.adminCta} onChange={(v) => set("portals", { ...f.portals, adminCta: v })} />
-          </div>
         </CardContent>
       </Card>
 

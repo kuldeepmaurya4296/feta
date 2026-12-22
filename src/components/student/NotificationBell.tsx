@@ -30,6 +30,7 @@ function useStudentNotifications(): StudentNotification[] {
     getStudentCourseIds,
     getCourseFeeSummary,
     getCertificateStatus,
+    getStudentBatchIds,
   } = useLMS();
   const myCourseIds = getStudentCourseIds(activeStudent._id);
   const title = (id: string) => courses.find((c) => c._id === id)?.title ?? "your course";
@@ -37,7 +38,7 @@ function useStudentNotifications(): StudentNotification[] {
   const list: StudentNotification[] = [];
 
   announcements
-    .filter((a) => a.batchId === "all" || a.batchId === activeStudent.batchId)
+    .filter((a) => a.batchId === "all" || getStudentBatchIds(activeStudent._id).includes(a.batchId))
     .forEach((a) =>
       list.push({ id: `ann:${a._id}`, icon: Megaphone, title: a.title, body: a.message, href: "/student", at: a.createdAt })
     );
@@ -77,7 +78,7 @@ function useStudentNotifications(): StudentNotification[] {
   });
 
   liveSessions
-    .filter((s) => myCourseIds.includes(s.courseId) && s.batchId === activeStudent.batchId)
+    .filter((s) => myCourseIds.includes(s.courseId) && getStudentBatchIds(activeStudent._id).includes(s.batchId))
     .filter((s) => {
       const st = liveSessionState(s, now);
       return st === "live" || st === "joinable" || (st === "upcoming" && new Date(s.startAt).getTime() - now.getTime() < 24 * 3600_000);
@@ -124,10 +125,10 @@ function useStudentNotifications(): StudentNotification[] {
 }
 
 export function NotificationBell() {
-  const { activeStudent, markNotificationsRead } = useLMS();
+  const { markNotificationsRead, activeProgress } = useLMS();
   const items = useStudentNotifications();
   const [open, setOpen] = useState(false);
-  const read = new Set(activeStudent.readNotificationIds ?? []);
+  const read = new Set(activeProgress.readNotificationIds ?? []);
   const unread = items.filter((n) => !read.has(n.id));
 
   return (
@@ -157,7 +158,7 @@ export function NotificationBell() {
               {unread.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => markNotificationsRead(activeStudent._id, unread.map((n) => n.id))}
+                  onClick={() => markNotificationsRead(unread.map((n) => n.id))}
                   className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
                 >
                   Mark all read
@@ -174,7 +175,7 @@ export function NotificationBell() {
                     <Link
                       href={n.href}
                       onClick={() => {
-                        markNotificationsRead(activeStudent._id, [n.id]);
+                        markNotificationsRead([n.id]);
                         setOpen(false);
                       }}
                       className={cn(

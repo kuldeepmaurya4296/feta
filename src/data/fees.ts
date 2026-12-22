@@ -1,4 +1,4 @@
-import { FeePayment } from "./types";
+import { FeePayment, Refund } from "./types";
 
 export const initialFees: FeePayment[] = [
   {
@@ -169,11 +169,11 @@ export const initialFees: FeePayment[] = [
     enrollmentId: "enr_02",
     category: "installment",
     channel: "online",
-    status: "refunded",
+    status: "success",
     amount: 2000,
     mode: "UPI",
-    referenceId: "UPI-RFND-44120",
-    note: "Duplicate UPI payment — refunded to source",
+    referenceId: "UPI-44120",
+    note: "Duplicate UPI payment (refunded, see FETA-RFD-101)",
     paidAt: "2026-11-20",
     createdAt: "2026-11-20T09:00:00Z",
   },
@@ -208,5 +208,23 @@ export const initialFees: FeePayment[] = [
     note: "Online full payment — waiting for bank confirmation",
     paidAt: "2026-12-10",
     createdAt: "2026-12-10T17:45:00Z",
+  },
+];
+
+/** Money paid back. Each refund points at the payment it reverses. */
+export const initialRefunds: Refund[] = [
+  {
+    _id: "rfd_01",
+    refundNo: "FETA-RFD-101",
+    paymentId: "fee_11",
+    studentId: "stu_02",
+    courseId: "course_03_expert",
+    amount: 2000,
+    mode: "UPI",
+    reason: "Duplicate UPI payment — refunded to source",
+    referenceId: "UPI-RFND-44120",
+    refundedAt: "2026-11-21",
+    by: "FETA Admin",
+    createdAt: "2026-11-21T10:00:00Z",
   },
 ];

@@ -13,7 +13,8 @@ import { TrainersRow } from "@/components/shared/TrainersRow";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { formatINR, safeUrl } from "@/lib/utils";
-import { COUPONS, UnlockRule, formatDayRange } from "@/data";
+import { UnlockRule, formatDayRange, isOfflineCourse } from "@/data";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 const UNLOCK_LABEL: Record<UnlockRule, string> = {
   open: "Open Access",
@@ -35,12 +36,16 @@ function CourseDetailContent() {
     hydrated,
     getSyllabus,
     getModuleCurriculum,
+    coupons,
+    checkCoupon,
   } = useLMS();
+  const categoryOf = useCategoryName();
 
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<string | null>(null);
 
   const found = courses.find((c) => c._id === params.id || c.slug === params.id);
+  const suggestedCoupon = found ? coupons.find((c) => checkCoupon(c.code, found._id).ok) : undefined;
   // Courses added in Course Studio live in saved browser data: wait for it before giving up.
   if (!found && !hydrated) {
     return (
@@ -79,7 +84,7 @@ function CourseDetailContent() {
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8 space-y-8">
             <div>
-              <Badge>{course.category} · {course.duration}</Badge>
+              <Badge>{categoryOf(course)} · {course.duration}</Badge>
               <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
                 {course.title}
               </h1>
@@ -257,11 +262,11 @@ function CourseDetailContent() {
                   {syllabus.supportDays > 0 && ` + ${syllabus.supportDays} Extended Support`}
                 </p>
               )}
-              {course.deliveryMode === "online" ? (
+              {!isOfflineCourse(course) ? (
                 // Coupons are applied in the signed-in checkout.
-                role === "student" && !isEnrolled && COUPONS[0] && course.offerPrice > 0 && (
+                role === "student" && !isEnrolled && suggestedCoupon && course.offerPrice > 0 && (
                   <p className="mt-1 text-xs font-semibold text-emerald-600">
-                    Use coupon code {COUPONS[0].code} for extra {COUPONS[0].percent}% off!
+                    Use coupon code {suggestedCoupon.code} for extra {suggestedCoupon.percent}% off!
                   </p>
                 )
               ) : (
@@ -297,12 +302,12 @@ function CourseDetailContent() {
                   >
                     Go to Course Workspace
                   </Link>
-                ) : course.deliveryMode === "offline" || role !== "student" ? (
+                ) : isOfflineCourse(course) || role !== "student" ? (
                   <Link
                     href={`/register?program=${course._id}`}
                     className={`${buttonVariants({ size: "lg" })} w-full`}
                   >
-                    {course.deliveryMode === "offline" ? "Register with ₹0 Fee" : "Enroll & Buy Now"}
+                    {isOfflineCourse(course) ? "Register with ₹0 Fee" : "Enroll & Buy Now"}
                   </Link>
                 ) : (
                   <Button

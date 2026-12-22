@@ -29,9 +29,11 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
-import { coursesWaitingForBatch, Enquiry, FORMAT_LABEL, getCourseFormat, paymentStatus } from "@/data";
+import { useServices } from "@/services";
+import { coursesWaitingForBatch, FORMAT_LABEL, getCourseFormat, paymentStatus } from "@/data";
 import { formatDate, formatINR, safeUrl, plural } from "@/lib/utils";
 import { validateUrl } from "@/lib/validation";
+import { can } from "@/lib/permissions";
 import { toast } from "sonner";
 
 export default function AdminDashboardPage() {
@@ -47,13 +49,14 @@ export default function AdminDashboardPage() {
     getStudentCourseIds,
     getStudentFeeSummary,
     getStudentAttendanceRate,
-    reviewSubmission,
     addAnnouncement,
     enquiries,
-    updateEnquiry,
-    deleteEnquiry,
+    currentUser,
     academy,
+    getStudentBatchIds,
+    enrollments,
   } = useLMS();
+  const { learning } = useServices();
   const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: the dashboard covers only this trainer's batches and their students.
@@ -61,13 +64,16 @@ export default function AdminDashboardPage() {
     ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
     : allBatches;
   const batchIdSet = new Set(batches.map((b) => b._id));
-  const students = activeFaculty ? allStudents.filter((s) => batchIdSet.has(s.batchId)) : allStudents;
+  const students = activeFaculty ? allStudents.filter((s) => getStudentBatchIds(s._id).some((id) => batchIdSet.has(id))) : allStudents;
   const studentIdSet = new Set(students.map((s) => s._id));
   const submissions = activeFaculty ? allSubmissions.filter((s) => studentIdSet.has(s.studentId)) : allSubmissions;
   // The card shows what still needs a review; the full list is in the review queue.
   const pendingSubmissions = submissions.filter((s) => s.status === "pending");
   const publishedCourses = courses.filter((c) => c.published);
   const newEnquiries = enquiries.filter((e) => e.status === "new").length;
+  const openEnquiries = enquiries
+    .filter((e) => e.status === "new" || e.status === "contacted")
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   const [annOpen, setAnnOpen] = useState(false);
   // Trainers post to their own batches; academy-wide notices come from FETA Admin.
@@ -136,7 +142,7 @@ export default function AdminDashboardPage() {
     : students
         .map((s) => {
           const ids = getStudentCourseIds(s._id);
-          return { student: s, courses: coursesWaitingForBatch(s, courses.filter((c) => ids.includes(c._id)), batches) };
+          return { student: s, courses: coursesWaitingForBatch(s, courses.filter((c) => ids.includes(c._id)), enrollments) };
         })
         .filter((x) => x.courses.length > 0);
   const totalPending = dueStudents.reduce((sum, d) => sum + d.due, 0);
@@ -177,25 +183,26 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              {activeFaculty ? `Hello, ${activeFaculty.name.split(" ")[0]}` : "FETA Admin Dashboard"}
+              {activeFaculty ? `Hello, ${activeFaculty.name.split(" ")[0]}` : currentUser?.role === "front_desk" ? "Front Desk" : "FETA Admin Dashboard"}
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {activeFaculty
                 ? "Your batches, students, daily attendance and practical reviews."
-                : "Manage students, fees, daily attendance, courses & module unlocks."}
+                : currentUser?.role === "front_desk"
+                  ? "Admissions, enquiries and fee collection."
+                  : "Manage students, fees, daily attendance, courses & module unlocks."}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setAnnOpen(true)}>
-              <Megaphone className="h-4 w-4 text-teal-600" /> Post Notice / Live Link
-            </Button>
-            <Link
-              href="/admin/attendance"
-              className={buttonVariants()}
-            >
-              <CalendarCheck className="h-4 w-4" /> Mark Attendance
-            </Link>
-          </div>
+          {can(currentUser?.role, "attendance.mark") && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => setAnnOpen(true)}>
+                <Megaphone className="h-4 w-4 text-teal-600" /> Post Notice / Live Link
+              </Button>
+              <Link href="/admin/attendance" className={buttonVariants()}>
+                <CalendarCheck className="h-4 w-4" /> Mark Attendance
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* KPI Cards */}
@@ -352,12 +359,11 @@ export default function AdminDashboardPage() {
           <Card className="lg:col-span-6">
             <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle>Practical Submissions &amp; Latest Notice</CardTitle>
-              <Link
-                href="/admin/practicals"
-                className={buttonVariants({ size: "sm", variant: "outline" })}
-              >
-                Review Queue
-              </Link>
+              {can(currentUser?.role, "practicals.review") && (
+                <Link href="/admin/practicals" className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Review Queue
+                </Link>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               {pendingSubmissions.length === 0 && (
@@ -467,60 +473,31 @@ export default function AdminDashboardPage() {
             </Card>
           )}
 
-          {!activeFaculty && (
+          {can(currentUser?.role, "enquiries.manage") && (
             <Card className="lg:col-span-12">
-              <CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between gap-3">
                 <CardTitle className="flex items-center gap-2">
                   <Mail className="h-4 w-4 text-teal-600" /> Website Enquiries ({newEnquiries} new)
                 </CardTitle>
+                <Link href="/admin/enquiries" className="text-xs font-semibold text-teal-600 hover:underline">
+                  Open enquiries →
+                </Link>
               </CardHeader>
               <CardContent className="space-y-2.5">
-                {enquiries.length === 0 && (
-                  <p className="text-xs text-slate-500">Messages from the Contact page appear here.</p>
+                {openEnquiries.length === 0 && (
+                  <p className="text-xs text-slate-500">No open enquiries. Messages from the Contact page appear here.</p>
                 )}
-                {enquiries.map((enq) => (
-                  <div
+                {openEnquiries.slice(0, 3).map((enq) => (
+                  <Link
                     key={enq._id}
-                    className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 p-3 text-xs dark:border-slate-800"
+                    href="/admin/enquiries"
+                    className="block rounded-xl border border-slate-200 p-3 text-xs hover:border-teal-400 dark:border-slate-800"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-bold">
-                        {enq.name} <span className="font-normal text-slate-500">· {formatDate(enq.createdAt)}</span>
-                      </p>
-                      <p className="text-slate-500">
-                        <a href={`tel:${enq.phone.replace(/[^\d+]/g, "")}`} className="font-semibold text-teal-600 hover:underline">
-                          {enq.phone}
-                        </a>
-                        {enq.email && ` · ${enq.email}`}
-                      </p>
-                      <p className="mt-1 break-words text-slate-600 dark:text-slate-300">{enq.message}</p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <Select
-                        aria-label={`Status of enquiry from ${enq.name}`}
-                        value={enq.status}
-                        onChange={(e) => updateEnquiry(enq._id, e.target.value as Enquiry["status"])}
-                        className="h-8 w-32 text-xs"
-                      >
-                        <option value="new">New</option>
-                        <option value="contacted">Contacted</option>
-                        <option value="closed">Closed</option>
-                      </Select>
-                      {enq.status === "closed" && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-rose-600"
-                          onClick={() => {
-                            deleteEnquiry(enq._id);
-                            toast.success("Enquiry deleted");
-                          }}
-                        >
-                          Delete
-                        </Button>
-                      )}
-                    </div>
-                  </div>
+                    <p className="font-bold">
+                      {enq.name} <span className="font-normal text-slate-500">· {formatDate(enq.createdAt)} · {enq.phone}</span>
+                    </p>
+                    <p className="mt-1 line-clamp-2 break-words text-slate-600 dark:text-slate-300">{enq.message}</p>
+                  </Link>
                 ))}
               </CardContent>
             </Card>
@@ -592,18 +569,19 @@ export default function AdminDashboardPage() {
             </DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!reviewTarget) return;
               if (reviewTarget.status === "needs_revision" && !reviewFeedback.trim()) {
                 toast.error("Please enter feedback explaining what needs revision.");
                 return;
               }
-              reviewSubmission(
-                reviewTarget.id,
-                reviewTarget.status,
-                reviewFeedback.trim() || "Well done!"
-              );
+              const res = await learning.reviewPractical({
+                submissionId: reviewTarget.id,
+                status: reviewTarget.status,
+                feedback: reviewFeedback.trim() || "Well done!",
+              });
+              if (!res.ok) return toast.error(res.error.message);
               toast.success(
                 reviewTarget.status === "approved"
                   ? "Submission approved!"

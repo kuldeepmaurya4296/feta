@@ -120,7 +120,6 @@ export function CurriculumStudio({
       description: m.description,
       order: nextOrder(courseModules),
       unlockRule: m.unlockRule,
-      passingScore: m.passingScore,
     });
     modLessons.forEach((l, i) => {
       const { _id, createdAt, ...rest } = l;

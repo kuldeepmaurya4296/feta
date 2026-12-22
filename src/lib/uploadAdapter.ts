@@ -59,3 +59,35 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** Largest PDF the browser demo keeps (as a Data URL). The server will store bigger files. */
+export const MAX_DOCUMENT_PDF_BYTES = 700_000;
+
+/**
+ * Uploads a document such as an ID proof or a practical file: a photo (shrunk) or a small PDF.
+ * Both are kept as Data URLs so they survive a reload, until `/api/upload` stores them on the server.
+ */
+export async function uploadDocument(file: File): Promise<UploadedMediaResult> {
+  if (file.type.startsWith("image/")) return uploadMediaAsset(file, "image");
+  if (file.type !== "application/pdf") throw new Error("Upload a photo (JPG, PNG) or a PDF.");
+  if (file.size > MAX_DOCUMENT_PDF_BYTES)
+    throw new Error(`This PDF is ${formatFileSize(file.size)}. Use one under ${formatFileSize(MAX_DOCUMENT_PDF_BYTES)}, or upload a photo of it.`);
+  return { url: await readAsDataUrl(file), fileName: file.name, sizeBytes: file.size, provider: "local-preview" };
+}
+
+/**
+ * Opens an uploaded file in a new tab. Browsers block opening `data:` URLs directly,
+ * so those are turned into a temporary blob URL first.
+ */
+export async function openUploadedFile(url: string) {
+  if (!url.startsWith("data:")) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const tab = window.open("", "_blank");
+  const blob = await (await fetch(url)).blob();
+  const blobUrl = URL.createObjectURL(blob);
+  if (tab) tab.location.href = blobUrl;
+  else window.location.assign(blobUrl);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+}

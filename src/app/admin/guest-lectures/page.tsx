@@ -28,6 +28,7 @@ export default function AdminGuestLecturesPage() {
     deleteGuestLecture,
     updateSupportTicket,
     getSyllabus,
+    getStudentBatchIds,
   } = useLMS();
 
   // Viewing as a trainer: only their batches, those batches' students and their tickets.
@@ -35,7 +36,7 @@ export default function AdminGuestLecturesPage() {
     ? allBatches.filter((b) => (b.facultyIds ?? []).includes(activeFaculty._id))
     : allBatches;
   const batchIds = new Set(batches.map((b) => b._id));
-  const students = activeFaculty ? allStudents.filter((s) => batchIds.has(s.batchId)) : allStudents;
+  const students = activeFaculty ? allStudents.filter((s) => getStudentBatchIds(s._id).some((id) => batchIds.has(id))) : allStudents;
   const studentIds = new Set(students.map((s) => s._id));
   const guestLectures = activeFaculty
     ? allGuestLectures.filter((g) => batchIds.has(g.batchId))
@@ -152,7 +153,7 @@ export default function AdminGuestLecturesPage() {
               )}
               {guestLectures.map((gl) => {
                 const batchStudents = students.filter(
-                  (s) => s.batchId === gl.batchId && (s.status === "active" || gl.attendedStudentIds.includes(s._id))
+                  (s) => getStudentBatchIds(s._id).includes(gl.batchId) && (s.status === "active" || gl.attendedStudentIds.includes(s._id))
                 );
                 return (
                   <div

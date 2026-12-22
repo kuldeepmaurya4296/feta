@@ -38,6 +38,7 @@ function ProgressContent() {
     getStudentAttendanceRate,
     getQuizAccess,
     academy,
+    activeProgress,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["course"] as const);
@@ -96,7 +97,7 @@ function ProgressContent() {
   const subs = submissions.filter((s) => s.studentId === activeStudent._id && courseMods.some((m) => m._id === s.moduleId));
   const approved = subs.filter((s) => s.status === "approved").length;
   const attRate = requiresAttendance(course) ? getStudentAttendanceRate(activeStudent._id, course._id) : undefined;
-  const streak = learningStreak(activeStudent.activityDates);
+  const streak = learningStreak(activeProgress.activityDates);
 
   // Leaderboard among everyone studying (or finished with) this course
   const board = students
@@ -114,7 +115,7 @@ function ProgressContent() {
   const myRank = board.findIndex((r) => r.student._id === activeStudent._id) + 1;
 
   // Last 28 days of activity
-  const activity = new Set(activeStudent.activityDates ?? []);
+  const activity = new Set(activeProgress.activityDates ?? []);
   const days = Array.from({ length: 28 }, (_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (27 - i));

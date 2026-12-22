@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { toISODate } from "@/data";
 import { validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
@@ -23,7 +24,8 @@ function StudentSupportKeyed() {
 }
 
 function StudentSupportContent() {
-  const { activeStudent, supportTickets, courses, lessons, getStudentCourseIds, createSupportTicket } = useLMS();
+  const { activeStudent, supportTickets, courses, lessons, getStudentCourseIds } = useLMS();
+  const { learning } = useServices();
   const searchParams = useSearchParams();
   const myCourseIds = getStudentCourseIds(activeStudent._id);
   const myCourses = courses.filter((c) => myCourseIds.includes(c._id));
@@ -289,9 +291,8 @@ function StudentSupportContent() {
         description={`Send your ${form.type === "extended_support" ? "Extended Support booking" : "doubt"} on "${form.topic}" to FETA mentors.`}
         confirmLabel="Submit Request"
         destructive={false}
-        onConfirm={() => {
-          createSupportTicket({
-            studentId: activeStudent._id,
+        onConfirm={async () => {
+          const res = await learning.createSupportTicket({
             courseId: form.courseId,
             lessonId: form.lessonId || undefined,
             type: form.type,
@@ -300,6 +301,7 @@ function StudentSupportContent() {
             preferredDate: (form.type === "extended_support" && form.preferredDate) || undefined,
           });
           setConfirmOpen(false);
+          if (!res.ok) return toast.error(res.error.message);
           setForm({ ...form, type: "doubt", lessonId: "", topic: "", message: "", preferredDate: "" });
           toast.success("Support request submitted! Mentors will respond shortly.");
         }}

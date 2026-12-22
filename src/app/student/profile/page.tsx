@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Circle, Pencil, Save, User, X } from "lucide-react";
+import { Pencil, Save, User, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Avatar } from "@/components/shared/Avatar";
 import { MediaUploader } from "@/components/shared/MediaUploader";
@@ -10,8 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { ChangePasswordCard } from "@/components/shared/ChangePasswordCard";
+import { MyDataCard } from "@/components/student/MyDataCard";
 import { useLMS } from "@/context/LMSContext";
-import { CURRENT_STATUS_OPTIONS, DEFAULT_PORTFOLIO, GENDER_OPTIONS } from "@/data";
+import { useServices } from "@/services";
+import { CURRENT_STATUS_OPTIONS, GENDER_OPTIONS } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { validateIndianPhone, validateRequired, findDuplicateStudent } from "@/lib/validation";
 import { toast } from "sonner";
@@ -37,17 +40,11 @@ function StudentProfileInner() {
   const {
     activeStudent,
     students,
-    batches,
-    getStudentCourseIds,
-    updateStudentProfile,
-    updateStudent,
-    togglePortfolioItem,
-    getSyllabus,
+    getStudentBatch,
   } = useLMS();
+  const { people } = useServices();
 
-  const batch = batches.find((b) => b._id === activeStudent.batchId);
-  const primaryCourseId = getStudentCourseIds(activeStudent._id)[0] ?? "";
-  const syllabus = getSyllabus(primaryCourseId);
+  const batch = getStudentBatch(activeStudent._id);
 
   const buildForm = () => ({
     phone: activeStudent.phone,
@@ -94,14 +91,14 @@ function StudentProfileInner() {
 
   return (
     <>
-      <div className="space-y-6">
+      <div className="max-w-4xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Avatar name={activeStudent.name} photoUrl={activeStudent.photoUrl} color={activeStudent.avatarColor} size="lg" />
             <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">My Profile &amp; Portfolio</h1>
+              <h1 className="text-2xl font-extrabold tracking-tight">My Profile</h1>
               <p className="text-sm text-slate-500">
-                Keep your contact details, career goals, and take-home portfolio checklist updated.
+                View and update your personal, education, and guardian details.
               </p>
             </div>
           </div>
@@ -110,8 +107,7 @@ function StudentProfileInner() {
           </Badge>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <Card className="lg:col-span-7">
+        <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
                 <User className="h-4 w-4 text-teal-600" /> Student Details
@@ -193,8 +189,9 @@ function StudentProfileInner() {
                       kind="image"
                       label="Profile photo (square, 400×400)"
                       value={activeStudent.photoUrl ?? ""}
-                      onChange={(url) => {
-                        updateStudent(activeStudent._id, { photoUrl: url || undefined });
+                      onChange={async (url) => {
+                        const res = await people.updateMyProfile({ photoUrl: url || undefined });
+                        if (!res.ok) return toast.error(res.error.message);
                         toast.success(url ? "Photo updated" : "Photo removed");
                       }}
                       placeholder="https://.../photo.jpg"
@@ -361,39 +358,8 @@ function StudentProfileInner() {
               )}
             </CardContent>
           </Card>
-
-          <Card className="lg:col-span-5">
-            <CardHeader>
-              <CardTitle>Take-Home Portfolio Checklist</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {(syllabus?.portfolio.length ? syllabus.portfolio : DEFAULT_PORTFOLIO).map((item) => {
-                const done = (activeStudent.portfolioCompleted || []).includes(item.title);
-                return (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={() => {
-                      togglePortfolioItem(activeStudent._id, item.title);
-                      toast.success(done ? `Unchecked "${item.title}"` : `Completed "${item.title}"`);
-                    }}
-                    className="w-full flex items-start gap-3 rounded-xl border border-slate-200 p-3.5 text-left text-xs transition-all hover:border-teal-400 cursor-pointer dark:border-slate-800"
-                  >
-                    {done ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
-                    ) : (
-                      <Circle className="h-4 w-4 shrink-0 text-slate-400 mt-0.5" />
-                    )}
-                    <div>
-                      <p className="font-bold text-slate-900 dark:text-white">{item.title}</p>
-                      <p className="text-slate-500">{item.detail}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </CardContent>
-          </Card>
-        </div>
+        <ChangePasswordCard />
+        <MyDataCard />
       </div>
 
       <ConfirmDialog
@@ -403,9 +369,10 @@ function StudentProfileInner() {
         description="Save your updated student profile, career goal, and guardian details."
         confirmLabel="Update Profile"
         destructive={false}
-        onConfirm={() => {
-          updateStudentProfile(activeStudent._id, form);
+        onConfirm={async () => {
+          const res = await people.updateMyProfile(form);
           setConfirmOpen(false);
+          if (!res.ok) return toast.error(res.error.message);
           setEditing(false);
           toast.success("Profile updated successfully!");
         }}

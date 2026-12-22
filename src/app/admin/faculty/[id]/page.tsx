@@ -31,6 +31,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
 import { useQueryState } from "@/hooks/useQueryState";
 import { getCourseFormat, seatsTaken } from "@/data";
@@ -55,12 +56,14 @@ function FacultyProfileContent() {
     attendance,
     submissions,
     lessons,
-    activeFaculty,
+    currentUser,
     getFacultyCourses,
     getFacultyBatches,
     getStudentAttendanceRate,
     setFacultyAssignments,
     academy,
+    getStudentBatchIds,
+    enrollments,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab"] as const);
@@ -90,11 +93,11 @@ function FacultyProfileContent() {
     );
   }
 
-  const isAdmin = !activeFaculty;
+  const isAdmin = can(currentUser?.role, "faculty.manage");
   const myCourses = getFacultyCourses(f._id);
   const myBatches = getFacultyBatches(f._id);
   const batchIds = new Set(myBatches.map((b) => b._id));
-  const myStudents = students.filter((s) => batchIds.has(s.batchId) && s.status === "active");
+  const myStudents = students.filter((s) => getStudentBatchIds(s._id).some((id) => batchIds.has(id)) && s.status === "active");
   const marked = attendance.filter((a) => a.markedBy === f._id);
   const reviewed = submissions.filter((s) => s.reviewedBy === f._id);
   const rates = myStudents.map((s) => getStudentAttendanceRate(s._id)).filter((r): r is number => r !== null);
@@ -324,7 +327,7 @@ function FacultyProfileContent() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{b.name}</p>
                       <p className="text-xs text-slate-500">
-                        {b.timing} · {seatsTaken(students, b._id)}/{b.capacity} students
+                        {b.timing} · {seatsTaken(students, enrollments, b._id)}/{b.capacity} students
                       </p>
                     </div>
                     <Badge variant={b.status === "active" ? "success" : "secondary"}>{b.status}</Badge>
@@ -364,7 +367,7 @@ function FacultyProfileContent() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-xs">{batches.find((b) => b._id === s.batchId)?.code}</td>
+                      <td className="px-4 py-3 text-xs">{getStudentBatchIds(s._id).filter((id) => batchIds.has(id)).map((id) => batches.find((b) => b._id === id)?.code).join(", ")}</td>
                       <td className="px-4 py-3">
                         <Badge variant={rate === null ? "secondary" : rate >= attNeed ? "success" : "warning"}>
                           {rate === null ? "—" : `${rate}%`}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles } from "lucide-react";
 import { useLMS } from "@/context/LMSContext";
-import { Course } from "@/data";
+import { Course, isOfflineCourse } from "@/data";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
 import { CheckoutModal } from "@/components/shared/CheckoutModal";
 import { CelebrationModal } from "@/components/shared/CelebrationModal";
@@ -21,6 +21,7 @@ import {
 } from "@/lib/courseFilters";
 import { Badge } from "@/components/ui/badge";
 import { formatINR } from "@/lib/utils";
+import { useCategoryName } from "@/hooks/useCategoryName";
 
 export default function CoursesCatalogPage() {
   const router = useRouter();
@@ -34,6 +35,7 @@ export default function CoursesCatalogPage() {
     activeStudent,
     role,
   } = useLMS();
+  const categoryOf = useCategoryName();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [format, setFormat] = useState("");
@@ -140,7 +142,7 @@ export default function CoursesCatalogPage() {
                       </span>
                     </div>
                     <p className="relative z-10 text-xs font-bold uppercase tracking-wider text-teal-200">
-                      {course.category} · {course.level}
+                      {categoryOf(course)} · {course.level}
                     </p>
                   </div>
 
@@ -185,12 +187,12 @@ export default function CoursesCatalogPage() {
                     >
                       Open Course
                     </Link>
-                  ) : course.deliveryMode === "offline" || role !== "student" ? (
+                  ) : isOfflineCourse(course) || role !== "student" ? (
                     <Link
                       href={`/register?program=${course._id}`}
                       className={`${buttonVariants()} flex-1`}
                     >
-                      {course.deliveryMode === "offline" ? "Register (₹0 Fee)" : "Buy Now"}
+                      {isOfflineCourse(course) ? "Register (₹0 Fee)" : "Buy Now"}
                     </Link>
                   ) : (
                     <Button

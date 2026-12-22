@@ -15,7 +15,7 @@ export const initialAcademy: AcademySettings = {
   signatoryTitle: "Founder, Fakhri IT Services & FETA",
 };
 
-export const initialHeroConfig: HeroConfig = {
+const initialHeroConfig: HeroConfig = {
   badgeText: "Fakhri e-Commerce Training Academy",
   headlinePrefix: "Launch Your Career in",
   headlineHighlight1: "eCommerce",
@@ -155,6 +155,7 @@ export const initialRoadmap: RoadmapStep[] = [
 ];
 
 export const initialLanding: LandingContent = {
+  hero: initialHeroConfig,
   heroPrimaryCta: "Register Now (₹0 Fee)",
   heroSecondaryCta: "Launch Student LMS",
   programsBadge: "{count} Official {academy} Programs",
@@ -201,35 +202,6 @@ export const initialLanding: LandingContent = {
         ],
       },
     ],
-  },
-  demoQuiz: {
-    badge: "Try Live Unlock Demo",
-    title: "Answer 1 Quick Question to Unlock Module 2",
-    question: "What is the structure of FETA's 90-Day Flagship Expert Program?",
-    options: [
-      "100% Theory Lectures Only",
-      "24 Theory + 58 Practical + 8 Extended Support Days",
-      "10 Days Self-Study",
-    ],
-    correctIndex: 1,
-    moduleName: "Module 2: Canva Designing with AI",
-  },
-  portals: {
-    label: "Dual-Portal Experience",
-    studentTitle: "Student Portal: Sequential & Guided",
-    studentPoints: [
-      "Dynamic Sub-Sidebar (Pre-Quiz, Video, PDF, Notes, Practical)",
-      "Timed Quiz Arena with Answer Explanations & Confetti",
-      "Pay-Later Fee Portal, Official Receipts & Printable Certificate",
-    ],
-    studentCta: "Explore Student Portal",
-    adminTitle: "Admin Studio: Complete Academy Control",
-    adminPoints: [
-      "360° Student Profiles, Batch Content Manager & CSV Exports",
-      "One-Click Attendance Toggles & Pending Dues Collection",
-      "Course Studio: Offline/Online Modes, Quiz Builder & Lock Rules",
-    ],
-    adminCta: "Open Admin Panel",
   },
   features: {
     badge: "Industry-Level LMS",

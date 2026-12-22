@@ -56,6 +56,11 @@ export function findCategory(
   return categories.find((c) => c._id === course.categoryId);
 }
 
+/** The course's category name, or "" when it has none. */
+export function categoryName(course: Pick<Course, "categoryId">, categories: CourseCategory[]): string {
+  return findCategory(course, categories)?.name ?? "";
+}
+
 /** Published categories ordered by admin order, with how many courses use each. */
 export function categoriesWithCounts(categories: CourseCategory[], courses: Course[]) {
   return [...categories]
@@ -93,7 +98,6 @@ export function matchesCourseFilters(
     const haystack = [
       course.title,
       course.subtitle,
-      course.category,
       findCategory(course, categories)?.name ?? "",
       ...(course.tags ?? []),
     ]

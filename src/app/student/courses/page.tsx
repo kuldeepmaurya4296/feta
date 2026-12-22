@@ -58,6 +58,7 @@ function MyCoursesContent() {
     studentHasAttendance,
     isModuleUnlockedForStudent,
     academy,
+    activeProgress,
   } = useLMS();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
@@ -81,7 +82,7 @@ function MyCoursesContent() {
             .filter(
               (l) =>
                 l.courseId === course._id &&
-                !activeStudent.completedLessonIds.includes(l._id) &&
+                !activeProgress.completedLessonIds.includes(l._id) &&
                 isModuleUnlockedForStudent(l.moduleId, activeStudent._id).unlocked
             )
             .sort((a, b) => a.dayNumber - b.dayNumber || a.order - b.order)[0];

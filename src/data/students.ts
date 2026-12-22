@@ -1,12 +1,27 @@
 import { initialLessons } from "./lessons";
-import { Student } from "./types";
+import { getLessonSteps } from "@/lib/utils";
+import type {
+  ActivityDay,
+  Bookmark,
+  LessonNote,
+  LessonProgressDoc,
+  ModuleOverride,
+  Student,
+  StudentProgress,
+} from "./types";
+
+/**
+ * Seed students are written with their progress inline, which is easy to read and edit.
+ * The exports below split them into the collections the store and the database use.
+ */
+type SeedStudent = Student & Partial<StudentProgress> & { batchId?: string };
 
 /** Ananya finished the whole Jul 2026 Expert batch. */
 const EXPERT_LESSON_IDS = initialLessons
   .filter((l) => l.courseId === "course_03_expert")
   .map((l) => l._id);
 
-export const initialStudents: Student[] = [
+const seedStudents: SeedStudent[] = [
   {
     _id: "stu_01",
     rollNo: "FETA-2026-001",
@@ -17,7 +32,6 @@ export const initialStudents: Student[] = [
     education: "B.Com Final Year",
     batchId: "batch_feta_01",
     status: "active",
-    totalFee: 19500,
     joinedAt: "2026-11-18",
     completedLessonIds: ["les_c3_1"],
     completedStepIds: [
@@ -52,7 +66,6 @@ export const initialStudents: Student[] = [
     education: "BBA Marketing",
     batchId: "batch_feta_01",
     status: "active",
-    totalFee: 19500,
     joinedAt: "2026-11-18",
     completedLessonIds: ["les_c3_1", "les_c3_2"],
     completedStepIds: [],
@@ -71,7 +84,6 @@ export const initialStudents: Student[] = [
     education: "BCA Graduate",
     batchId: "batch_feta_02",
     status: "active",
-    totalFee: 17500,
     joinedAt: "2026-11-19",
     completedLessonIds: ["les_c2_1"],
     completedStepIds: [],
@@ -90,7 +102,6 @@ export const initialStudents: Student[] = [
     education: "MBA Student",
     batchId: "batch_feta_02",
     status: "active",
-    totalFee: 17500,
     joinedAt: "2026-12-01",
     completedLessonIds: ["les_c2_1", "les_c2_2"],
     completedStepIds: [],
@@ -109,13 +120,11 @@ export const initialStudents: Student[] = [
     education: "Small Business Owner",
     batchId: "batch_feta_03",
     status: "active",
-    totalFee: 14500,
     joinedAt: "2026-12-01",
     completedLessonIds: ["les_c1_1"],
     completedStepIds: [],
     unlockedModuleOverrides: [],
     lockedModuleOverrides: [],
-    portfolioCompleted: ["Amazon Listings"],
     avatarColor: "bg-teal-700",
     createdAt: "2026-12-01T16:10:00Z",
   },
@@ -129,7 +138,6 @@ export const initialStudents: Student[] = [
     education: "B.Tech CS",
     batchId: "batch_feta_00",
     status: "completed",
-    totalFee: 19500,
     joinedAt: "2026-07-15",
     completedLessonIds: EXPERT_LESSON_IDS,
     completedStepIds: [],
@@ -150,7 +158,6 @@ export const initialStudents: Student[] = [
     careerGoal: "Launch an Amazon & D2C Store",
     batchId: "batch_feta_03",
     status: "active",
-    totalFee: 14500,
     joinedAt: "2026-12-06",
     completedLessonIds: [],
     completedStepIds: [],
@@ -172,7 +179,6 @@ export const initialStudents: Student[] = [
     // Recorded-only student: no batch, no classroom, no attendance.
     batchId: "",
     status: "active",
-    totalFee: 12999,
     joinedAt: "2026-11-25",
     completedLessonIds: [
       "les_c3o_1",
@@ -211,7 +217,6 @@ export const initialStudents: Student[] = [
     careerGoal: "Become an Amazon account manager",
     batchId: "batch_feta_live_01",
     status: "active",
-    totalFee: 15999,
     joinedAt: "2026-12-04",
     completedLessonIds: ["les_course_02_professional_live_d1"],
     completedStepIds: [],
@@ -222,3 +227,98 @@ export const initialStudents: Student[] = [
     createdAt: "2026-12-04T11:00:00Z",
   },
 ];
+
+const PROGRESS_KEYS = [
+  "batchId",
+  "completedLessonIds",
+  "completedStepIds",
+  "lessonProgress",
+  "bookmarkedLessonIds",
+  "lessonNotes",
+  "readNotificationIds",
+  "activityDates",
+  "unlockedModuleOverrides",
+  "lockedModuleOverrides",
+] as const;
+
+export const initialStudents: Student[] = seedStudents.map((seed) => {
+  const student: Record<string, unknown> = { ...seed };
+  PROGRESS_KEYS.forEach((key) => delete student[key]);
+  return student as unknown as Student;
+});
+
+/** Batch each seed student attends; enrollments.ts copies it onto the matching enrolment. */
+export const seedStudentBatch: Record<string, string> = Object.fromEntries(
+  seedStudents.filter((s) => s.batchId).map((s) => [s._id, s.batchId!])
+);
+
+const lessonById = new Map(initialLessons.map((l) => [l._id, l]));
+
+export const initialLessonProgress: LessonProgressDoc[] = seedStudents.flatMap((s) => {
+  const lessonIds = new Set([
+    ...(s.completedLessonIds ?? []),
+    ...(s.completedStepIds ?? []).map((k) => k.split(":")[0]),
+    ...Object.keys(s.lessonProgress ?? {}),
+  ]);
+  return [...lessonIds].map((lessonId) => {
+    const resume = s.lessonProgress?.[lessonId];
+    const completed = (s.completedLessonIds ?? []).includes(lessonId);
+    const lesson = lessonById.get(lessonId);
+    const steps = completed && lesson
+      ? getLessonSteps(lesson).map((step) => step.type)
+      : (s.completedStepIds ?? []).filter((k) => k.startsWith(`${lessonId}:`)).map((k) => k.split(":")[1] as LessonProgressDoc["completedSteps"][number]);
+    return {
+      _id: `lp_${s._id}_${lessonId}`,
+      studentId: s._id,
+      lessonId,
+      step: resume?.step,
+      watchedPercent: resume?.watchedPercent ?? (completed ? 100 : 0),
+      positionSec: resume?.positionSec,
+      completedSteps: steps,
+      completedAt: completed ? resume?.updatedAt ?? s.createdAt : undefined,
+      updatedAt: resume?.updatedAt ?? s.createdAt,
+    };
+  });
+});
+
+export const initialBookmarks: Bookmark[] = seedStudents.flatMap((s) =>
+  (s.bookmarkedLessonIds ?? []).map((lessonId) => ({
+    _id: `bm_${s._id}_${lessonId}`,
+    studentId: s._id,
+    lessonId,
+    createdAt: s.createdAt,
+  }))
+);
+
+export const initialLessonNotes: LessonNote[] = seedStudents.flatMap((s) =>
+  Object.entries(s.lessonNotes ?? {}).map(([lessonId, note]) => ({
+    _id: `note_${s._id}_${lessonId}`,
+    studentId: s._id,
+    lessonId,
+    text: note.text,
+    updatedAt: note.updatedAt,
+  }))
+);
+
+export const initialActivityDays: ActivityDay[] = seedStudents.flatMap((s) =>
+  (s.activityDates ?? []).map((date) => ({ _id: `day_${s._id}_${date}`, studentId: s._id, date }))
+);
+
+export const initialModuleOverrides: ModuleOverride[] = seedStudents.flatMap((s) => [
+  ...(s.unlockedModuleOverrides ?? []).map((moduleId) => ({
+    _id: `mo_${s._id}_${moduleId}`,
+    studentId: s._id,
+    moduleId,
+    action: "unlock" as const,
+    by: "Admin",
+    at: s.createdAt,
+  })),
+  ...(s.lockedModuleOverrides ?? []).map((moduleId) => ({
+    _id: `mo_${s._id}_${moduleId}`,
+    studentId: s._id,
+    moduleId,
+    action: "lock" as const,
+    by: "Admin",
+    at: s.createdAt,
+  })),
+]);
