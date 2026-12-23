@@ -5,7 +5,8 @@ import { findDuplicateStudent } from "@/lib/validation";
 import { denied, run, wrap, type Store } from "./core";
 
 /**
- * Admission and course enrolment. API: POST /api/registrations (public, website) and
+ * Admission and course enrolment. API: POST /api/registrations (public, website; needs the code
+ * sent to the student's email or phone) and
  * POST /api/students (staff, centre), POST /api/enrollments, PATCH /api/enrollments/:id (batch).
  * The server repeats every check here: duplicates, seats, fee and consent.
  */
@@ -39,6 +40,12 @@ export function createEnrollmentService(store: Store) {
           if (!batch) return fail("not_found", "This batch no longer exists.", "batchId");
           if (seatsTaken(store.students, store.enrollments, batch._id) >= batch.capacity)
             return fail("conflict", `${batch.name} is full. Choose another batch.`, "batchId");
+        }
+        // Website registration: the email (or phone) must be confirmed with the code we sent. Checked last,
+        // so a mistake elsewhere on the form doesn't use the code up.
+        if (data.channel !== "centre") {
+          const code = store.checkRegistrationCode(data.email, data.phone, data.contactCode ?? "");
+          if (!code.ok) return code;
         }
         return ok(store.registerStudent(data));
       }),

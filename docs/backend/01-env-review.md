@@ -19,7 +19,7 @@ Reviewed 22 Dec 2026. This file names variables only. It never copies a value. R
 | `NEXT_PUBLIC_DEMO_MODE` | `true` | Demo helpers | Must be `false` in Preview and Production once the API is live. |
 | `APP_TIMEZONE` | `Asia/Kolkata` | Attendance dates, cron times, receipts | Keep. All date-only fields are computed in this zone on the server. |
 | `MONGODB_URI` | Set (Atlas, 3-host replica set string) | Database | Works. Prefer the shorter `mongodb+srv://` form from Atlas. Add `appName=feta-lms` for Atlas monitoring. Do **not** put pool options in the URI; set them in code (see [02-architecture](02-architecture.md)). |
-| `MONGODB_DB_NAME` | `feta_lms` | Database name | Use `feta_lms_dev`, `feta_lms_preview`, `feta_lms` per environment. |
+| `MONGODB_DB_NAME` | `feta_lms` | Database name | `feta_lms_dev` (Development), `feta_lms` (Production). Preview derives `feta_lms_pr_<number>` from `VERCEL_GIT_PULL_REQUEST_ID` ([09 §7](09-testing.md#7-ci-github-actions)); load tests use `feta_lms_load`, security scans `feta_lms_vapt`. |
 | `AUTH_SECRET` | Set | Signing and encrypting the NextAuth JWT session cookie | Keep (decision A). NextAuth v5 reads `AUTH_SECRET`; `src/server/env.ts` also passes it as `secret` explicitly. Generate a new one for Production; changing it signs everyone out. |
 | `NEXTAUTH_SECRET` | Set, same value as `AUTH_SECRET` | Older NextAuth name for the same secret | Keep, equal to `AUTH_SECRET` (decision A). `env.ts` accepts either name, so one can be dropped later without a code change. |
 | `NEXTAUTH_URL` | Set | Base URL for NextAuth callbacks | Keep (decision A). Development: `http://localhost:3000`. Production: the production domain. Preview: leave it unset (Auth.js trusts the Vercel host) or set the fixed Preview alias that Google allows. NextAuth routes stay at the default `/api/auth/*`, so no path goes in this value. |
@@ -57,7 +57,7 @@ Server-only variables must never start with `NEXT_PUBLIC_`. Read them through on
 
 | | Development (your machine) | Preview (every pull request) | Production |
 |---|---|---|---|
-| Database | Atlas Free cluster in the non-production Atlas project, `feta_lms_dev` | Same Free cluster, `feta_lms_preview`, reset by the seed script | Atlas **Free** cluster in its own Atlas project (decision E; Atlas allows one Free cluster per project), `feta_lms`. Flex or M10 when an [upgrade trigger](08-performance-cost.md#atlas-free-tier-limits-and-upgrade-triggers) is hit. |
+| Database | Atlas Free cluster in the non-production Atlas project, `feta_lms_dev` | Same Free cluster, one database per pull request (`feta_lms_pr_<number>`), seeded by CI and dropped when the PR closes | Atlas **Free** cluster in its own Atlas project (decision E; Atlas allows one Free cluster per project), `feta_lms`. Flex or M10 when an [upgrade trigger](08-performance-cost.md#atlas-free-tier-limits-and-upgrade-triggers) is hit. |
 | R2 bucket | `feta-lms-media-dev` | `feta-lms-media-preview` (lifecycle rule: delete after 7 days) | `feta-lms-media` |
 | Razorpay | Test keys | Test keys | Live keys |
 | Email | Gmail SMTP or a log-only transport | Log-only transport (no real emails) | Gmail SMTP with the daily cap (decision F); a transactional provider when volume nears ~500/day |

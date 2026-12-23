@@ -25,7 +25,7 @@ Checked in Preview by load tests ([09-testing §6](09-testing.md#6-performance-a
 
 | Layer | What | Invalidation |
 |-------|------|--------------|
-| CDN (`s-maxage`) | Public GETs: website, catalogue, course page, categories, levels, certificate verify | `stale-while-revalidate`; on admin edits `revalidateTag(tag, "max")` |
+| CDN (`s-maxage=60`) | Public GETs: website, catalogue, course page, categories, levels, certificate verify | Expires after 60 s (`revalidateTag` refreshes the `use cache` data behind it, not the CDN copy), so edits show within about a minute |
 | `use cache` + `cacheTag` | Server helpers that read settings, catalogue, course outlines (shared by REST, GraphQL and pages) | Same tags: `website`, `catalogue`, `course:<id>`, `settings` |
 | JWT session cookie | Session read from the cookie, no DB call; the user is re-checked every 5 minutes | A `tokenVersion` bump ends sessions within 5 minutes, and at once on admin and money routes |
 | DataLoader | Per-request de-duplication in GraphQL | Per request |
@@ -40,12 +40,12 @@ Checked in Preview by load tests ([09-testing §6](09-testing.md#6-performance-a
 - `bulkWrite` for "mark all present", attendance grids and seeding.
 - Counters with `$inc`, not "find max + 1".
 - Pre-computed `dailyStats` for dashboards instead of scanning payments and attendance on every load.
-- Pool size 10 and `attachDatabasePool`, so a traffic spike doesn't exhaust Atlas connections.
+- Pool size 5 on Atlas Free (10 after moving to Flex/M10) and `attachDatabasePool`, so a traffic spike doesn't exhaust Atlas connections.
 
 ### Functions
 - Node.js runtime with Fluid compute (one instance handles many concurrent requests).
 - Small bundles: `fetch` instead of the AWS/Razorpay SDKs; `nodemailer` imported only in the outbox and OTP senders (dynamic `import()`); GraphQL libraries only in `/api/graphql`.
-- `maxDuration`: 10 s for normal APIs, 30 s for reports, exports and cron. Anything longer becomes a cron batch.
+- `maxDuration`: 10 s for normal APIs, 30 s for reports and CSV exports, 60 s for cron jobs, 300 s for `backup-export`. Anything longer becomes a cron batch.
 - Slow side work (activity log, revalidation, first send attempt) moves into `after()`.
 
 ### Client

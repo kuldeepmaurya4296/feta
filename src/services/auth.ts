@@ -23,7 +23,8 @@ export function createAuthService(store: Store) {
         return v.ok ? store.signInWithPassword(v.data.identifier, v.data.password) : v;
       }),
 
-    requestOtp: (input: { identifier: string; channel: string; purpose?: "login" | "reset" }) =>
+    /** `purpose: "registration"` sends a code to the email or phone typed on a registration form (no account yet). */
+    requestOtp: (input: { identifier: string; channel: string; purpose?: "login" | "reset" | "registration" }) =>
       run(store, "public", () => {
         const v = parseInput(otpRequestSchema, input);
         return v.ok ? store.requestOtp(v.data.identifier, v.data.channel, v.data.purpose) : v;
@@ -48,6 +49,16 @@ export function createAuthService(store: Store) {
       }),
 
     signOut: () => run(store, "public", () => store.signOut()),
+
+    /** Admin second step: emails the code an admin enters after signing in. API: POST /api/v1/auth/second-step/request. */
+    requestSecondStep: () => run(store, "public", () => store.requestSecondStep()),
+
+    /** Admin second step: checks the code and opens the admin panel. API: POST /api/v1/auth/second-step/verify. */
+    verifySecondStep: (input: { code: string }) =>
+      run(store, "public", () => {
+        const v = parseInput(otpVerifySchema.pick({ code: true }), input);
+        return v.ok ? store.verifySecondStep(v.data.code) : v;
+      }),
 
     /** After self-registration on the website the new student is signed in (the API returns the session). */
     signInAfterRegistration: (studentId: string) => run(store, "public", () => store.signInRegisteredStudent(studentId)),

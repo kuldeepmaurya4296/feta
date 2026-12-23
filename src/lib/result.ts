@@ -9,6 +9,7 @@ export type ErrorCode =
   | "unauthenticated"
   | "conflict"
   | "rate_limited"
+  | "second_step_required"
   | "unavailable"
   | "unknown";
 

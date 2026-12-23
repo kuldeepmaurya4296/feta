@@ -108,6 +108,7 @@ export function AppShell({
     courses,
     activeStudent,
     currentUser,
+    secondStepPending,
     accounts,
     signOut: endSession,
     demoSignInAs,
@@ -135,8 +136,9 @@ export function AppShell({
   useEffect(() => {
     if (!hydrated) return;
     if (!currentUser) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    else if (secondStepPending) router.replace(`/login/verify?next=${encodeURIComponent(pathname)}`);
     else if (wrongPortal) router.replace(isStaff ? "/admin" : "/student");
-  }, [hydrated, currentUser, wrongPortal, isStaff, pathname, router]);
+  }, [hydrated, currentUser, secondStepPending, wrongPortal, isStaff, pathname, router]);
 
   // Demo only: jump to the other portal by signing in as a sample account of that kind.
   const switchPortal = (target: "admin" | "student") => {
@@ -429,7 +431,7 @@ export function AppShell({
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {switchingTo ? (
             <BrandLoader variant={switchingTo} />
-          ) : hydrated && currentUser && !wrongPortal ? (
+          ) : hydrated && currentUser && !wrongPortal && !secondStepPending ? (
             !pageAllowed ? (
               <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
                 <p className="font-bold">You don&apos;t have access to this page</p>

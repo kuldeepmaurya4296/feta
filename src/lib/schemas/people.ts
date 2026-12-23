@@ -52,6 +52,11 @@ export const registrationSchema = z.object({
   channel: z.enum(["online", "centre"]).optional(),
   consent: consentSchema,
   idProof: idProofSchema.optional(),
+  /** Code sent to the student's email (or phone) before a website registration. Not needed at the centre. */
+  contactCode: z.string().trim().optional(),
+}).superRefine((v, ctx) => {
+  if (v.channel !== "centre" && !v.email)
+    ctx.addIssue({ code: "custom", path: ["email"], message: "Enter your email address. We send your registration code to it." });
 });
 export type RegistrationInput = z.input<typeof registrationSchema>;
 

@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { RegistrationCodeDialog } from "@/components/shared/RegistrationCodeDialog";
 import { toast } from "sonner";
 import {
   Building2,
@@ -183,9 +183,11 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
       document.getElementById("reg-phone")?.focus();
       return;
     }
-    const emailError = validateEmail(form.email);
+    // Email is required online: the registration code is sent to it.
+    const emailError = validateEmail(form.email, true);
     if (emailError) {
       toast.error(emailError);
+      document.getElementById("reg-email")?.focus();
       return;
     }
     if (form.guardianPhone.trim() && validateIndianPhone(form.guardianPhone)) {
@@ -213,8 +215,9 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
     setConfirmOpen(true);
   };
 
-  const executeRegistration = async () => {
-    if (!selectedCourse || submitting) return;
+  /** Returns an error to show in the code dialog (wrong code), or null when the dialog can close. */
+  const executeRegistration = async (contactCode: string): Promise<string | null> => {
+    if (!selectedCourse || submitting) return null;
     setSubmitting(true);
     const res = await enrollment.register({
       ...form,
@@ -229,13 +232,15 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
       consent: makeConsent("self"),
       idProof: idProof ?? undefined,
       channel: "online",
+      contactCode,
     });
     setSubmitting(false);
     if (!res.ok) {
+      if (res.error.field === "code") return res.error.message;
       setConfirmOpen(false);
       if (res.error.field === "phone") setPhoneError(res.error.message);
       toast.error(res.error.message);
-      return;
+      return null;
     }
     const { student } = res.data;
     setConfirmOpen(false);
@@ -250,6 +255,7 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
       mode: deliveryMode,
       courseTitle: selectedCourse.title,
     });
+    return null;
   };
 
   return (
@@ -413,8 +419,10 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
 
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
-                    <label className="text-xs font-semibold">Email Address</label>
-                    <Input aria-label="Email Address"
+                    <label htmlFor="reg-email" className="text-xs font-semibold">Email Address *</label>
+                    <Input
+                      id="reg-email"
+                      required
                       type="email"
                       placeholder="name@example.com"
                       value={form.email}
@@ -721,13 +729,14 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
         onCtaClick={() => router.push("/student")}
       />
 
-      <ConfirmDialog
+      <RegistrationCodeDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title="Confirm FETA Admission?"
         description={`Enroll ${form.name || "student"} in ${selectedCourse?.title || "program"}${needsBatch ? ` (${selectedBatch?.name ?? "batch to be confirmed"})` : ""} — Paid Now: ${formatINR(initialPayment)}, Pay Later: ${formatINR(remainingDue)}.`}
+        email={form.email}
+        phone={form.phone}
         confirmLabel="Confirm & Generate Roll No"
-        destructive={false}
         onConfirm={executeRegistration}
       />
     </div>

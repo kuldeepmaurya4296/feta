@@ -43,6 +43,8 @@ export function useAction<A extends unknown[], T>(fn: (...args: A) => Promise<Re
           if (res.error.code === "unauthenticated") {
             toast.error(res.error.message);
             router.push(`/login?next=${encodeURIComponent(pathname)}`);
+          } else if (res.error.code === "second_step_required") {
+            router.push(`/login/verify?next=${encodeURIComponent(pathname)}`);
           } else if (opts.toastError !== false) {
             toast.error(res.error.message);
           }

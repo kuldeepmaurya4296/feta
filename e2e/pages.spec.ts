@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Opens every page for each kind of user, at desktop and phone width, and checks that the page
  * loads without errors and doesn't scroll sideways. Ids come from the seed data in src/data.
  */
-const PUBLIC = ["/", "/courses", "/courses/course_01_launchpad", "/contact", "/register", "/login", "/privacy", "/terms", "/refund-policy", "/verify?code=7KQ-29D"];
+const PUBLIC = ["/", "/courses", "/courses/course_01_launchpad", "/contact", "/register", "/login", "/login/verify", "/privacy", "/terms", "/refund-policy", "/verify?code=7KQ-29D"];
 const STUDENT = [
   "/student",
   "/student/courses",
@@ -56,6 +56,15 @@ async function signIn(page: Page, id: string) {
   await page.locator("#login-id").fill(id);
   await page.locator("#login-password").fill("feta@123");
   await page.locator("form button[type=submit]").click();
+  if (id.startsWith("admin@")) {
+    // Admin second step: the demo shows the emailed code in a toast.
+    await page.waitForURL(/\/login\/verify/);
+    await page.getByRole("button", { name: "Send code to my email" }).click();
+    const toast = page.getByText(/your code is \d{6}/i).last();
+    await expect(toast).toBeVisible();
+    await page.locator("#verify-code").fill(((await toast.textContent()) ?? "").match(/(\d{6})/)?.[1] ?? "");
+    await page.getByRole("button", { name: "Verify and continue" }).click();
+  }
   await page.waitForURL((u) => !u.pathname.startsWith("/login"));
 }
 

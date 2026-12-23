@@ -41,15 +41,23 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
     );
   };
 
-  /** Looks the account up in the latest state, so an account made in the same click can be signed in. */
-  const startSessionWhere = (match: (a: UserAccount) => boolean) => {
+  /**
+   * Looks the account up in the latest state, so an account made in the same click can be signed in.
+   * Admins start with `secondStepPending` until they enter the code sent to their email.
+   */
+  const startSessionWhere = (match: (a: UserAccount) => boolean, { secondStep = true } = {}) => {
     const now = new Date().toISOString();
     setState((prev) => {
       const account = prev.accounts.find(match);
       if (!account || account.status !== "active") return prev;
       return {
         ...prev,
-        session: { userId: account._id, role: account.role, signedInAt: now },
+        session: {
+          userId: account._id,
+          role: account.role,
+          signedInAt: now,
+          ...(secondStep && account.role === "admin" ? { secondStepPending: true } : {}),
+        },
         accounts: prev.accounts.map((a) => (a._id === account._id ? { ...a, lastLoginAt: now } : a)),
       };
     });
@@ -64,40 +72,27 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
     return null;
   };
 
-  const requestOtp = (
-    identifier: string,
+  /** Creates a code, sends it and remembers it under `key`. */
+  const issueCode = (
+    key: string,
+    accountId: string,
+    to: { name: string; email?: string; phone?: string; studentId?: string },
     channel: OtpChannel,
-    purpose: "login" | "reset" = "login"
-  ): Result<{ sentTo: string; demoCode?: string }> => {
-    if (!otpChannels(state.notificationSettings).includes(channel))
-      return fail("unavailable", "Codes can't be sent this way right now. Choose another option.");
-    const account = findAccount(identifier);
-    const problem = blocked(account);
-    if (problem || !account) return fail("not_found", problem ?? "Account not found.", "identifier");
-    const address = channel === "email" ? account.email : account.phone;
-    if (!address?.trim())
-      return fail("invalid", channel === "email" ? "This account has no email address." : "This account has no phone number.");
-    const key = norm(identifier);
+    subject: string,
+    what: string,
+    event: "otp" | "password_reset" = "otp"
+  ): Result<{ code: string }> => {
     const pending = otps.get(key);
     if (pending && Date.now() - pending.sentAt < OTP_RESEND_SECONDS * 1000)
       return fail("rate_limited", `Please wait ${OTP_RESEND_SECONDS} seconds before asking for a new code.`);
     const code = makeOtp();
-    otps.set(key, { code, accountId: account._id, expiresAt: Date.now() + OTP_MINUTES * 60_000, attempts: 0, sentAt: Date.now() });
-    const event = purpose === "reset" ? "password_reset" : "otp";
-    send(
-      event,
-      { name: account.name, email: account.email, phone: account.phone, studentId: account.studentId },
-      {
-        subject: purpose === "reset" ? "Your FETA password reset code" : "Your FETA sign-in code",
-        body: `${code} is your FETA ${purpose === "reset" ? "password reset" : "sign-in"} code. It works for ${OTP_MINUTES} minutes. Never share it with anyone.`,
-      },
-      channel
-    );
-    return ok({ sentTo: maskAddress(address), demoCode: DEMO_MODE ? code : undefined });
+    otps.set(key, { code, accountId, expiresAt: Date.now() + OTP_MINUTES * 60_000, attempts: 0, sentAt: Date.now() });
+    send(event, to, { subject, body: `${code} is your FETA ${what} code. It works for ${OTP_MINUTES} minutes. Never share it with anyone.` }, channel);
+    return ok({ code });
   };
 
-  const checkOtp = (identifier: string, code: string): Result<UserAccount> => {
-    const key = norm(identifier);
+  /** Checks a code kept under `key`; a right code is used up, five wrong ones void it. */
+  const consumeCode = (key: string, code: string): Result<{ accountId: string }> => {
     const pending = otps.get(key);
     if (!pending || pending.expiresAt < Date.now()) {
       otps.delete(key);
@@ -111,11 +106,123 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
       pending.attempts += 1;
       return fail("invalid", "That code is not right. Check the latest message and try again.", "code");
     }
-    const account = state.accounts.find((a) => a._id === pending.accountId);
-    const problem = blocked(account);
-    if (problem || !account) return fail("forbidden", problem ?? "Account not found.");
     otps.delete(key);
+    return ok({ accountId: pending.accountId });
+  };
+
+  const registrationKey = (channel: OtpChannel, address: string) =>
+    `register:${channel === "email" ? address.trim().toLowerCase() : phoneDigits(address)}`;
+
+  /** Website registration: a code to the email (or phone) the visitor typed, before any account exists. */
+  const requestRegistrationCode = (address: string, channel: OtpChannel): Result<{ sentTo: string; demoCode?: string }> => {
+    const problem = channel === "email" ? validateEmail(address, true) : validateIndianPhone(address);
+    if (problem) return fail("invalid", problem, "identifier");
+    const res = issueCode(
+      registrationKey(channel, address),
+      "",
+      channel === "email" ? { name: "New student", email: address.trim() } : { name: "New student", phone: address.trim() },
+      channel,
+      "Your FETA registration code",
+      "registration"
+    );
+    if (!res.ok) return res;
+    return ok({ sentTo: maskAddress(address.trim()), demoCode: DEMO_MODE ? res.data.code : undefined });
+  };
+
+  /** Checks the registration code sent to this email or phone. */
+  const checkRegistrationCode = (email: string | undefined, phone: string, code: string): Result<true> => {
+    if (!/^\d{6}$/.test(code.trim())) return fail("invalid", "Enter the 6-digit code we sent you.", "code");
+    const keys = [email ? registrationKey("email", email) : "", registrationKey("sms", phone)].filter(Boolean);
+    const key = keys.find((k) => otps.has(k));
+    if (!key) return fail("invalid", "Ask for a code first, or ask for a new one.", "code");
+    const res = consumeCode(key, code);
+    return res.ok ? ok(true) : res;
+  };
+
+  const requestOtp = (
+    identifier: string,
+    channel: OtpChannel,
+    purpose: "login" | "reset" | "registration" = "login"
+  ): Result<{ sentTo: string; demoCode?: string }> => {
+    if (!otpChannels(state.notificationSettings).includes(channel))
+      return fail("unavailable", "Codes can't be sent this way right now. Choose another option.");
+    if (purpose === "registration") return requestRegistrationCode(identifier, channel);
+    const account = findAccount(identifier);
+    const problem = blocked(account);
+    if (problem || !account) return fail("not_found", problem ?? "Account not found.", "identifier");
+    const address = channel === "email" ? account.email : account.phone;
+    if (!address?.trim())
+      return fail("invalid", channel === "email" ? "This account has no email address." : "This account has no phone number.");
+    const res = issueCode(
+      norm(identifier),
+      account._id,
+      { name: account.name, email: account.email, phone: account.phone, studentId: account.studentId },
+      channel,
+      purpose === "reset" ? "Your FETA password reset code" : "Your FETA sign-in code",
+      purpose === "reset" ? "password reset" : "sign-in",
+      purpose === "reset" ? "password_reset" : "otp"
+    );
+    if (!res.ok) return res;
+    return ok({ sentTo: maskAddress(address), demoCode: DEMO_MODE ? res.data.code : undefined });
+  };
+
+  const checkOtp = (identifier: string, code: string): Result<UserAccount> => {
+    const pending = otps.get(norm(identifier));
+    // The account is checked before the code is used up, so a switched-off account keeps its code void.
+    const account = pending ? state.accounts.find((a) => a._id === pending.accountId) : undefined;
+    if (pending && pending.expiresAt >= Date.now() && pending.code === code.trim()) {
+      const problem = blocked(account);
+      if (problem || !account) return fail("forbidden", problem ?? "Account not found.");
+    }
+    const res = consumeCode(norm(identifier), code);
+    if (!res.ok) return res;
+    return account ? ok(account) : fail("forbidden", "Account not found.");
+  };
+
+  // ---------------- Admin second step (decision H) ----------------
+  const secondStepKey = (userId: string) => `second-step:${userId}`;
+
+  /** The admin who signed in but still owes the emailed code, or an error. */
+  const pendingAdmin = (): Result<UserAccount> => {
+    const account = state.accounts.find((a) => a._id === state.session?.userId && a.status === "active");
+    if (!account) return fail("unauthenticated", "Please sign in again.");
+    if (account.role !== "admin" || !state.session?.secondStepPending) return fail("conflict", "No code is needed for this account.");
     return ok(account);
+  };
+
+  /** Sends the admin's sign-in code, to their email when email is set up, otherwise to their phone. */
+  const requestSecondStep = (): Result<{ sentTo: string; demoCode?: string }> => {
+    const who = pendingAdmin();
+    if (!who.ok) return who;
+    const account = who.data;
+    const channels = otpChannels(state.notificationSettings);
+    const channel: OtpChannel | undefined =
+      channels.includes("email") && account.email ? "email" : channels.find((c) => c !== "email" && account.phone);
+    if (!channel) return fail("unavailable", "Codes can't be sent right now. Ask the developer to set up email in Settings → Messages.");
+    const address = channel === "email" ? account.email : account.phone;
+    const res = issueCode(
+      secondStepKey(account._id),
+      account._id,
+      { name: account.name, email: account.email, phone: account.phone },
+      channel,
+      "Your FETA admin sign-in code",
+      "admin sign-in"
+    );
+    if (!res.ok) return res;
+    return ok({ sentTo: maskAddress(address), demoCode: DEMO_MODE ? res.data.code : undefined });
+  };
+
+  /** Checks the admin's code and opens the admin panel for this session. */
+  const verifySecondStep = (code: string): Result<UserAccount> => {
+    const who = pendingAdmin();
+    if (!who.ok) return who;
+    if (!/^\d{6}$/.test(code.trim())) return fail("invalid", "Enter the 6-digit code.", "code");
+    const res = consumeCode(secondStepKey(who.data._id), code);
+    if (!res.ok) return res;
+    setState((prev) =>
+      prev.session?.userId === who.data._id ? { ...prev, session: { ...prev.session, secondStepPending: false } } : prev
+    );
+    return ok(who.data);
   };
 
   const verifyOtpAndSignIn = (identifier: string, code: string): Result<UserAccount> => {
@@ -178,7 +285,8 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
   /** Demo shortcut: sign in as any account without a password. */
   const demoSignInAs = (accountId: string) => {
     const account = state.accounts.find((a) => a._id === accountId);
-    if (DEMO_MODE && account) startSession(account);
+    // Demo shortcut only, so it skips the admin code. It is removed with the backend.
+    if (DEMO_MODE && account) startSessionWhere((a) => a._id === account._id, { secondStep: false });
   };
 
   // ---------------- Staff accounts (Admin → Settings → Staff) ----------------
@@ -277,6 +385,9 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
   return {
     findAccount,
     requestOtp,
+    checkRegistrationCode,
+    requestSecondStep,
+    verifySecondStep,
     verifyOtpAndSignIn,
     signInWithPassword,
     resetPasswordWithOtp,

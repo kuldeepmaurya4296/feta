@@ -6,11 +6,31 @@ import { expect, test, type Page } from "@playwright/test";
  */
 const DEMO_PASSWORD = "feta@123";
 
+/** Reads the newest demo code shown in a toast. */
+async function latestDemoCode(page: Page): Promise<string> {
+  const toast = page.getByText(/your code is \d{6}/i).last();
+  await expect(toast).toBeVisible();
+  await page.waitForTimeout(300); // let a just-sent toast replace an older one
+  const code = ((await toast.textContent()) ?? "").match(/(\d{6})/)?.[1] ?? "";
+  expect(code).toHaveLength(6);
+  return code;
+}
+
+/** Admin second step: on /login/verify, send the email code and enter it. */
+async function passSecondStep(page: Page) {
+  await expect(page).toHaveURL(/\/login\/verify/);
+  await expect(page.getByText(/your code is \d{6}/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Send code to my email" }).click();
+  await page.locator("#verify-code").fill(await latestDemoCode(page));
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+}
+
 async function signIn(page: Page, id: string, password = DEMO_PASSWORD, next?: string) {
   await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
   await page.locator("#login-id").fill(id);
   await page.locator("#login-password").fill(password);
   await page.locator("form button[type=submit]").click();
+  if (id.startsWith("admin@")) await passSecondStep(page);
 }
 
 /** Fails the test on any uncaught page error. */
@@ -58,10 +78,7 @@ test("one-time code sign-in shows the demo code and rejects a wrong one", async 
   await page.getByRole("tab", { name: "One-time code" }).click();
   await page.locator("#login-id").fill("admin@feta.academy");
   await page.locator("form button[type=submit]").click();
-  const toast = page.getByText(/your code is \d{6}/i).first();
-  await expect(toast).toBeVisible();
-  const code = ((await toast.textContent()) ?? "").match(/(\d{6})/)?.[1] ?? "";
-  expect(code).toHaveLength(6);
+  const code = await latestDemoCode(page);
 
   await page.locator("#login-code").fill(code === "000000" ? "111111" : "000000");
   await page.locator("form button[type=submit]").click();
@@ -69,10 +86,61 @@ test("one-time code sign-in shows the demo code and rejects a wrong one", async 
 
   await page.locator("#login-code").fill(code);
   await page.locator("form button[type=submit]").click();
+  await passSecondStep(page);
   await expect(page).toHaveURL(/\/admin\/fees$/);
 });
 
-test("website registration needs consent, then signs the new student in", async ({ page }) => {
+test("an admin can't open the admin panel until the emailed code is entered", async ({ page }) => {
+  const noErrors = watchErrors(page);
+  await page.goto("/login?next=%2Fadmin%2Fstudents");
+  await page.locator("#login-id").fill("admin@feta.academy");
+  await page.locator("#login-password").fill(DEMO_PASSWORD);
+  await page.locator("form button[type=submit]").click();
+  await expect(page).toHaveURL(/\/login\/verify\?next=%2Fadmin%2Fstudents/);
+
+  // Going straight to an admin page sends them back to the code page.
+  await page.goto("/admin/fees");
+  await expect(page).toHaveURL(/\/login\/verify\?next=%2Fadmin%2Ffees/);
+
+  await page.getByRole("button", { name: "Send code to my email" }).click();
+  const code = await latestDemoCode(page);
+  await page.locator("#verify-code").fill(code === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page.locator("#verify-error")).toContainText(/code is not right/i);
+
+  await page.locator("#verify-code").fill(code);
+  await page.getByRole("button", { name: "Verify and continue" }).click();
+  await expect(page).toHaveURL(/\/admin\/fees$/);
+  noErrors();
+});
+
+test("front desk signs in without the admin code", async ({ page }) => {
+  await signIn(page, "frontdesk@feta.academy");
+  await expect(page).toHaveURL(/\/admin$/);
+});
+
+test("home page quick enrol needs an email and the emailed code", async ({ page }) => {
+  const noErrors = watchErrors(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Apply for Next Batch" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Full Name").fill("Quick Student");
+  await form.getByLabel("Phone Number").fill("9123409876");
+  await form.getByLabel("City").fill("Pune");
+  await form.locator("#qe-consent").check();
+  await form.getByRole("button", { name: "Confirm Registration" }).click();
+  await expect(form.locator("#quick-email")).toBeFocused();
+
+  await form.locator("#quick-email").fill("quick.student@example.com");
+  await form.getByRole("button", { name: "Confirm Registration" }).click();
+  await page.getByRole("button", { name: "Send code by Email" }).click();
+  await page.locator("#reg-code").fill(await latestDemoCode(page));
+  await page.getByRole("button", { name: "Confirm Admission" }).click();
+  await expect(page.getByText(/Admission confirmed! Roll No: FETA-/)).toBeVisible();
+  noErrors();
+});
+
+test("website registration needs consent and the emailed code, then signs the new student in", async ({ page }) => {
   const noErrors = watchErrors(page);
   await page.goto("/register");
   await page.getByLabel("Full Name").fill("Test Student");
@@ -83,6 +151,14 @@ test("website registration needs consent, then signs the new student in", async 
 
   await page.locator("#reg-consent").check();
   await page.locator("form button[type=submit]").click();
+
+  // The account is created only with the code sent to the email.
+  await page.getByRole("button", { name: "Send code by Email" }).click();
+  const code = await latestDemoCode(page);
+  await page.locator("#reg-code").fill(code === "000000" ? "111111" : "000000");
+  await page.getByRole("button", { name: "Confirm & Generate Roll No" }).click();
+  await expect(page.locator("#reg-code-error")).toContainText(/code is not right/i);
+  await page.locator("#reg-code").fill(code);
   await page.getByRole("button", { name: "Confirm & Generate Roll No" }).click();
   await expect(page.getByText(/Roll No: FETA-/).first()).toBeVisible();
 

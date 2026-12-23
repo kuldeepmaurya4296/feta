@@ -361,6 +361,8 @@ export interface LMSContextValue extends LMSState, AuthActions, LearningActions,
   role: UserRole | "guest";
   /** The signed-in account, if any. */
   currentUser?: UserAccount;
+  /** An admin who signed in but hasn't entered the emailed code yet. Admin pages and services stay closed. */
+  secondStepPending: boolean;
   /** The signed-in student (a blank stand-in for staff and guests). */
   activeStudent: Student;
   /** The signed-in student's progress. */
@@ -748,6 +750,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const currentUser = state.session
     ? state.accounts.find((a) => a._id === state.session?.userId && a.status === "active")
     : undefined;
+  const secondStepPending = Boolean(currentUser?.role === "admin" && state.session?.secondStepPending);
   const activeStudent =
     (currentUser?.studentId && state.students.find((s) => s._id === currentUser.studentId)) || NO_STUDENT;
   const actor: Actor = currentUser
@@ -2633,6 +2636,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         ...adminActions,
         role,
         currentUser,
+        secondStepPending,
         activeProgress,
         getStudentProgress,
         getStudentBatch,

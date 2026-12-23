@@ -13,19 +13,14 @@ import { useServices, type Services } from "@/services";
 import type { OtpChannel, UserAccount } from "@/data/types";
 import { DEMO_MODE } from "@/lib/demo";
 import { DEMO_PASSWORD } from "@/lib/demoAuth";
-import { canOpenAdminPath, ROLE_LABEL } from "@/lib/permissions";
+import { homeAfterSignIn, ROLE_LABEL } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const CHANNEL_LABEL: Record<OtpChannel, string> = { email: "Email", whatsapp: "WhatsApp", sms: "SMS" };
 
 /** Where to go after signing in: the page they asked for, if their role may open it. */
-function homeFor(account: UserAccount): string {
-  const next = new URLSearchParams(window.location.search).get("next") ?? "";
-  const safe = next.startsWith("/") && !next.startsWith("//");
-  if (account.role === "student") return safe && next.startsWith("/student") ? next : "/student";
-  return safe && next.startsWith("/admin") && canOpenAdminPath(account.role, next) ? next : "/admin";
-}
+const homeFor = (account: UserAccount) => homeAfterSignIn(account.role, new URLSearchParams(window.location.search).get("next"));
 
 const DEMO_LOGINS = [
   { label: "Student", id: "FETA-2026-001" },
@@ -35,10 +30,7 @@ const DEMO_LOGINS = [
 
 export default function LoginPage() {
   const router = useRouter();
-  const {
-    hydrated,
-    currentUser,
-  } = useLMS();
+  const { hydrated, currentUser, secondStepPending } = useLMS();
   const { auth } = useServices();
   const channels = auth.otpChannels();
   const [busy, setBusy] = useState(false);
@@ -55,6 +47,8 @@ export default function LoginPage() {
   const activeChannel: OtpChannel | undefined = channel && channels.includes(channel) ? channel : channels[0];
 
   const finish = (account: UserAccount) => {
+    // Admins enter a code sent to their email before the admin panel opens (keeps ?next=).
+    if (account.role === "admin") return router.push(`/login/verify${window.location.search}`);
     toast.success(`Welcome, ${account.name}!`);
     router.push(homeFor(account));
   };
@@ -134,9 +128,13 @@ export default function LoginPage() {
                 You&apos;re signed in as <span className="font-bold">{currentUser.name}</span> ({ROLE_LABEL[currentUser.role]}).
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button onClick={() => router.push(currentUser.role === "student" ? "/student" : "/admin")}>
-                  Go to {currentUser.role === "student" ? "Student Portal" : "Admin Panel"}
-                </Button>
+                {secondStepPending ? (
+                  <Button onClick={() => router.push("/login/verify")}>Enter your sign-in code</Button>
+                ) : (
+                  <Button onClick={() => router.push(currentUser.role === "student" ? "/student" : "/admin")}>
+                    Go to {currentUser.role === "student" ? "Student Portal" : "Admin Panel"}
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => auth.signOut()}>
                   Sign out
                 </Button>

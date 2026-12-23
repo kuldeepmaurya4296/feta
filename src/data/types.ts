@@ -760,6 +760,8 @@ export interface Session {
   userId: string;
   role: AccountRole;
   signedInAt: string;
+  /** Admins only: true until they enter the code sent to their email after signing in. */
+  secondStepPending?: boolean;
 }
 
 export type OtpChannel = "sms" | "whatsapp" | "email";

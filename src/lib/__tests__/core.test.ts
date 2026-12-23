@@ -51,3 +51,14 @@ test("validation helpers check Indian phone, email, and URL", () => {
   assert.equal(validateNumberRange(75, 0, 100, "Score"), null);
   assert.notEqual(validateNumberRange(120, 0, 100, "Score"), null);
 });
+
+test("after sign-in, only in-app pages the role may open are used as the next page", async () => {
+  const { homeAfterSignIn } = await import("../permissions.ts");
+  assert.equal(homeAfterSignIn("student", "/student/fees"), "/student/fees");
+  assert.equal(homeAfterSignIn("student", "/admin/fees"), "/student");
+  assert.equal(homeAfterSignIn("admin", "/admin/fees"), "/admin/fees");
+  assert.equal(homeAfterSignIn("front_desk", "/admin/settings"), "/admin");
+  assert.equal(homeAfterSignIn("trainer", "/admin/attendance"), "/admin/attendance");
+  for (const bad of ["https://evil.example/admin", "//evil.example/admin", "/\\evil.example", "javascript:alert(1)", "", null])
+    assert.equal(homeAfterSignIn("admin", bad), "/admin");
+});

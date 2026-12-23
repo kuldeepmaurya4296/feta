@@ -22,7 +22,7 @@ npm run dev                  # http://localhost:3000
 
 ## Demo sign-ins
 
-Every seed account uses the password `feta@123`. One-time codes are shown in a toast while demo mode is on.
+Every seed account uses the password `feta@123`. One-time codes are shown in a toast while demo mode is on. After the password, the admin also enters a code sent to their email (`/login/verify`); the demo account switch skips it. Online registration asks for a code sent to the student's email before the account is created.
 
 | Role | Sign in with | Can do |
 | :--- | :--- | :--- |

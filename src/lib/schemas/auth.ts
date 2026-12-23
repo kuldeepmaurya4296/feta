@@ -18,7 +18,7 @@ export const passwordSignInSchema = z.object({ identifier: identifierSchema, pas
 export const otpRequestSchema = z.object({
   identifier: identifierSchema,
   channel: otpChannelSchema,
-  purpose: z.enum(["login", "reset"]).default("login"),
+  purpose: z.enum(["login", "reset", "registration"]).default("login"),
 });
 export const otpVerifySchema = z.object({ identifier: identifierSchema, code: otpCodeSchema });
 export const resetPasswordSchema = z.object({ identifier: identifierSchema, code: otpCodeSchema, password: passwordSchema });

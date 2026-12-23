@@ -18,10 +18,15 @@ export type Access = Permission | "student" | "signed_in" | "public";
 export const SESSION_ENDED = "Your session has ended. Please sign in again.";
 
 /** Checks the caller may do this. Returns the error to send back, or null when allowed. */
-export function denied(store: Store, access: Access): { ok: false; error: { code: "unauthenticated" | "forbidden"; message: string } } | null {
+export function denied(
+  store: Store,
+  access: Access
+): { ok: false; error: { code: "unauthenticated" | "forbidden" | "second_step_required"; message: string } } | null {
   if (access === "public") return null;
   const user = store.currentUser;
   if (!user) return fail("unauthenticated", SESSION_ENDED) as never;
+  // An admin who hasn't entered the emailed sign-in code can't use anything yet.
+  if (store.secondStepPending) return fail("second_step_required", "Enter the sign-in code we emailed you first.") as never;
   if (access === "signed_in") return null;
   if (access === "student") return user.role === "student" ? null : (fail("forbidden", "Only students can do this.") as never);
   return can(user.role, access) ? null : (fail("forbidden", "You don't have permission to do this. Ask FETA Admin.") as never);

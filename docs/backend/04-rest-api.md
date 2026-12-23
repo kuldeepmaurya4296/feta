@@ -4,7 +4,9 @@ All paths start with `/api/v1`. Every route uses the handler wrapper from [02-ar
 
 **Access:** `public` · `signed_in` · `student` (acts on self only) · a permission from `src/lib/permissions.ts` (e.g. `fees.collect`). Trainers are also limited to their own batches by `src/server/rbac.ts`.
 
-**Cache:** `cdn-5m` = `Cache-Control: public, s-maxage=300, stale-while-revalidate=86400` plus `use cache` with a tag, revalidated on admin edits · `private` = `private, no-store` · `none` = `no-store`.
+**Cache:** `cdn-1m` = `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` plus `use cache` with a tag, revalidated on admin edits; the short CDN time means an admin edit shows on the public site within about a minute even though `revalidateTag` doesn't empty the CDN · `private` = `private, no-store` · `none` = `no-store`.
+
+**Every route** also has: strict zod input (unknown keys → 400), the per-user limit of 300 requests a minute unless a row says otherwise, an entry in the permission matrix, and the security tests in [11 §3](11-vapt.md#3-layer-1-security-tests-in-the-codebase-every-push).
 
 ## Auth (`/auth`)
 
@@ -12,42 +14,46 @@ NextAuth (Auth.js v5, decision A) serves its own routes at `/api/auth/*` from `s
 
 | Method | Path | Access | Rate limit | Client function |
 |--------|------|--------|------------|-----------------|
-| GET | `/auth/channels` | public | — | `auth.otpChannels` (cdn-5m): OTP channels that are on, and whether Google is on |
+| GET | `/auth/channels` | public | — | `auth.otpChannels` (cdn-1m): OTP channels that are on, and whether Google is on |
+| — | — | — | — | Unknown account and wrong password get the same answer; OTP request always answers "if this account exists, a code was sent" (no account enumeration) |
 | POST | *NextAuth* `/api/auth/callback/password` | public | 10 / 15 min per IP + identifier, checked in `authorize()` | `auth.signInWithPassword` → `signIn("password")` |
-| POST | `/auth/otp/request` | public | 1 / 60 s and 10 / day per identifier; 30 / hour per IP | `auth.requestOtp` |
+| POST | `/auth/otp/request` | public | 1 / 60 s and 10 / day per identifier; 30 / hour per IP | `auth.requestOtp` · `purpose`: `sign-in`, `reset` or `registration` (decision G: the only purpose that sends to an address with no account yet) |
 | POST | *NextAuth* `/api/auth/callback/otp` | public | 5 wrong codes then the code is void | `auth.verifyOtp` → `signIn("otp")` |
 | GET | *NextAuth* `/api/auth/signin/google` → `/api/auth/callback/google` | public | — | `auth.signInWithGoogle` → `signIn("google")` (decision B: links an existing user by verified email, or creates a `pending_profile` student) |
 | POST | `/auth/password/reset` | public | as OTP verify | `auth.resetPassword` |
-| POST | `/auth/password/change` | signed_in | 5 / 15 min | `auth.changePassword` (bumps `tokenVersion`, so other devices are signed out) |
+| POST | `/auth/password/change` | signed_in | 5 / 15 min | `auth.changePassword` (needs the current password; bumps `tokenVersion`, so other devices are signed out) |
+| POST | `/auth/sign-out-everywhere` | signed_in | 5 / hour | `auth.signOutEverywhere` (new; bumps `tokenVersion`) |
+| POST | `/auth/second-step/request` | admin with `secondStepPending` | 1 / 60 s, 10 / day | `auth.requestSecondStep` (new, decision H): emails a 6-digit code to the admin's own address |
+| POST | `/auth/second-step/verify` | admin with `secondStepPending` | 5 wrong codes then the code is void | `auth.verifySecondStep` (new): clears `secondStepPending`; the page then calls `update()` so the cookie carries it |
 | POST | *NextAuth* `/api/auth/signout` | signed_in | — | `auth.signOut` → `signOut()` |
 | GET | `/auth/me` | signed_in | — | (session for AppShell, including `status`) |
 | POST | `/me/complete-profile` | signed_in, status `pending_profile` | 10 / hour per user | `people.completeMyProfile`: phone (unique), profile fields, consent → Student + roll number, status `active` (one transaction) |
 
-A user with status `pending_profile` gets 403 `profile_incomplete` from every other signed-in route.
+A user with status `pending_profile` gets 403 `profile_incomplete` from every other signed-in route. An admin with `secondStepPending` gets 403 `second_step_required` from every route except the two second-step routes, `/auth/me` and sign-out (decision H).
 
 ## Website and catalogue (public, cached)
 
 | Method | Path | Access | Cache | Client function |
 |--------|------|--------|-------|-----------------|
-| GET | `/website` | public | cdn-5m, tag `website` | landing, reels, FAQs, roadmap, academy (public fields) |
-| GET | `/courses?category=&format=&level=&q=&cursor=` | public | cdn-5m, tag `catalogue` | `catalogue.listCourses` |
-| GET | `/courses/:slugOrId` | public | cdn-5m, tag `course:<id>` | course page (outline only, free-preview lessons only) |
-| GET | `/categories`, `/levels` | public | cdn-5m, tag `catalogue` | filters |
+| GET | `/website` | public | cdn-1m, tag `website` | landing, reels, FAQs, roadmap, academy (public fields) |
+| GET | `/courses?category=&format=&level=&q=&cursor=` | public | cdn-1m, tag `catalogue` | `catalogue.listCourses` |
+| GET | `/courses/:slugOrId` | public | cdn-1m, tag `course:<id>` | course page (outline only, free-preview lessons only) |
+| GET | `/categories`, `/levels` | public | cdn-1m, tag `catalogue` | filters |
 | GET | `/batches/open?courseId=` | public | 60 s | registration batch picker (seats left) |
-| GET | `/certificates/verify/:code` | public | cdn-5m | `/verify` page; rate limit 30 / min per IP |
+| GET | `/certificates/verify/:code` | public | cdn-1m | `/verify` page; rate limit 30 / min per IP |
 | POST | `/enquiries` | public | none | `people.submitEnquiry` · rate limit 5 / hour per IP · honeypot field |
 
 ## Registration, enrolment, payments
 
 | Method | Path | Access | Client function |
 |--------|------|--------|-----------------|
-| POST | `/registrations` | public (website) | `enrollment.register` (`channel: "online"`) · Idempotency-Key |
+| POST | `/registrations` | public (website) | `enrollment.register` (`channel: "online"`) · Idempotency-Key · 5 / hour per IP · decision G: the body carries `contactCode`, the code sent by `POST /auth/otp/request` with `purpose: "registration"` to the email (or phone once SMS/WhatsApp is on); a missing, wrong, expired or used code → 400, and the code must belong to the same email or phone as the registration. Returns a one-time sign-in token (60 s, hashed in `otpCodes` with purpose `post-registration`) that `auth.signInAfterRegistration` passes to `signIn("otp")`. |
 | POST | `/students` | `students.register` | `enrollment.register` (`channel: "centre"`) |
 | POST | `/enrollments` | `students.register` | `enrollment.enrollStudent` |
 | PATCH | `/enrollments/:id/batch` | `students.edit` | `enrollment.assignBatch` |
 | POST | `/payments/order` | student | `payments.purchaseCourse` / `payments.payFullOnline` step 1: server prices the order (course + coupon), creates the Razorpay order, returns `{ orderId, amountPaise, keyId }` |
 | POST | `/payments/verify` | student | step 2: checks the Razorpay signature, marks paid (idempotent with the webhook) |
-| POST | `/webhooks/razorpay` | Razorpay signature | source of truth for `payment.captured`, `payment.failed`, `refund.processed` |
+| POST | *full path* `/api/webhooks/razorpay` | Razorpay signature | source of truth for `payment.captured`, `payment.failed`, `refund.processed`, `refund.failed`; each event id processed once (`webhookEvents`) |
 | GET | `/payments?status=&channel=&courseId=&studentId=&q=&cursor=` | `fees.view` | `payments.listPayments` |
 | GET | `/me/payments` | student | student fees page |
 | GET | `/payments/:id/receipt` | owner or `fees.view` | receipt data (GST breakup computed server-side) |
@@ -72,13 +78,15 @@ A user with status `pending_profile` gets 403 `profile_incomplete` from every ot
 | PUT | `/me/notes/:lessonId` | student | `learning.saveNote` |
 | POST | `/me/notifications/read` | signed_in | `learning.markNotificationsRead` |
 | GET | `/me/quizzes/:moduleId` | student | `learning.getQuiz` (no answers; review only when over) |
-| POST | `/me/quizzes/:moduleId/attempts` | student | `learning.submitQuiz` (graded on the server; checks time limit with `startedAt`) |
-| POST | `/me/quizzes/:moduleId/start` | student | records `startedAt` so the time limit is enforced server-side |
+| POST | `/me/quizzes/:moduleId/start` | student (module unlocked, attempts left) | `learning.startQuiz` (new): creates the `in_progress` attempt with `startedAt` and `deadlineAt`; returns the open attempt if one exists |
+| POST | `/me/quizzes/:moduleId/attempts/:attemptId/submit` | student (own open attempt) | `learning.submitQuiz` (graded on the server; after `deadlineAt` + 30 s grace the attempt is scored as it was saved) |
 | POST | `/me/practicals/:lessonId` | student | `learning.submitPractical` (submit or resubmit) |
 | POST | `/me/certificates/:courseId/claim` | student | `certificates.claimMyCertificate` |
 | POST | `/me/live/:sessionId/join`, `/leave` | student (own batch) | `live.join` / `live.leave` |
-| POST | `/me/support` | student | `learning.createSupportTicket` |
-| PATCH | `/me/profile` | student | `people.updateMyProfile` |
+| GET | `/me/support` | student | own tickets and replies |
+| POST | `/me/support` | student | `learning.createSupportTicket` · 10 / day |
+| GET | `/me/notifications?cursor=` | signed_in | notification list (the count comes from GraphQL `me`) |
+| PATCH | `/me/profile` | student | `people.updateMyProfile` (only the fields the profile page edits; phone change needs an OTP to the new number when SMS/WhatsApp is on) |
 | POST | `/me/documents/id-proof` | student | `people.addIdProof` (after upload) |
 | POST | `/me/privacy/deletion` | student | `settings.requestMyDataDeletion` |
 | GET | `/me/privacy/export` | student | `settings.exportMyData` (JSON download; rate limit 3 / day) |
@@ -87,9 +95,9 @@ A user with status `pending_profile` gets 403 `profile_incomplete` from every ot
 
 | Method | Path | Access | What |
 |--------|------|--------|------|
-| POST | `/uploads/presign` | signed_in + purpose check | Body `{ purpose, fileName, contentType, size }`. Returns `{ uploadUrl, key, expiresIn }`. Purpose decides who may upload and the size/type limit: `lesson-video` (courses.manage, 2 GB, video/*), `lesson-pdf` (50 MB), `thumbnail` (2 MB image), `practical` (student, 20 MB), `id-proof` (student or `students.edit`, 5 MB image/pdf), `photo` (2 MB image). |
-| POST | `/uploads/complete` | same | Confirms the object exists (`HEAD`), records size, returns the key to save on the record. |
-| GET | `/files/:key` | owner or permission | Redirects (302) to a 10-minute signed download URL. Never cached publicly. |
+| POST | `/uploads/presign` | signed_in + purpose check | Body `{ purpose, fileName, contentType, size }`. Creates a `pending` record in `uploads` and returns `{ uploadId, uploadUrl, expiresIn }`; the URL is signed for that exact content type and size. Purpose decides who may upload and the limit: `lesson-video` (`courses.manage`, 2 GB, `video/mp4`), `lesson-pdf` (`courses.manage`, 50 MB, PDF), `thumbnail` (`courses.manage` or `website.manage`, 2 MB, JPEG/PNG/WebP), `practical` (student, own lesson, 20 MB, PDF/JPEG/PNG/ZIP), `id-proof` (the student, or `students.edit`, 5 MB, JPEG/PNG/PDF), `photo` (the student, or `students.edit`, 2 MB, JPEG/PNG/WebP). SVG, HTML and scripts are never allowed. 30 presigns / hour per user. |
+| POST | `/uploads/complete` | the uploader | Checks the object with `HEAD` (size, type) and its first bytes (magic number matches the type), marks the upload `complete`, returns the `uploadId` to save on the record. A mismatch deletes the object. |
+| GET | `/files/:uploadId` | owner or permission for that purpose | Redirects (302) to a 10-minute signed download URL with the stored content type and, for non-images, `Content-Disposition: attachment`. Unknown and forbidden ids both return 404. Never cached publicly. |
 
 Files go **browser → R2 directly**. They never pass through a Vercel function, which avoids the 4.5 MB request body limit and function time and cost.
 
@@ -111,6 +119,7 @@ Files go **browser → R2 directly**. They never pass through a Vercel function,
 | GET/POST | `/batches` | `batches.view` / `batches.manage` | list / `people.addBatch` |
 | PATCH/DELETE | `/batches/:id` | `batches.manage` | `people.updateBatch` / `deleteBatch` |
 | PUT | `/batches/:id/holidays` | `batches.manage` | `attendance.updateBatchHolidays` |
+| GET | `/announcements?batchId=` | signed_in (student: own batches) | notice list |
 | GET/POST | `/faculty` | `faculty.view` / `faculty.manage` | list / `people.addFaculty` |
 | PATCH/DELETE | `/faculty/:id` | `faculty.manage` | `people.updateFaculty` / `deleteFaculty` |
 | PUT | `/faculty/:id/assignments` | `faculty.manage` | `people.setFacultyAssignments` |
@@ -147,6 +156,7 @@ Files go **browser → R2 directly**. They never pass through a Vercel function,
 
 | Method | Path | Client function |
 |--------|------|-----------------|
+| GET | `/admin/courses/:id/content` | full course for editing: lessons with bodies, quizzes **with answers** (only for `courses.manage`; trainers get the same without answers for their assigned courses) |
 | POST · PATCH · DELETE | `/courses`, `/courses/:id` | `catalogue.addCourse` / `updateCourse` / `deleteCourse` |
 | POST | `/courses/:id/publish` | `catalogue.toggleCoursePublish` |
 | POST · PATCH · DELETE | `/modules`, `/modules/:id` | `addModule` / `updateModule` / `deleteModule` |
@@ -191,7 +201,7 @@ Each write calls `revalidateTag("website", "max")`.
 | POST | `/privacy-requests/:id/resolve` | `privacy.manage` | `settings.resolvePrivacyRequest` |
 | GET | `/activity?entity=&actorId=&from=&to=&q=&cursor=` | `activity.view` | `settings.listActivity` |
 | GET | `/messages?channel=&q=&cursor=` | `settings.manage` | `settings.listMessages` |
-| GET | `/reports/:name.csv` | `reports.view` (`reports.finance` for money reports) | CSV download, streamed |
+| GET | `/reports/:name.csv` | `reports.view` (`reports.finance` for money reports; trainers only their batches) | CSV download, streamed; cells starting with `=`, `+`, `-` or `@` are prefixed with `'` (CSV injection) |
 
 ## Platform
 
@@ -202,4 +212,4 @@ Each write calls `revalidateTag("website", "max")`.
 
 ## API documentation
 
-Generate an OpenAPI 3.1 document from the zod schemas (zod 4 `z.toJSONSchema()`), served at `/api/v1/openapi.json` in Development and Preview only. CI fails if a route has no schema.
+Generate an OpenAPI 3.1 document from the zod schemas (zod 4 `z.toJSONSchema()`), served at `/api/v1/openapi.json` in Development and Preview only (404 in Production). CI fails if a route has no schema. The same document drives the ZAP API scan ([11 §4](11-vapt.md#4-layer-2-automated-scanning)).

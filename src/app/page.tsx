@@ -12,7 +12,7 @@ import { useServices } from "@/services";
 import { Course, openBatchesForCourse, seatsTaken, isOfflineCourse } from "@/data";
 import { FetaLogo } from "@/components/shared/FetaLogo";
 import { PublicNavbar } from "@/components/layout/PublicNavbar";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { RegistrationCodeDialog } from "@/components/shared/RegistrationCodeDialog";
 import { toast } from "sonner";
 import { ReelsCarousel } from "@/components/landing/ReelsCarousel";
 import { AcademyBanner } from "@/components/landing/AcademyBanner";
@@ -139,7 +139,8 @@ export default function LandingPage() {
       toast.error("Please enter a valid 10-digit mobile number.");
       return;
     }
-    const emailError = validateEmail(form.email);
+    // Email is required: the registration code is sent to it.
+    const emailError = validateEmail(form.email, true);
     if (emailError) {
       toast.error(emailError);
       return;
@@ -163,8 +164,9 @@ export default function LandingPage() {
     setConfirmEnrollOpen(true);
   };
 
-  const executeQuickEnroll = async () => {
-    if (!formCourse) return;
+  /** Returns an error to show in the code dialog (wrong code), or null when the dialog can close. */
+  const executeQuickEnroll = async (contactCode: string): Promise<string | null> => {
+    if (!formCourse) return null;
     const res = await enrollment.register({
       name: form.name.trim(),
       email: form.email.trim(),
@@ -178,12 +180,14 @@ export default function LandingPage() {
       paymentMode: "UPI",
       consent: makeConsent("self"),
       channel: "online",
+      contactCode,
     });
     if (!res.ok) {
+      if (res.error.field === "code") return res.error.message;
       setConfirmEnrollOpen(false);
       if (res.error.field === "phone") setPhoneError(res.error.message);
       toast.error(res.error.message);
-      return;
+      return null;
     }
     const { student } = res.data;
     await auth.signInAfterRegistration(student._id);
@@ -202,6 +206,7 @@ export default function LandingPage() {
         { label: "Pay Later", value: formatINR(formCourse.offerPrice) },
       ],
     });
+    return null;
   };
 
   return (
@@ -643,8 +648,10 @@ export default function LandingPage() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold">Email</label>
-                <Input aria-label="Email"
+                <label htmlFor="quick-email" className="text-xs font-semibold">Email *</label>
+                <Input
+                  id="quick-email"
+                  required
                   type="email"
                   placeholder="ayesha@example.com"
                   value={form.email}
@@ -752,13 +759,14 @@ export default function LandingPage() {
         onCtaClick={() => router.push("/student")}
       />
 
-      <ConfirmDialog
+      <RegistrationCodeDialog
         open={confirmEnrollOpen}
         onOpenChange={setConfirmEnrollOpen}
         title="Confirm FETA Registration?"
         description={`Register ${form.name || "student"} in ${formCourse?.title || "FETA"} with ₹0 today. The course fee is paid later at the centre or in the student portal.`}
+        email={form.email}
+        phone={form.phone}
         confirmLabel="Confirm Admission"
-        destructive={false}
         onConfirm={executeQuickEnroll}
       />
     </div>

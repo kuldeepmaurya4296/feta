@@ -120,6 +120,9 @@ type BatchWorkspace {
 - Errors are masked (Yoga default): the client sees `code` + safe message; stack traces go to logs.
 - Field-level scopes mean a front-desk user asking for `Dashboard.feeCollection` without `reports.finance` gets `null` for that field and an error entry, not the data.
 - No mutations, so there is no CSRF surface on this endpoint. It still requires the session cookie (`SameSite=Lax`).
+- Batched requests (an array of operations in one POST) are turned off; field suggestions ("did you mean…") are off in Production.
+- Rate limit: 120 operations a minute per user, counted in `rateLimits`.
+- `student(id)` and `batch(id)` return `null` with a `forbidden` error, not data, when a trainer asks for a student or batch outside their batches; the security tests in [11 §3](11-vapt.md#3-layer-1-security-tests-in-the-codebase-every-push) cover it.
 
 ## 6. Which screens use which query
 

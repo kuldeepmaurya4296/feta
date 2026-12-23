@@ -4,9 +4,10 @@
 
 | Goal | Target |
 |------|--------|
-| Fast | p95 under 250 ms for cached reads, under 400 ms for uncached reads, under 600 ms for writes (measured at the Vercel function, India region). Cold start under 800 ms. |
+| Fast | The budgets in [08 §1](08-performance-cost.md#1-budgets): p95 under 150 ms for cached public reads, 400 ms for signed-in reads, 500 ms for writes, 800 ms for a cold start (measured at the Vercel function, India region). |
 | Cheap | Starts on Vercel Pro + Atlas Free + R2 + Gmail SMTP (about $20–25 a month), and grows to Atlas Flex/M10 for a few thousand students without dedicated servers ([08-performance-cost](08-performance-cost.md)). |
 | Serverless | Every endpoint is a Next.js Route Handler, which Vercel deploys as a Node.js function. No always-on server, no Docker. |
+| Secure | OWASP ASVS 5.0 Level 2, security tests on every push, and an independent penetration test before launch ([11-vapt](11-vapt.md)). |
 | Same behaviour as today | The rules in `src/lib/learningRules.ts`, `src/data/lookup.ts`, `src/lib/permissions.ts` and the zod schemas in `src/lib/schemas/` are reused on the server, not rewritten. |
 | Pages don't change | Pages already call `src/services/*`. Only the inside of each service changes, from the browser store to `fetch`. |
 
@@ -113,13 +114,16 @@ export function handler<I, O>(opts: {
   access: "public" | "signed_in" | "student" | Permission;
   input?: ZodType<I>;              // body for POST/PATCH, query for GET
   rateLimit?: { key: string; limit: number; windowSec: number };
-  cache?: "public-5m" | "public-1h" | "private" | "no-store";
+  cache?: "public-1m" | "private" | "no-store";
   run: (ctx: { input: I; user: SessionUser | null; req: NextRequest; params: Record<string, string> }) => Promise<Result<O>>;
 }) {
   return async (req: NextRequest, { params }: { params: Promise<Record<string, string>> }) => {
     const t0 = performance.now();
+    // 0. read request headers (client IP via ipAddress(), Origin check for non-GET) — this also keeps every
+    //    route dynamic, so no handler is prerendered at build and builds never touch the database
     // 1. session from the JWT cookie via auth() (no DB hit)  2. access check via src/lib/permissions.ts
-    // 3. rate limit  4. parse + zod  5. run  6. map Result → JSON + status  7. Server-Timing + x-request-id headers
+    // 3. rate limit  4. parse + strict zod (unknown keys → 400)  5. run  6. map Result → JSON + status
+    // 7. Server-Timing + x-request-id headers  8. auth and permission failures → authEvents
   };
 }
 ```
@@ -139,6 +143,9 @@ Response shape is the existing `Result<T>` from `src/lib/result.ts`:
 | `not_found` | 404 |
 | `conflict` | 409 |
 | `rate_limited` | 429 (with `Retry-After`) |
+| `profile_incomplete` | 403 (new Google user who hasn't completed the profile) |
+| `second_step_required` | 403 (admin who hasn't entered the email code yet, decision H) |
+| `too_large` | 413 |
 | `unavailable` | 503 |
 | `unknown` | 500 (message is generic; details go to logs only) |
 
@@ -171,11 +178,15 @@ export const db = () => mongo.db(env.MONGODB_DB_NAME);
 ## 8. Conventions
 
 - **Versioning:** REST lives under `/api/v1`. Breaking changes go to `/api/v2`; the web app and any future mobile app move when ready.
-- **Ids:** MongoDB `ObjectId` for `_id`; human numbers (roll, receipt, certificate, verify code) from the `counters` collection.
+- **Ids:** `_id` is always a **string**, as in `src/data/types.ts` today. Seed documents keep their ids (`stu_01`); new documents get `new ObjectId().toHexString()`. One id type everywhere means no `ObjectId`-vs-string lookup bugs between seeded and new records. Human numbers (roll, receipt, refund, certificate) come from the `counters` collection inside the same transaction as the record. Certificate **verify codes** are random (10+ characters from `crypto.randomBytes`), never sequential, so certificates can't be enumerated.
 - **Money:** whole rupees (`int`). Paise only inside `integrations/razorpay.ts`.
 - **Dates:** stored as UTC `Date`; date-only fields (attendance day, holiday) as `YYYY-MM-DD` strings in `Asia/Kolkata`.
 - **Pagination:** `?limit=20&cursor=<opaque>` (keyset on `_id` or a sort field), returned as `{ items, nextCursor, total? }`. `total` only when cheap (`countDocuments` with an index) or asked for.
 - **Idempotency:** payment, registration and refund POSTs accept an `Idempotency-Key` header, stored for 24 h (TTL index), so double clicks and retries never charge twice.
-- **Transactions:** use a MongoDB transaction only where several documents must change together: payment + enrolment + receipt counter; refund + payment; deleting a student and their records.
+- **Transactions:** only where several documents must change together; the full list is in [03 §4](03-database.md#4-data-rules). Inside a transaction, limits are enforced with conditional updates (seat count, coupon uses, refundable amount, quiz attempts), so two parallel requests can't both pass a check.
 - **Projections everywhere:** repos return only the fields a caller needs. Lesson bodies, quiz answers and ID proof URLs are never in list queries.
+- **Normalised identifiers:** emails lowercased and trimmed; phones stored as 10 digits (the format `indianPhone` already enforces). Every lookup and unique index uses the normalised value, including Google sign-in.
+- **Strict input:** every zod object schema used by the server is `.strict()`, so extra fields (`role`, `status`, `rollNo`, `netFee`) are refused instead of saved. Search text is escaped before it is used in a regex.
+- **Client IP:** from `ipAddress(request)` in `@vercel/functions`, never from the raw `X-Forwarded-For` header, so rate limits can't be bypassed.
+- **Cache Components is on** (`next.config.ts`): Route Handlers must not export `dynamic`, `revalidate` or `runtime` (Next 16 refuses them). Cached data lives in `use cache` helpers with `cacheTag`/`cacheLife`; `maxDuration` is still allowed.
 - **No business logic in route files:** route = wrapper + call to `src/server/services/*`. That keeps REST and GraphQL on the same rules and makes services unit-testable.

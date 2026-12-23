@@ -126,3 +126,11 @@ export const ROLE_LABEL: Record<AccountRole, string> = {
   trainer: "Trainer",
   student: "Student",
 };
+
+/** Where to go after signing in: the `next` page they asked for, if it is inside the app and their role may open it. */
+export function homeAfterSignIn(role: AccountRole, next: string | null | undefined): string {
+  const path = next ?? "";
+  const safe = path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
+  if (role === "student") return safe && path.startsWith("/student") ? path : "/student";
+  return safe && path.startsWith("/admin") && canOpenAdminPath(role, path) ? path : "/admin";
+}
