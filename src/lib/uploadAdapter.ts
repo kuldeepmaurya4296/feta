@@ -4,7 +4,7 @@ interface UploadedMediaResult {
   url: string;
   fileName: string;
   sizeBytes: number;
-  provider: "local-preview" | "vercel-blob";
+  provider: "local-preview" | "r2";
 }
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -37,7 +37,7 @@ async function shrinkImage(file: File): Promise<string> {
  * Centralized media upload adapter.
  * Images are shrunk and saved as Data URLs, so they survive a reload.
  * Videos and PDFs are too big for browser storage: they play from a temporary ObjectURL until the
- * page is reloaded, until this is wired to `/api/upload` (Vercel Blob).
+ * page is reloaded, until this is wired to `/api/upload` (Cloudflare R2 presigned URLs).
  */
 export async function uploadMediaAsset(
   file: File,
