@@ -25,13 +25,16 @@ jobs:
   run-crons:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: ${{ secrets.CRON_SECRET != '' }}
     env:
       BASE_URL: ${{ vars.SITE_URL || 'https://learnatfeta.com' }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
     steps:
       - name: Call scheduled endpoint(s)
         run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET repo secret is not set; skipping."
+            exit 0
+          fi
           call_cron() {
             local p="$1"
             echo "Calling $BASE_URL$p"
