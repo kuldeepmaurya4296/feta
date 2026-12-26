@@ -1,0 +1,77 @@
+# Scheduled jobs for Vercel Hobby deployments (Vercel Hobby does not support sub-daily crons).
+# Set GitHub Repository Secret `CRON_SECRET` to match Vercel's `CRON_SECRET`.
+name: Scheduled Jobs
+
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "Single cron path to run (e.g. /api/cron/outbox)"
+        required: false
+  schedule:
+    - cron: "*/15 * * * *" # outbox, live-reminders, live-finalize (+ hourly/daily checks)
+    - cron: "15 * * * *"   # reconcile
+    - cron: "55 * * * *"   # security-alerts
+    - cron: "30 3 * * *"   # practical-reminders (09:00 IST)
+    - cron: "30 4 * * *"   # fee-reminders (10:00 IST)
+    - cron: "0 19 * * *"   # daily-stats (00:30 IST)
+    - cron: "0 20 * * *"   # cleanup (01:30 IST)
+    - cron: "0 21 * * *"   # backup-export (02:30 IST)
+
+permissions:
+  contents: read
+
+jobs:
+  run-crons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ secrets.CRON_SECRET != '' }}
+    env:
+      BASE_URL: ${{ vars.SITE_URL || 'https://learnatfeta.com' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Call scheduled endpoint(s)
+        run: |
+          call_cron() {
+            local p="$1"
+            echo "Calling $BASE_URL$p"
+            code=$(curl -sS -o /tmp/cron_out -w "%{http_code}" -H "Authorization: Bearer $CRON_SECRET" "$BASE_URL$p")
+            echo "HTTP $code"
+            cat /tmp/cron_out
+            echo ""
+            test "$code" -lt 400
+          }
+
+          if [ -n "${{ github.event.inputs.path }}" ]; then
+            call_cron "${{ github.event.inputs.path }}"
+            exit 0
+          fi
+
+          case "${{ github.event.schedule }}" in
+            "*/15 * * * *")
+              call_cron "/api/cron/outbox"
+              call_cron "/api/cron/live-reminders"
+              call_cron "/api/cron/live-finalize"
+              ;;
+            "15 * * * *")
+              call_cron "/api/cron/reconcile"
+              ;;
+            "55 * * * *")
+              call_cron "/api/cron/security-alerts"
+              ;;
+            "30 3 * * *")
+              call_cron "/api/cron/practical-reminders"
+              ;;
+            "30 4 * * *")
+              call_cron "/api/cron/fee-reminders"
+              ;;
+            "0 19 * * *")
+              call_cron "/api/cron/daily-stats"
+              ;;
+            "0 20 * * *")
+              call_cron "/api/cron/cleanup"
+              ;;
+            "0 21 * * *")
+              call_cron "/api/cron/backup-export"
+              ;;
+          esac
