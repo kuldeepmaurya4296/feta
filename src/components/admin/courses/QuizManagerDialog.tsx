@@ -8,6 +8,9 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import type { Quiz } from "@/data/types";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 
 export function QuizManagerDialog({
   courseId,
@@ -18,14 +21,9 @@ export function QuizManagerDialog({
   moduleId: string | null;
   onClose: () => void;
 }) {
-  const {
-    modules,
-    quizzes,
-    addQuizQuestion,
-    updateQuizQuestion,
-    deleteQuizQuestion,
-    updateQuizSettings,
-  } = useLMS();
+  const { modules, quizzes } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
 
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; question: string } | null>(null);
@@ -68,74 +66,7 @@ export function QuizManagerDialog({
             <DialogTitle>Quiz Manager — {managedMod?.title}</DialogTitle>
           </DialogHeader>
 
-          {managedQuiz && (
-            <div className="mb-4 grid gap-3 rounded-xl bg-teal-50/70 p-3 text-xs sm:grid-cols-4 dark:bg-teal-950/40">
-              <div className="sm:col-span-4">
-                <label htmlFor="qm-title" className="text-[11px] font-semibold">Quiz title</label>
-                <Input
-                  id="qm-title"
-                  className="h-8 text-xs"
-                  value={managedQuiz.title}
-                  onChange={(e) => updateQuizSettings(managedQuiz._id, { title: e.target.value })}
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label htmlFor="qm-desc" className="text-[11px] font-semibold">Instructions (shown before the quiz)</label>
-                <Input
-                  id="qm-desc"
-                  className="h-8 text-xs"
-                  value={managedQuiz.description}
-                  onChange={(e) => updateQuizSettings(managedQuiz._id, { description: e.target.value })}
-                />
-              </div>
-              <div>
-                <label htmlFor="qm-pass" className="text-[11px] font-semibold">Pass mark (%)</label>
-                <Input
-                  id="qm-pass"
-                  type="number"
-                  min={0}
-                  max={100}
-                  className="h-8 text-xs"
-                  value={managedQuiz.passingScore}
-                  onChange={(e) =>
-                    updateQuizSettings(managedQuiz._id, {
-                      passingScore: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
-                    })
-                  }
-                />
-              </div>
-              <div>
-                <label htmlFor="qm-time" className="text-[11px] font-semibold">Time limit (min)</label>
-                <Input
-                  id="qm-time"
-                  type="number"
-                  min={1}
-                  className="h-8 text-xs"
-                  value={managedQuiz.timeLimitMinutes}
-                  onChange={(e) =>
-                    updateQuizSettings(managedQuiz._id, {
-                      timeLimitMinutes: Math.max(1, Number(e.target.value) || 1),
-                    })
-                  }
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="qm-attempts" className="text-[11px] font-semibold">Max attempts (0 = unlimited)</label>
-                <Input
-                  id="qm-attempts"
-                  type="number"
-                  min={0}
-                  className="h-8 text-xs"
-                  value={managedQuiz.maxAttempts ?? 0}
-                  onChange={(e) =>
-                    updateQuizSettings(managedQuiz._id, {
-                      maxAttempts: Math.max(0, Number(e.target.value) || 0) || undefined,
-                    })
-                  }
-                />
-              </div>
-            </div>
-          )}
+          {managedQuiz && <QuizSettings key={managedQuiz._id} quiz={managedQuiz} />}
 
           {/* Existing Questions List */}
           <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
@@ -193,7 +124,7 @@ export function QuizManagerDialog({
 
           {/* Add / Edit Question Form */}
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!moduleId) return;
               const qText = quizForm.question.trim();
@@ -213,26 +144,12 @@ export function QuizManagerDialog({
               );
               const safeCorrectIndex = mappedCorrect >= 0 ? mappedCorrect : 0;
               const safeExplanation = quizForm.explanation.trim() || "Verified by FETA Mentor.";
-              if (editingQuestionId && managedQuiz) {
-                updateQuizQuestion(managedQuiz._id, editingQuestionId, {
-                  question: qText,
-                  options,
-                  correctIndex: safeCorrectIndex,
-                  explanation: safeExplanation,
-                });
-                toast.success("MCQ Question updated!");
-              } else {
-                addQuizQuestion({
-                  courseId,
-                  moduleId,
-                  question: qText,
-                  options,
-                  correctIndex: safeCorrectIndex,
-                  explanation: safeExplanation,
-                });
-                toast.success("MCQ Question added!");
-              }
-              resetForm();
+              const fields = { question: qText, options, correctIndex: safeCorrectIndex, explanation: safeExplanation };
+              const res =
+                editingQuestionId && managedQuiz
+                  ? await perform(() => catalogue.updateQuizQuestion(managedQuiz._id, editingQuestionId, fields), "MCQ Question updated!")
+                  : await perform(() => catalogue.addQuizQuestion({ courseId, moduleId, ...fields }), "MCQ Question added!");
+              if (res.ok) resetForm();
             }}
             className="mt-3 space-y-2.5 border-t border-slate-200 pt-4 dark:border-slate-800"
           >
@@ -305,7 +222,7 @@ export function QuizManagerDialog({
                 onChange={(e) => setQuizForm({ ...quizForm, explanation: e.target.value })}
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               {editingQuestionId ? "Save Question Changes" : "Add Question to Quiz"}
             </Button>
           </form>
@@ -320,12 +237,110 @@ export function QuizManagerDialog({
         confirmLabel="Delete"
         onConfirm={() => {
           if (confirmDelete && managedQuiz) {
-            deleteQuizQuestion(managedQuiz._id, confirmDelete.id);
-            toast.info("Question removed");
+            void perform(() => catalogue.deleteQuizQuestion(managedQuiz._id, confirmDelete.id), "Question removed");
           }
           setConfirmDelete(null);
         }}
       />
     </>
+  );
+}
+
+type SettingsPatch = Partial<Pick<Quiz, "title" | "description" | "passingScore" | "timeLimitMinutes" | "maxAttempts">>;
+
+/** Quiz title, instructions and limits. Each field saves when you leave it, not on every key press. */
+function QuizSettings({ quiz }: { quiz: Quiz }) {
+  const { catalogue } = useServices();
+  const { perform } = usePerform();
+  const [draft, setDraft] = useState({
+    title: quiz.title,
+    description: quiz.description,
+    passingScore: String(quiz.passingScore),
+    timeLimitMinutes: String(quiz.timeLimitMinutes),
+    maxAttempts: String(quiz.maxAttempts ?? 0),
+  });
+  const set = (key: keyof typeof draft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [key]: e.target.value });
+
+  const save = (patch: SettingsPatch) => {
+    const changed = Object.entries(patch).some(([k, v]) => quiz[k as keyof SettingsPatch] !== v);
+    if (changed) void perform(() => catalogue.updateQuizSettings(quiz._id, patch), "Quiz settings saved");
+  };
+  const saveTitle = () => {
+    const title = draft.title.trim();
+    if (!title) {
+      setDraft({ ...draft, title: quiz.title });
+      return toast.error("The quiz needs a title.");
+    }
+    save({ title });
+  };
+  const pass = () => Math.min(100, Math.max(1, Math.round(Number(draft.passingScore)) || 1));
+  const time = () => Math.min(240, Math.max(1, Math.round(Number(draft.timeLimitMinutes)) || 1));
+  const attempts = () => Math.min(20, Math.max(0, Math.round(Number(draft.maxAttempts)) || 0));
+
+  return (
+    <div className="mb-4 grid gap-3 rounded-xl bg-teal-50/70 p-3 text-xs sm:grid-cols-4 dark:bg-teal-950/40">
+      <div className="sm:col-span-4">
+        <label htmlFor="qm-title" className="text-[11px] font-semibold">Quiz title</label>
+        <Input id="qm-title" className="h-8 text-xs" value={draft.title} onChange={set("title")} onBlur={saveTitle} />
+      </div>
+      <div className="sm:col-span-4">
+        <label htmlFor="qm-desc" className="text-[11px] font-semibold">Instructions (shown before the quiz)</label>
+        <Input
+          id="qm-desc"
+          className="h-8 text-xs"
+          value={draft.description}
+          onChange={set("description")}
+          onBlur={() => save({ description: draft.description.trim() })}
+        />
+      </div>
+      <div>
+        <label htmlFor="qm-pass" className="text-[11px] font-semibold">Pass mark (%)</label>
+        <Input
+          id="qm-pass"
+          type="number"
+          min={1}
+          max={100}
+          className="h-8 text-xs"
+          value={draft.passingScore}
+          onChange={set("passingScore")}
+          onBlur={() => {
+            setDraft({ ...draft, passingScore: String(pass()) });
+            save({ passingScore: pass() });
+          }}
+        />
+      </div>
+      <div>
+        <label htmlFor="qm-time" className="text-[11px] font-semibold">Time limit (min)</label>
+        <Input
+          id="qm-time"
+          type="number"
+          min={1}
+          max={240}
+          className="h-8 text-xs"
+          value={draft.timeLimitMinutes}
+          onChange={set("timeLimitMinutes")}
+          onBlur={() => {
+            setDraft({ ...draft, timeLimitMinutes: String(time()) });
+            save({ timeLimitMinutes: time() });
+          }}
+        />
+      </div>
+      <div className="sm:col-span-2">
+        <label htmlFor="qm-attempts" className="text-[11px] font-semibold">Max attempts (0 = unlimited)</label>
+        <Input
+          id="qm-attempts"
+          type="number"
+          min={0}
+          max={20}
+          className="h-8 text-xs"
+          value={draft.maxAttempts}
+          onChange={set("maxAttempts")}
+          onBlur={() => {
+            setDraft({ ...draft, maxAttempts: String(attempts()) });
+            save({ maxAttempts: attempts() || undefined });
+          }}
+        />
+      </div>
+    </div>
   );
 }

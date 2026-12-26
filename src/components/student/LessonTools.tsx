@@ -6,6 +6,7 @@ import { Bookmark, BookmarkCheck, MessageCircleQuestion, NotebookPen } from "luc
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { Lesson } from "@/data";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -15,7 +16,8 @@ import { toast } from "sonner";
  * or ask a doubt that is linked to this lesson.
  */
 export function LessonTools({ lesson }: { lesson: Lesson }) {
-  const { activeStudent, toggleLessonBookmark, saveLessonNote, activeProgress } = useLMS();
+  const { activeProgress } = useLMS();
+  const { learning } = useServices();
   const saved = activeProgress.bookmarkedLessonIds?.includes(lesson._id) ?? false;
   const existing = activeProgress.lessonNotes?.[lesson._id];
   const [open, setOpen] = useState(Boolean(existing));
@@ -29,9 +31,10 @@ export function LessonTools({ lesson }: { lesson: Lesson }) {
           size="sm"
           variant={saved ? "mint" : "outline"}
           aria-pressed={saved}
-          onClick={() => {
-            const nowSaved = toggleLessonBookmark(activeStudent._id, lesson._id);
-            toast.success(nowSaved ? "Saved to My Library" : "Removed from My Library");
+          onClick={async () => {
+            const res = await learning.toggleBookmark(lesson._id);
+            if (!res.ok) return toast.error(res.error.message);
+            toast.success(res.data ? "Saved to My Library" : "Removed from My Library");
           }}
         >
           {saved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
@@ -67,8 +70,9 @@ export function LessonTools({ lesson }: { lesson: Lesson }) {
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => {
-                    saveLessonNote(activeStudent._id, lesson._id, "");
+                  onClick={async () => {
+                    const res = await learning.saveNote(lesson._id, "");
+                    if (!res.ok) return toast.error(res.error.message);
                     setText("");
                     toast.message("Note deleted");
                   }}
@@ -80,8 +84,9 @@ export function LessonTools({ lesson }: { lesson: Lesson }) {
                 size="sm"
                 disabled={!dirty}
                 className={cn(!dirty && "opacity-60")}
-                onClick={() => {
-                  saveLessonNote(activeStudent._id, lesson._id, text);
+                onClick={async () => {
+                  const res = await learning.saveNote(lesson._id, text);
+                  if (!res.ok) return toast.error(res.error.message);
                   toast.success("Note saved");
                 }}
               >

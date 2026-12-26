@@ -11,6 +11,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { useServiceData } from "@/hooks/useServiceData";
+import { useServices } from "@/services";
+import type { VerifiedCertificate } from "@/types/certificates";
 import { formatDate } from "@/lib/utils";
 
 /** A new ?code= link starts a fresh check. */
@@ -20,21 +23,21 @@ function VerifyFromUrl() {
 }
 
 function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
-  const { certificates, students, courses, academy, hydrated } = useLMS();
+  const { academy, hydrated } = useLMS();
+  const { certificates } = useServices();
   const [query, setQuery] = useState(initialCode);
   const [submittedQuery, setSubmittedQuery] = useState(initialCode);
 
-  const normalized = submittedQuery.trim().toLowerCase();
-  const match = normalized
-    ? certificates.find(
-        (c) =>
-          c.verifyCode.toLowerCase() === normalized ||
-          c.certificateNo.toLowerCase() === normalized
-      )
-    : undefined;
-
-  const student = match ? students.find((s) => s._id === match.studentId) : undefined;
-  const course = match ? courses.find((c) => c._id === match.courseId) : undefined;
+  const normalized = submittedQuery.trim();
+  // Browser data has to load first; the API answers straight away.
+  const check = useServiceData<VerifiedCertificate | null>(
+    async () => (normalized && hydrated ? certificates.verifyCertificate(normalized) : { ok: true as const, data: null }),
+    `${hydrated}:${normalized}`
+  );
+  const checking = Boolean(normalized) && (!hydrated || check.loading);
+  const match = checking ? null : check.data;
+  const notFound = !checking && check.error?.code === "not_found";
+  const failed = !checking && check.error && !notFound;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,8 +56,7 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
             Verify {academy.shortName} Certificate
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Enter the certificate number (like <span className="font-mono font-semibold">FETA-CERT-2026-001</span>) or the
-            verify code printed on the certificate.
+            Enter the verify code printed on the certificate (like <span className="font-mono font-semibold">7KQ-29D</span>).
           </p>
         </div>
 
@@ -66,8 +68,8 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Enter Certificate No or Verify Code..."
-                  aria-label="Certificate number or verification code"
+                  placeholder="Enter the verify code..."
+                  aria-label="Verify code"
                   className="pl-9"
                 />
               </div>
@@ -76,7 +78,7 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
           </CardContent>
         </Card>
 
-        {!hydrated && normalized && (
+        {checking && (
           <Card aria-busy="true">
             <CardContent className="p-6 text-center text-xs text-slate-500">
               Checking credential registry...
@@ -84,7 +86,7 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
           </Card>
         )}
 
-        {hydrated && normalized && match && student && (
+        {match && (
           <Card className="border-emerald-200 dark:border-emerald-900/60">
             <CardHeader className="border-b border-slate-100 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -109,19 +111,17 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
                   <dt className="text-slate-500">Graduate Name</dt>
                   <dd className="mt-0.5 text-sm font-extrabold text-slate-900 dark:text-white">
-                    {student.name}
+                    {match.studentName}
                   </dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
-                  <dt className="text-slate-500">Roll Number</dt>
-                  <dd className="mt-0.5 font-mono font-bold text-slate-900 dark:text-white">
-                    {student.rollNo}
-                  </dd>
+                  <dt className="text-slate-500">Grade</dt>
+                  <dd className="mt-0.5 font-bold text-slate-900 dark:text-white">{match.grade || "—"}</dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2 dark:bg-slate-800/50">
                   <dt className="text-slate-500">Program Completed</dt>
                   <dd className="mt-0.5 font-bold text-teal-700 dark:text-teal-300">
-                    {course?.title || match.courseId}
+                    {match.courseTitle || "—"}
                   </dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
@@ -144,7 +144,18 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
           </Card>
         )}
 
-        {hydrated && normalized && (!match || !student) && (
+        {failed && (
+          <Card role="alert">
+            <CardContent className="space-y-3 p-6 text-center text-xs text-slate-500">
+              <p>{check.error?.message}</p>
+              <Button size="sm" variant="outline" onClick={check.reload}>
+                Try again
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {notFound && (
           <Card className="border-rose-200 dark:border-rose-900/60">
             <CardContent className="p-6 text-center space-y-2">
               <XCircle className="mx-auto h-8 w-8 text-rose-500" />
@@ -152,7 +163,7 @@ function VerifyCertificateContent({ initialCode }: { initialCode: string }) {
                 No Matching Certificate Found
               </h2>
               <p className="text-xs text-slate-500">
-                Double-check the Certificate Number or Verify Code and try again, or contact {academy.shortName} admissions ({academy.helpline}).
+                Double-check the verify code and try again, or contact {academy.shortName} admissions ({academy.helpline}).
               </p>
             </CardContent>
           </Card>

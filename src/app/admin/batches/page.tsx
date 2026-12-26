@@ -25,12 +25,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { Batch, getCourseFormat, seatsTaken, toISODate } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function AdminBatchesPage() {
-  const { batches: allBatches, students, courses, faculty, activeFaculty, currentUser, addBatch, updateBatch, deleteBatch, enrollments } = useLMS();
+  const { batches: allBatches, students, courses, faculty, activeFaculty, currentUser, enrollments } = useLMS();
+  const { people } = useServices();
+  const { perform, pending } = usePerform();
   // Faculty view: only the batches this trainer runs; batch setup stays with FETA Admin.
   const canEdit = can(currentUser?.role, "batches.manage");
   const batches = activeFaculty
@@ -125,27 +129,14 @@ export default function AdminBatchesPage() {
     setConfirmSaveOpen(true);
   };
 
-  const executeSaveBatch = () => {
-    const data = form;
-    if (editingBatch) {
-      updateBatch(editingBatch._id, {
-        ...data,
-        name: form.name.trim(),
-        code: form.code.trim(),
-        capacity: Number(form.capacity),
-      });
-      toast.success(`Batch ${form.code} updated!`);
-    } else {
-      addBatch({
-        ...data,
-        name: form.name.trim(),
-        code: form.code.trim(),
-        capacity: Number(form.capacity),
-      });
-      toast.success("New FETA Batch created!");
-    }
+  const executeSaveBatch = async () => {
+    const data = { ...form, name: form.name.trim(), code: form.code.trim(), capacity: Number(form.capacity) };
+    const editing = editingBatch;
+    const res = editing
+      ? await perform(() => people.updateBatch(editing._id, data), `Batch ${data.code} updated!`)
+      : await perform(() => people.addBatch(data), "New FETA Batch created!");
     setConfirmSaveOpen(false);
-    setOpen(false);
+    if (res.ok) setOpen(false);
   };
 
   return (
@@ -548,7 +539,7 @@ export default function AdminBatchesPage() {
                 </Select>
               </div>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               {editingBatch ? "Save Batch Changes" : "Create Batch"}
             </Button>
           </form>
@@ -564,8 +555,8 @@ export default function AdminBatchesPage() {
         destructive
         onConfirm={() => {
           if (deleteTarget) {
-            deleteBatch(deleteTarget._id);
-            toast.success(`Batch ${deleteTarget.code} deleted`);
+            const target = deleteTarget;
+            void perform(() => people.deleteBatch(target._id), `Batch ${target.code} deleted`);
           }
         }}
       />

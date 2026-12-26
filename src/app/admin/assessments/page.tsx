@@ -13,6 +13,8 @@ import { useLMS } from "@/context/LMSContext";
 import { Assessment } from "@/data";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 
 export default function AdminAssessmentsPage() {
   const {
@@ -22,14 +24,12 @@ export default function AdminAssessmentsPage() {
     activeFaculty,
     assessments: allAssessments,
     assessmentResults,
-    gradeAssessment,
     getStudentCourseIds,
     modules,
-    addAssessment,
-    updateAssessment,
-    deleteAssessment,
     getStudentBatchIds,
   } = useLMS();
+  const { certificates } = useServices();
+  const { perform } = usePerform();
 
   // Viewing as a trainer: only their batches' students and those batches' courses.
   const myBatches = activeFaculty
@@ -81,7 +81,7 @@ export default function AdminAssessmentsPage() {
     });
     setAsmtOpen(true);
   };
-  const saveAsmt = (e: React.FormEvent) => {
+  const saveAsmt = async (e: React.FormEvent) => {
     e.preventDefault();
     const rubricItems = asmtForm.rubricText.split("\n").map((l) => l.trim()).filter(Boolean);
     if (!asmtForm.title.trim()) return toast.error("Add a title.");
@@ -96,12 +96,12 @@ export default function AdminAssessmentsPage() {
       passingScore: Math.min(100, Math.max(0, Number(asmtForm.passingScore) || 0)),
     };
     if (editingAsmt) {
-      updateAssessment(editingAsmt._id, data);
-      toast.success("Assessment updated");
+      const res = await perform(() => certificates.updateAssessment(editingAsmt._id, data), "Assessment updated");
+      if (!res.ok) return;
     } else {
-      const created = addAssessment(data);
-      setSelectedAssessmentId(created._id);
-      toast.success("Assessment added");
+      const created = await perform(() => certificates.addAssessment(data), "Assessment added");
+      if (!created.ok) return;
+      setSelectedAssessmentId(created.data._id);
     }
     setAsmtOpen(false);
   };
@@ -329,19 +329,19 @@ export default function AdminAssessmentsPage() {
         description={`Record ${score}% for ${gradingStudent?.name || "student"} on ${selectedAssessment?.title || "assessment"}.`}
         confirmLabel="Save Evaluation"
         destructive={false}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!selectedAssessment || !gradingStudentId) return;
-          gradeAssessment({
+          const input = {
             assessmentId: selectedAssessment._id,
             studentId: gradingStudentId,
             score: Number(score),
             passed: Number(score) >= selectedAssessment.passingScore,
             remarks: remarks.trim(),
             checkedItems,
-          });
+          };
           setConfirmOpen(false);
-          setGradingStudentId(null);
-          toast.success("Assessment grade saved!");
+          const res = await perform(() => certificates.gradeAssessment(input), "Assessment grade saved!");
+          if (res.ok) setGradingStudentId(null);
         }}
       />
       <Dialog open={asmtOpen} onOpenChange={setAsmtOpen}>
@@ -428,9 +428,9 @@ export default function AdminAssessmentsPage() {
         confirmLabel="Delete Assessment"
         destructive
         onConfirm={() => {
-          if (deleteAsmt) deleteAssessment(deleteAsmt._id);
+          const target = deleteAsmt;
           setDeleteAsmt(null);
-          toast.success("Assessment deleted");
+          if (target) void perform(() => certificates.deleteAssessment(target._id), "Assessment deleted");
         }}
       />
     </>

@@ -65,7 +65,7 @@ function RegistrationGate() {
 function DetailedStudentRegistrationContent({ programParam }: { programParam: string }) {
   const router = useRouter();
   const { academy, batches, courses, students, landing, enrollments } = useLMS();
-  const { enrollment, auth } = useServices();
+  const { enrollment, auth, payments } = useServices();
   const [submitting, setSubmitting] = useState(false);
   // Offline classroom fee choices (text from Website CMS → Landing Text). Online payment is always
   // the full fee; part payments (installments) are taken at the centre only.
@@ -246,12 +246,28 @@ function DetailedStudentRegistrationContent({ programParam }: { programParam: st
     setConfirmOpen(false);
     await auth.signInAfterRegistration(student._id);
     toast.success(`Registration confirmed! Roll No: ${student.rollNo}`);
+    // With payments on the API the fee is paid now through checkout, after the place is reserved.
+    let paid = initialPayment;
+    if (res.data.paymentPending) {
+      const p = requiresAttendance(selectedCourse)
+        ? await payments.payFullOnline({ courseId: selectedCourse._id, mode: paymentMode })
+        : await payments.purchaseCourse({ courseId: selectedCourse._id, paymentMode });
+      const payment = p.ok ? ("payment" in p.data ? p.data.payment : p.data) : null;
+      paid = payment?.status === "success" ? payment.amount : 0;
+      if (!paid) {
+        toast.info(
+          requiresAttendance(selectedCourse)
+            ? "Your seat is reserved. Pay the fee from Fees & Payments when you're ready."
+            : "You're registered. Buy the course from Explore Courses to start learning."
+        );
+      }
+    }
     setCelebration({
       open: true,
       name: student.name,
       rollNo: student.rollNo,
-      paid: initialPayment,
-      pending: remainingDue,
+      paid,
+      pending: Math.max(0, totalCourseFee - paid),
       mode: deliveryMode,
       courseTitle: selectedCourse.title,
     });

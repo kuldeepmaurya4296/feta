@@ -14,7 +14,7 @@ Reviewed 22 Dec 2026. This file names variables only. It never copies a value. R
 
 | Variable | Status | Used for | Notes / action |
 |----------|--------|----------|----------------|
-| `NEXT_PUBLIC_SITE_URL` | Set | Sitemap, links in emails | Keep. |
+| `NEXT_PUBLIC_SITE_URL` | Set | Sitemap, robots, page metadata, the verify address printed on certificates, links in emails (`src/lib/site.ts`) | Keep. Production: `https://learnatfeta.com`. Development: `http://localhost:3000`. Preview: unset, so pages fall back to `https://learnatfeta.com`. |
 | `NEXT_PUBLIC_APP_URL` | Set | Same as above | **Duplicate** of `NEXT_PUBLIC_SITE_URL`. Remove one; keep `NEXT_PUBLIC_SITE_URL` (already used in `src/app/sitemap.ts`). |
 | `NEXT_PUBLIC_DEMO_MODE` | `true` | Demo helpers | Must be `false` in Preview and Production once the API is live. |
 | `APP_TIMEZONE` | `Asia/Kolkata` | Attendance dates, cron times, receipts | Keep. All date-only fields are computed in this zone on the server. |
@@ -22,8 +22,8 @@ Reviewed 22 Dec 2026. This file names variables only. It never copies a value. R
 | `MONGODB_DB_NAME` | `feta_lms` | Database name | `feta_lms_dev` (Development), `feta_lms` (Production). Preview derives `feta_lms_pr_<number>` from `VERCEL_GIT_PULL_REQUEST_ID` ([09 §7](09-testing.md#7-ci-github-actions)); load tests use `feta_lms_load`, security scans `feta_lms_vapt`. |
 | `AUTH_SECRET` | Set | Signing and encrypting the NextAuth JWT session cookie | Keep (decision A). NextAuth v5 reads `AUTH_SECRET`; `src/server/env.ts` also passes it as `secret` explicitly. Generate a new one for Production; changing it signs everyone out. |
 | `NEXTAUTH_SECRET` | Set, same value as `AUTH_SECRET` | Older NextAuth name for the same secret | Keep, equal to `AUTH_SECRET` (decision A). `env.ts` accepts either name, so one can be dropped later without a code change. |
-| `NEXTAUTH_URL` | Set | Base URL for NextAuth callbacks | Keep (decision A). Development: `http://localhost:3000`. Production: the production domain. Preview: leave it unset (Auth.js trusts the Vercel host) or set the fixed Preview alias that Google allows. NextAuth routes stay at the default `/api/auth/*`, so no path goes in this value. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Set | Google sign-in for everyone (decision B) | Keep. Redirect URIs in Google Cloud Console: `<site>/api/auth/callback/google` for Production, the fixed Preview alias and `http://localhost:3000`. Scopes `openid email profile` only. Use a separate OAuth client for Production. |
+| `NEXTAUTH_URL` | Set | Base URL for NextAuth callbacks | Keep (decision A). Development: `http://localhost:3000`. Production: `https://learnatfeta.com`. Preview: leave it unset (Auth.js trusts the Vercel host) or set the fixed Preview alias that Google allows. NextAuth routes stay at the default `/api/auth/*`, so no path goes in this value. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Set | Google sign-in for everyone (decision B) | Keep. Redirect URIs in Google Cloud Console: `https://learnatfeta.com/api/auth/callback/google` for Production, the fixed Preview alias and `http://localhost:3000`. Scopes `openid email profile` only. Use a separate OAuth client for Production. |
 | `SESSION_TTL_DAYS` | `7` | Session length | Keep. Staff sessions could be shorter (1 day); see [06-auth-security](06-auth-security.md). |
 | `OTP_EXPIRY_MINUTES` | `5` | OTP expiry | Keep. |
 | `OTP_MAX_ATTEMPTS` | `5` | Wrong-code limit | Keep. Add `OTP_RESEND_SECONDS=60` and `OTP_DAILY_LIMIT=10` (per identifier) to cap SMS/WhatsApp cost. |
@@ -44,6 +44,7 @@ Reviewed 22 Dec 2026. This file names variables only. It never copies a value. R
 | Variable | Why |
 |----------|-----|
 | `EMAIL_DAILY_LIMIT` (default `450`) | Keeps Gmail under its ~500/day limit, with room for OTP and receipts (decision F). |
+| `ATLAS_STORAGE_LIMIT_MB` (default `512`) | The Atlas plan's storage. The hourly `security-alerts` job emails admins at 80%. Set 5120 after moving to Flex. |
 | `OTP_RESEND_SECONDS`, `OTP_DAILY_LIMIT` | Cost and abuse caps for OTP. |
 | `MONGODB_MAX_POOL_SIZE` (`5` on Atlas Free, `10` after moving to Flex/M10) | Atlas Free allows 500 connections in total across all function instances. |
 | `GRAPHQL_PERSISTED_ONLY` (`true` in Production) | Only allow known GraphQL operations (cost and safety). |

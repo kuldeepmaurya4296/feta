@@ -293,6 +293,11 @@ export function refundedAmount(refunds: Pick<Refund, "paymentId" | "amount">[], 
   return refunds.filter((r) => paymentIds.has(r.paymentId)).reduce((sum, r) => sum + r.amount, 0);
 }
 
+/** Price after a coupon, in whole rupees: never below ₹0 or above the offer price. */
+export function couponPrice(offerPrice: number, percent: number): number {
+  return Math.min(offerPrice, Math.max(0, Math.round(offerPrice * (1 - percent / 100))));
+}
+
 /** Why a coupon can't be used now, or null when it can. */
 export function couponProblem(
   coupon: Coupon | undefined,

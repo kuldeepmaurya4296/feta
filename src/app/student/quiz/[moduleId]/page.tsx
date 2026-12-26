@@ -111,11 +111,18 @@ function QuizRunner({
   const [celebrateOpen, setCelebrateOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
-  const startQuiz = () => {
+  const startQuiz = async () => {
+    // The attempt (and its clock) starts on the server; a reload gives back the same attempt and time left.
+    const res = await learning.startQuiz(mod._id);
+    if (!res.ok) {
+      toast.error(res.error.message);
+      return;
+    }
+    const deadline = res.data.open?.deadlineAt;
     setStep(0);
     setAnswers([]);
     setResult(null);
-    setSecondsLeft((quiz?.timeLimitMinutes || 10) * 60);
+    setSecondsLeft(deadline ? Math.max(1, Math.floor((Date.parse(deadline) - Date.now()) / 1000)) : (quiz?.timeLimitMinutes || 10) * 60);
     setStarted(true);
   };
 

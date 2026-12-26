@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
 import { countsAsPaid, requiresAttendance, seatsTaken, toISODate } from "@/data";
+import { API_ADMIN } from "@/lib/demo";
 import { can } from "@/lib/permissions";
 import { downloadCsv, formatINR } from "@/lib/utils";
 
@@ -20,6 +21,7 @@ function ReportTable({
   rows,
   money = [],
   file,
+  server,
 }: {
   title: string;
   note?: string;
@@ -27,6 +29,8 @@ function ReportTable({
   rows: Row[];
   money?: number[];
   file: string;
+  /** With the API on, the CSV comes from the server (every record, not only this screen's copy). */
+  server?: string;
 }) {
   return (
     <Card>
@@ -35,9 +39,15 @@ function ReportTable({
           <CardTitle>{title}</CardTitle>
           {note && <p className="text-xs text-slate-500">{note}</p>}
         </div>
-        <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => downloadCsv(file, headers, rows)}>
-          <Download className="h-3.5 w-3.5" /> CSV
-        </Button>
+        {API_ADMIN && server ? (
+          <a className={buttonVariants({ size: "sm", variant: "outline" })} href={server} download>
+            <Download className="h-3.5 w-3.5" /> CSV
+          </a>
+        ) : (
+          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => downloadCsv(file, headers, rows)}>
+            <Download className="h-3.5 w-3.5" /> CSV
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
@@ -93,11 +103,13 @@ export default function AdminReportsPage() {
     getStudentBatchIds,
   } = useLMS();
   const finance = can(currentUser?.role, "reports.finance");
+  const seesEnquiries = can(currentUser?.role, "enquiries.manage");
   const yearAgo = new Date();
   yearAgo.setMonth(yearAgo.getMonth() - 11, 1);
   const [from, setFrom] = useState(toISODate(yearAgo));
   const [to, setTo] = useState(toISODate(new Date()));
   const inRange = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= to;
+  const csvUrl = (name: string) => `/api/v1/reports/${name}.csv?from=${from}&to=${to}`;
 
   // Trainers see only their own batches and the students in them.
   const batches = activeFaculty ? allBatches.filter((b) => b.facultyIds?.includes(activeFaculty._id)) : allBatches;
@@ -194,7 +206,7 @@ export default function AdminReportsPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ReportTable title="Admissions by month" headers={["Month", "Enrolments"]} rows={admissionRows} file={`feta-admissions-${from}-${to}.csv`} />
+        <ReportTable title="Admissions by month" headers={["Month", "Enrolments"]} rows={admissionRows} file={`feta-admissions-${from}-${to}.csv`} server={csvUrl("admissions")} />
         {finance ? (
           <ReportTable
             title="Payment modes"
@@ -203,15 +215,17 @@ export default function AdminReportsPage() {
             rows={modeRows}
             money={[2]}
             file={`feta-payment-modes-${from}-${to}.csv`}
+            server={csvUrl("payment-modes")}
           />
-        ) : (
+        ) : seesEnquiries ? (
           <ReportTable
             title="Enquiries"
             headers={["", "Count"]}
             rows={enquiryRows}
             file={`feta-enquiries-${from}-${to}.csv`}
+            server={csvUrl("enquiries")}
           />
-        )}
+        ) : null}
       </div>
 
       {finance && (
@@ -222,6 +236,7 @@ export default function AdminReportsPage() {
           rows={moneyRows}
           money={[1, 2, 3, 4]}
           file={`feta-collection-${from}-${to}.csv`}
+          server={csvUrl("collection")}
         />
       )}
 
@@ -232,6 +247,7 @@ export default function AdminReportsPage() {
         rows={courseRows}
         money={[2, 3, 4]}
         file="feta-courses.csv"
+        server={csvUrl("courses")}
       />
 
       {attendanceCourses > 0 && (
@@ -241,11 +257,12 @@ export default function AdminReportsPage() {
           headers={["Batch", "Seats", "Avg attendance", "Status"]}
           rows={batchRows}
           file="feta-batches.csv"
+          server={csvUrl("batches")}
         />
       )}
 
-      {finance && (
-        <ReportTable title="Enquiries" headers={["", "Count"]} rows={enquiryRows} file={`feta-enquiries-${from}-${to}.csv`} />
+      {finance && seesEnquiries && (
+        <ReportTable title="Enquiries" headers={["", "Count"]} rows={enquiryRows} file={`feta-enquiries-${from}-${to}.csv`} server={csvUrl("enquiries")} />
       )}
     </div>
   );

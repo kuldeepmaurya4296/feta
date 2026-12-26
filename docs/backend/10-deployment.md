@@ -9,13 +9,13 @@ Everything deploys as one Vercel project: pages, REST and GraphQL Route Handlers
 | 1 | Vercel → New Project → import `kuldeepmaurya4296/feta` | Framework: Next.js. Root: repo root. Install: `npm ci`. Build: `npm run build`. |
 | 2 | Project → Settings → Functions | Fluid compute **on**. Node.js 22 (or the newest LTS Vercel offers). Function region: same as the Atlas cluster (decision D), e.g. `bom1` Mumbai if the cluster is in AWS ap-south-1. |
 | 3 | Project → Settings → Environment Variables | Add every variable from [01-env-review](01-env-review.md) for Development, Preview and Production separately. Mark secrets "Sensitive". Auth.js detects Vercel and trusts its host; set `AUTH_TRUST_HOST=true` only if sign-in fails with an `UntrustedHost` error. |
-| 4 | Domains | Production domain + `www` redirect. Update `NEXT_PUBLIC_SITE_URL` and `NEXTAUTH_URL`. |
+| 4 | Domains | Production domain **`learnatfeta.com`** on the Production environment, and `www.learnatfeta.com` as a permanent (308) redirect to it. At the domain registrar, add the DNS records Vercel shows (an `A` record for the apex, a `CNAME` for `www`). In Production set `NEXT_PUBLIC_SITE_URL=https://learnatfeta.com` and `NEXTAUTH_URL=https://learnatfeta.com`. |
 | 5 | MongoDB Atlas | Create a separate Atlas project for Production with one **Free** cluster (decision E; one Free cluster per project), in the region chosen for the Vercel functions (do this before step 2). Turn on the free daily snapshot if Atlas offers it. `MONGODB_MAX_POOL_SIZE=5`. Database user with `readWrite` on `feta_lms` only. Network access: Vercel functions don't have fixed IPs on Pro, so allow `0.0.0.0/0` **and** rely on a long random password, TLS and the least-privilege user. (Fixed egress IPs need Vercel's Secure Compute, an Enterprise add-on.) |
 | 6 | Cloudflare R2 | Create the buckets, CORS (site origins, `PUT`/`GET`), lifecycle rules, and an API token scoped to the bucket. |
-| 7 | Razorpay | Webhook URL `https://<domain>/api/webhooks/razorpay` with events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`; copy the secret to `RAZORPAY_WEBHOOK_SECRET`. Use a separate test-mode webhook pointing at a fixed Preview alias. |
-| 8 | Google Cloud Console | OAuth client (Web application). Redirect URIs: `https://<domain>/api/auth/callback/google`, the same path on the fixed Preview alias, and `http://localhost:3000/api/auth/callback/google`. Scopes `openid email profile`. Publish the consent screen (in Testing mode only listed test users can sign in). |
+| 7 | Razorpay | Webhook URL `https://learnatfeta.com/api/webhooks/razorpay` with events `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`; copy the secret to `RAZORPAY_WEBHOOK_SECRET`. Use a separate test-mode webhook pointing at a fixed Preview alias. |
+| 8 | Google Cloud Console | OAuth client (Web application). Authorised JavaScript origin `https://learnatfeta.com`. Redirect URIs: `https://learnatfeta.com/api/auth/callback/google`, the same path on the fixed Preview alias, and `http://localhost:3000/api/auth/callback/google`. Scopes `openid email profile`. Publish the consent screen (in Testing mode only listed test users can sign in). |
 | 9 | Email (decision F) | Dedicated FETA Gmail account with 2-Step Verification and an app password; `SMTP_FROM` = that address; `EMAIL_DAILY_LIMIT=450`. Later, when moving to a transactional provider: verify the sending domain (SPF, DKIM, DMARC) and change the `SMTP_*` values. |
-| 10 | Monitoring | Spend Management limits, uptime check on `/api/health`, Atlas alerts, optional Sentry. |
+| 10 | Monitoring | Spend Management limits, uptime check on `https://learnatfeta.com/api/health`, Atlas alerts, optional Sentry. |
 
 ## 2. `vercel.json`
 
@@ -26,7 +26,7 @@ Everything deploys as one Vercel project: pages, REST and GraphQL Route Handlers
     { "path": "/api/cron/outbox",              "schedule": "*/5 * * * *" },
     { "path": "/api/cron/live-reminders",      "schedule": "*/15 * * * *" },
     { "path": "/api/cron/live-finalize",       "schedule": "*/15 * * * *" },
-    { "path": "/api/cron/payments-reconcile",  "schedule": "0 * * * *" },
+    { "path": "/api/cron/reconcile",           "schedule": "15 * * * *" },
     { "path": "/api/cron/practical-reminders", "schedule": "30 3 * * *" },
     { "path": "/api/cron/fee-reminders",       "schedule": "30 4 * * 1" },
     { "path": "/api/cron/daily-stats",         "schedule": "0 19 * * *" },
@@ -36,6 +36,7 @@ Everything deploys as one Vercel project: pages, REST and GraphQL Route Handlers
 }
 ```
 
+- Built so far (M3): `outbox` and `reconcile` are in `vercel.json`; the others are added with their milestones.
 - Cron jobs run on Production deployments only. Vercel sends `Authorization: Bearer $CRON_SECRET`.
 - Time limits are set in each route file with `export const maxDuration`: 10 (normal), 30 (reports, CSV exports), 60 (cron), 300 (`backup-export`). With Cache Components on, `maxDuration` is the only route segment config used.
 - Pick the region code that matches your Atlas cluster; `bom1` is right only if the cluster is in Mumbai.

@@ -9,6 +9,7 @@ import { TabStrip } from "@/components/student/CourseSections";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { Lesson } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import { safeUrl } from "@/lib/utils";
@@ -18,7 +19,8 @@ type Tab = "saved" | "notes" | "files";
 
 /** Revision corner: saved lessons, personal notes and every file from the student's courses. */
 function LibraryContent() {
-  const { activeStudent, courses, lessons, getStudentCourseIds, isModuleUnlockedForStudent, toggleLessonBookmark, activeProgress } = useLMS();
+  const { activeStudent, courses, lessons, getStudentCourseIds, isModuleUnlockedForStudent, activeProgress } = useLMS();
+  const { learning } = useServices();
   const { values, setValues, clear } = useQueryState(["tab", "q", "course", "type"] as const);
 
   const myCourseIds = getStudentCourseIds(activeStudent._id);
@@ -124,8 +126,9 @@ function LibraryContent() {
                   size="icon"
                   variant="ghost"
                   aria-label={`Remove ${l.title} from saved`}
-                  onClick={() => {
-                    toggleLessonBookmark(activeStudent._id, l._id);
+                  onClick={async () => {
+                    const res = await learning.toggleBookmark(l._id);
+                    if (!res.ok) return toast.error(res.error.message);
                     toast.message("Removed from My Library");
                   }}
                 >

@@ -65,7 +65,7 @@ export function ChangePasswordCard() {
             <Input id="pw-repeat" type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
           </div>
           <p id="pw-hint" className="text-[11px] text-slate-500 sm:col-span-3">
-            At least 8 characters, with letters and a number.
+            At least 8 characters. Avoid common passwords.
           </p>
           {error && (
             <p role="alert" className="text-xs font-medium text-red-600 sm:col-span-3">

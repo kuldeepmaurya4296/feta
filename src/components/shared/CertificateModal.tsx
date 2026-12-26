@@ -9,6 +9,7 @@ import { FetaLogo } from "@/components/shared/FetaLogo";
 import { triggerCelebrationConfetti } from "@/components/shared/CelebrationModal";
 import { Certificate, Course, Student } from "@/data";
 import { useLMS, type CertificateCheck } from "@/context/LMSContext";
+import { SITE_HOST } from "@/lib/site";
 
 export function CertificateModal({
   open,
@@ -134,6 +135,8 @@ export function CertificateModal({
                   </Link>
                 </p>
               )}
+              {/* Paper can't be clicked: print where to check the code instead. */}
+              {certificate && <p className="hidden print:block">Verify at {SITE_HOST}/verify</p>}
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-teal-600 px-3.5 py-1.5 text-[11px] font-bold text-white">
               <Award className="h-3.5 w-3.5" /> {issued ? `Verified ${academy.shortName} Graduate` : "Not issued yet"}

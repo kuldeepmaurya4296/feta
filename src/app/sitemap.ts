@@ -1,8 +1,9 @@
 import type { MetadataRoute } from "next";
 import { initialCourses } from "@/data";
+import { SITE_URL } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || "https://feta-lms.vercel.app";
+  const base = SITE_URL;
   return [
     { url: `${base}/`, priority: 1.0 },
     { url: `${base}/courses`, priority: 0.9 },

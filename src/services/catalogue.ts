@@ -1,5 +1,7 @@
 import type { Course, CourseFormat } from "@/data/types";
 import { ok } from "@/lib/result";
+import { API_CATALOGUE } from "@/lib/demo";
+import { createApiCatalogueService } from "./catalogueApi";
 import { matches, paginate, run, wrap, type Store } from "./core";
 
 export interface CourseQuery {
@@ -16,7 +18,7 @@ export interface CourseQuery {
  * Courses, modules, lessons, quizzes, categories, levels and the syllabus.
  * API: /api/courses, /api/modules, /api/lessons, /api/quizzes, /api/categories, /api/levels.
  */
-export function createCatalogueService(store: Store) {
+export function createBrowserCatalogueService(store: Store) {
   const manage = <K extends keyof Store>(key: K) => wrap(store, "courses.manage", key);
   return {
     listCourses: (q: CourseQuery = {}) =>
@@ -59,4 +61,12 @@ export function createCatalogueService(store: Store) {
     saveCurriculumDay: manage("saveCurriculumDay"),
     deleteCurriculumDay: manage("deleteCurriculumDay"),
   };
+}
+
+export type CatalogueService = ReturnType<typeof createBrowserCatalogueService>;
+
+/** The API version when NEXT_PUBLIC_API_CATALOGUE is on, else the browser store. */
+export function createCatalogueService(store: Store): CatalogueService {
+  const browser = createBrowserCatalogueService(store);
+  return API_CATALOGUE ? createApiCatalogueService(store, browser) : browser;
 }

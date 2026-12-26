@@ -1,0 +1,67 @@
+# Project rules for Semgrep (run in .github/workflows/security.yml). Each one guards a rule from docs/backend.
+rules:
+  - id: route-segment-config-not-allowed
+    message: >-
+      Cache Components is on: route files must not export `dynamic`, `revalidate` or `runtime` (Next 16 refuses
+      them). Use `use cache` helpers for caching; only `maxDuration` is allowed (02-architecture.md §8).
+    languages: [typescript]
+    severity: ERROR
+    paths:
+      include: ["src/app/**/route.ts"]
+    pattern-either:
+      - pattern: export const dynamic = $X;
+      - pattern: export const revalidate = $X;
+      - pattern: export const runtime = $X;
+
+  - id: client-ip-from-forwarded-header
+    message: >-
+      Don't read the client IP from X-Forwarded-For: anyone can forge it to dodge rate limits. Use
+      `ipAddress(req)` from @vercel/functions (the handler wrapper already passes `ctx.ip`).
+    languages: [typescript]
+    severity: ERROR
+    paths:
+      include: ["src/**"]
+    pattern-either:
+      - pattern: $H.get("x-forwarded-for")
+      - pattern: $H.get("X-Forwarded-For")
+      - pattern: $H["x-forwarded-for"]
+
+  - id: shared-code-imports-server
+    message: >-
+      src/lib, src/data, src/services and components run in the browser too: they must not import from
+      src/server (secrets and the database driver would end up in the browser bundle).
+    languages: [typescript]
+    severity: ERROR
+    paths:
+      include: ["src/lib/**", "src/data/**", "src/services/**", "src/components/**", "src/hooks/**", "src/context/**"]
+    pattern-either:
+      - pattern: import "=~/^@\/server(\/|$)/"
+      - pattern: import $X from "=~/^@\/server(\/|$)/"
+      - pattern: import { ... } from "=~/^@\/server(\/|$)/"
+      - pattern: import type { ... } from "=~/^@\/server(\/|$)/"
+
+  - id: server-file-without-server-only
+    message: Every file in src/server starts with `import "server-only"`, so it can never be bundled for the browser.
+    languages: [typescript]
+    severity: ERROR
+    paths:
+      include: ["src/server/**/*.ts"]
+    patterns:
+      - pattern-regex: (?s)\A(?!(\s*(//[^\n]*|/\*.*?\*/)\s*)*import "server-only";)
+      - pattern-regex: \A
+
+  - id: regex-from-input-without-escape
+    message: >-
+      A regex built from a variable can be abused (ReDoS, or `.*` matching everything). Escape search text with
+      `escapeRegex()` first, and cap its length (02-architecture.md §8).
+    languages: [typescript]
+    severity: WARNING
+    paths:
+      include: ["src/server/**"]
+    patterns:
+      - pattern-either:
+          - pattern: new RegExp($X, ...)
+          - pattern: "{ $FIELD: { $regex: $X } }"
+      - pattern-not: new RegExp("...", ...)
+      - pattern-not: new RegExp(escapeRegex(...), ...)
+      - pattern-not: "{ $FIELD: { $regex: escapeRegex(...) } }"

@@ -8,8 +8,8 @@ export const identifierSchema = requiredText("Email, phone or roll number", 120)
 export const passwordSchema = z
   .string()
   .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`)
-  .max(128, "Use at most 128 characters.")
-  .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v), "Use letters and at least one number.");
+  // No composition rules (ASVS 5.0 V6.2): length, and the server refuses common passwords.
+  .max(128, "Use at most 128 characters.");
 
 export const otpChannelSchema = z.enum(["email", "whatsapp", "sms"]);
 export const otpCodeSchema = z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code.");

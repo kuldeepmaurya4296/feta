@@ -14,6 +14,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLMS } from "@/context/LMSContext";
 import { learningStreak, requiresAttendance, toISODate } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
+import { useServiceData } from "@/hooks/useServiceData";
+import { API_GRAPHQL } from "@/lib/demo";
+import { fetchMyCourse } from "@/services/graphql";
 import { cn } from "@/lib/utils";
 
 /** Rank score: 60% quiz average (best attempt per quiz) + 40% lessons completed. */
@@ -44,6 +47,14 @@ function ProgressContent() {
   const { values, setValues } = useQueryState(["course"] as const);
 
   const myCourses = courses.filter((c) => getStudentCourseIds(activeStudent._id).includes(c._id));
+  const shownId = (myCourses.find((c) => c._id === values.course) ?? myCourses[0])?._id ?? "";
+  // With GraphQL on, this student's own numbers (lessons, quiz state) come from the server (`myCourse`); the
+  // store's copy shows meanwhile. The leaderboard still uses the store.
+  const myAttempts = quizAttempts.filter((a) => a.studentId === activeStudent._id).length;
+  const serverCourse = useServiceData(
+    () => (API_GRAPHQL && shownId ? fetchMyCourse(shownId) : Promise.resolve({ ok: true as const, data: null })),
+    `${shownId}:${myAttempts}:${activeProgress.completedLessonIds.length}`
+  ).data;
   if (myCourses.length === 0) {
     return (
       <EmptyState
@@ -72,17 +83,20 @@ function ProgressContent() {
     .map((m) => {
       const quiz = courseQuizzes.find((q) => q.moduleId === m._id);
       if (!quiz) return null;
-      const best = bestOf(activeStudent._id, quiz._id);
-      const attempts = quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id).length;
+      const fromServer = serverCourse?.courseId === course._id ? serverCourse.modules.find((s) => s.module._id === m._id)?.quiz : undefined;
+      const best = fromServer ? fromServer.best : bestOf(activeStudent._id, quiz._id);
+      const attempts = fromServer ? fromServer.attemptsUsed : quizAttempts.filter((a) => a.studentId === activeStudent._id && a.quizId === quiz._id).length;
       return {
         name: `M${m.order}`,
         title: m.title,
         moduleId: m._id,
         best,
         score: best ?? 0,
-        pass: quiz.passingScore,
+        pass: fromServer?.passingScore ?? quiz.passingScore,
         attempts,
-        access: getQuizAccess(activeStudent._id, m._id),
+        access: fromServer
+          ? { allowed: fromServer.allowed, reason: fromServer.reason, blockedBy: fromServer.blockedBy ?? undefined, passed: fromServer.passed }
+          : getQuizAccess(activeStudent._id, m._id),
       };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -91,7 +105,10 @@ function ProgressContent() {
   const strong = moduleRows.filter((r) => r.best !== null && r.best >= 85);
   const practise = moduleRows.filter((r) => r.access.blockedBy !== "module" && !r.access.passed);
 
-  const progress = getCourseProgress(activeStudent._id, course._id);
+  const progress =
+    serverCourse?.courseId === course._id
+      ? { completedLessons: serverCourse.completedLessons, totalLessons: serverCourse.totalLessons, percentage: serverCourse.progressPercent }
+      : getCourseProgress(activeStudent._id, course._id);
   const myAvg = quizAvg(activeStudent._id);
   const passed = moduleRows.filter((r) => r.access.passed).length;
   const subs = submissions.filter((s) => s.studentId === activeStudent._id && courseMods.some((m) => m._id === s.moduleId));

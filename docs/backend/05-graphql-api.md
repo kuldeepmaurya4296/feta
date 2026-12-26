@@ -2,6 +2,40 @@
 
 One endpoint: `POST /api/graphql` (and `GET` for persisted queries). **Queries only, no mutations.** All writes go through REST ([04-rest-api](04-rest-api.md)). See [02-architecture §3](02-architecture.md#3-when-rest-when-graphql) for why.
 
+## 0. As built (M4, 2026-12-23)
+
+Behind `NEXT_PUBLIC_API_GRAPHQL` (needs the auth, catalogue, payments and learning flags). Off → 503.
+
+| Piece | File |
+|-------|------|
+| Route (`GET`, `POST`, `maxDuration` 10) | [route.ts](../../src/app/api/graphql/route.ts) → [endpoint.ts](../../src/server/graphql/endpoint.ts): inside `handler()` (access `signed_in`, origin check on POST, rate limit `graphql` 120 / min per user), 16 KB body cap, `cache-control: private, no-store` |
+| Yoga server and limits | [yoga.ts](../../src/server/graphql/yoga.ts): persisted operations, depth 6, aliases 10, tokens 1,000, cost 1,000, batching off, masked errors (`GraphQLError` messages we raise pass; anything else → generic message + `ref`, logged as `graphql_failed`) |
+| Schema | [schema.ts](../../src/server/graphql/schema.ts) (Pothos + scope-auth + dataloader); printed to [schema.graphql](schema.graphql) by `npm run graphql:schema` |
+| Reads | [student-reads.ts](../../src/server/services/student-reads.ts): `me`, `myCourse`, `myFees`, from the same rules (`learningRules.ts`) and sums (`feeState`) as REST |
+| Queries the app sends | [documents.ts](../../src/lib/graphql/documents.ts): text + sha256 |
+| Browser | [graphql.ts](../../src/services/graphql.ts): `gqlFetch(doc, variables)` sends only the hash; `fetchMe`, `fetchMyCourse`, `fetchMyFees` |
+| Screens | `/student/fees` (`myFees`), `/student/progress` (`myCourse`, the student's own numbers) |
+| Tests | [graphql.test.ts](../../tests/integration/graphql.test.ts) (15), [graphql-client.test.ts](../../tests/unit/graphql-client.test.ts) (5) |
+
+Changed from the plan below:
+- **No GraphQL Code Generator.** Three queries are kept by hand with their sha256 in `documents.ts`. The server checks each hash when it starts, and a unit test fails on a stale one. Bring in codegen when the staff queries arrive.
+- **Introspection and GraphiQL only on a developer's machine** (no `VERCEL_ENV`, or `development`). On Preview and Production introspection is refused, field suggestions are hidden, and the depth and cost limits count introspection too. Otherwise any signed-in student could send deep introspection queries to Preview. Read the schema in [schema.graphql](schema.graphql) instead. A test fails when it is out of date.
+- **`me` has no `todayPlan`, `nextLiveClass`, `notices` or `unreadNotifications` yet.** They need live classes, attendance and notices on the server (M5), so the student home page and the bell move to `me` then. Staff queries (`dashboard`, `student`, `batch`, `report`) come with their milestones.
+- **Money is `Int` (whole rupees),** as the REST schemas enforce.
+- In tests, Vitest is pointed at graphql's CommonJS build ([vitest.config.mts](../../vitest.config.mts)), so our code and Pothos/Yoga share one copy. `maskError` matches errors by name, not `instanceof`, for the same reason.
+
+### M5 addition (2026-12-25)
+
+`batch(id: ID!)` for staff (scope `permission: batches.view`; a signed-in admin still needs the emailed code): the batch, its students with attendance %, its 50 newest live classes, 20 newest notices, and `attendanceGrid(from, to)` (62 days at most). A trainer asking for a batch they don't run gets `not_found`, a student `forbidden`. Persisted as `Batch` in [documents.ts](../../src/lib/graphql/documents.ts); reads in [batch-workspace.ts](../../src/server/services/batch-workspace.ts). Tests in [classroom-routes.test.ts](../../tests/integration/classroom-routes.test.ts). The batch page still renders from the store copy (loaded by `GET /admin/classroom`); the query is ready for when that copy is dropped at cut-over.
+
+### M6 addition (2026-12-25)
+
+`dashboard` (scope `batches.view`): active students and batches, new enquiries and follow-ups due (`enquiries.manage` only), open privacy requests (`privacy.manage` only), pending practicals, open doubts, live classes in the next 24 hours, today's attendance %, and money collected and refunded this month (`fees.view` only; pending and failed online payments don't count). A trainer's counts cover their own batches and students. `student(id: ID!)` (scope `students.view`): Student 360, the student, each course with lessons done, attendance %, fee, paid, due and certificate number (money `null` without `fees.view`), quiz attempts, pending practicals and open doubts; a trainer gets `not_found` for a student outside their batches. Persisted as `Dashboard` and `Student360`; reads in [staff-reads.ts](../../src/server/services/staff-reads.ts); tests in [office-routes.test.ts](../../tests/integration/office-routes.test.ts) and [office.test.ts](../../tests/integration/office.test.ts). The dashboard and student pages still count from the store copy; the queries are ready for cut-over.
+
+### M7 addition (2026-12-25)
+
+`report(name: String!, from: String, to: String)` (scope `reports.view`): the same tables as `GET /reports/:name.csv`, with the same permission rules (a trainer gets their own batches; money reports need `reports.finance`, the enquiry report `enquiries.manage`). Cells come as strings (`rows: [[String!]!]!`) so one type fits every report. Persisted as `Report`; tests in [reports-jobs.test.ts](../../tests/integration/reports-jobs.test.ts).
+
 ## 1. Stack
 
 | Piece | Choice |

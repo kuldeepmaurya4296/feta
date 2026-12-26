@@ -86,7 +86,10 @@ export function CheckoutModal({
   return (
     <Dialog
       open={open}
+      // While paying, Razorpay's own window sits on top; a modal dialog would keep focus away from it.
+      modal={!buy.pending}
       onOpenChange={(v) => {
+        if (buy.pending) return;
         if (!v) resetForm();
         onOpenChange(v);
       }}

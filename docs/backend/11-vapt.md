@@ -120,6 +120,18 @@ These are Vitest integration tests in `tests/security/`, run in CI with the othe
 
 Active scans run against a dedicated database (`feta_lms_vapt` on the non-production Atlas cluster) and the Preview R2 bucket, never against Production, and with Razorpay in test mode.
 
+### First local run (26 Dec 2026, M8)
+
+The first run used a production build shaped like Preview on a laptop: `VERCEL_ENV=preview`, CSP enforced, API-only, a throwaway in-memory database and the fake gateway. CI runs the same tools against the real Preview URL once it exists.
+
+| Tool | Result | What we did |
+|------|--------|-------------|
+| OWASP ZAP 2.17.1: spider, passive and active scan | No High. 3 Medium, all CSP: `script-src` and `style-src` allow `'unsafe-inline'`; `img-src`, `frame-src` and `media-src` allow any `https:` | Accepted ([asvs-l2.md](../security/asvs-l2.md) 3.1, 3.3): Partial Prerendering can't use nonces, and the centre embeds videos and images from any https host. Info only otherwise |
+| Nuclei 3.11 (exposure, misconfig, CORS, GraphQL, Next.js, injection and token templates) | No Low or higher. Info: weak CSP (the same `'unsafe-inline'`), CSRF cookie is `SameSite=Lax` | Accepted: Lax lets Google sign-in return. CI should exclude these two info templates so "any finding" stays meaningful |
+| graphql-cop | 12/12 passed as a visitor and as a student (introspection, batching, aliases, directives, GET mutations, CSRF, suggestions, IDE, tracing) | On a developer's machine the GraphQL IDE opens on purpose; on Preview and Production it answers 406 |
+| OWASP ASVS 5.0 L2 checklist | 79 Pass, 8 Partial, 2 Open, 1 N/A | [docs/security/asvs-l2.md](../security/asvs-l2.md). Fixed the same day: sign-out now ends the session on the server, no password composition rules with a full common-password list, one-line email subjects |
+
+
 ## 5. Layer 3: manual penetration test (before launch)
 
 ### When and who

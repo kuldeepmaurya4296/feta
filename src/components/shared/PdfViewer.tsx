@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Download, FileText, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDeadUpload } from "@/hooks/useDeadUpload";
-import { safeUrl } from "@/lib/utils";
+import { isUploadedFileUrl, safeUrl } from "@/lib/utils";
 
 export function PdfViewer({
   url,
@@ -20,7 +20,8 @@ export function PdfViewer({
 
   const deadUpload = useDeadUpload(safePdfUrl);
   // Browsers refuse to show PDFs in sandboxed frames, so only non-PDF pages (e.g. Drive previews) get one.
-  const isPdfFile = safePdfUrl.startsWith("blob:") || /\.pdf($|[?#])/i.test(safePdfUrl);
+  // Lesson PDFs uploaded to the server (/api/v1/files/<id>) are PDF only.
+  const isPdfFile = safePdfUrl.startsWith("blob:") || isUploadedFileUrl(safePdfUrl) || /\.pdf($|[?#])/i.test(safePdfUrl);
 
   if (!safePdfUrl || deadUpload) {
     return (

@@ -15,7 +15,6 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { toast } from "sonner";
 import { AvatarStack } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FormatBadge } from "@/components/shared/CourseCard";
@@ -29,6 +28,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { Course, getCourseFormat, isOfflineCourse } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import { levelNames } from "@/lib/courseFilters";
@@ -48,10 +49,10 @@ function CoursesDirectoryContent() {
     faculty,
     students,
     activeFaculty,
-    deleteCourse,
-    toggleCoursePublish,
     getStudentCourseIds,
   } = useLMS();
+  const { catalogue } = useServices();
+  const { perform } = usePerform();
   const categoryOf = useCategoryName();
 
   const { values, setValues, clear } = useQueryState(FILTER_KEYS);
@@ -403,10 +404,7 @@ function CoursesDirectoryContent() {
                         size="sm"
                         variant="ghost"
                         aria-label={course.published ? `Unpublish ${course.title}` : `Publish ${course.title}`}
-                        onClick={() => {
-                          toggleCoursePublish(course._id);
-                          toast.info("Course visibility updated");
-                        }}
+                        onClick={() => perform(() => catalogue.toggleCoursePublish(course._id), "Course visibility updated")}
                       >
                         {course.published ? (
                           <EyeOff className="h-3.5 w-3.5" />
@@ -531,10 +529,7 @@ function CoursesDirectoryContent() {
         description="All modules and lessons inside this course will be removed."
         confirmLabel="Delete"
         onConfirm={() => {
-          if (deleteTarget) {
-            deleteCourse(deleteTarget._id);
-            toast.success("Course removed");
-          }
+          if (deleteTarget) void perform(() => catalogue.deleteCourse(deleteTarget._id), "Course removed");
           setDeleteTarget(null);
         }}
       />

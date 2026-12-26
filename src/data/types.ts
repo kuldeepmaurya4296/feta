@@ -650,6 +650,8 @@ export interface FeeReminder {
   courseId: string;
   amount: number;
   sentAt: string;
+  /** Sent by the daily fee-reminder job rather than by staff. */
+  auto?: boolean;
 }
 
 /** Academy-wide details and rules, edited in Website CMS → Academy. */
@@ -774,7 +776,8 @@ export type MessageEvent =
   | "live_reminder"
   | "password_reset"
   | "fee_reminder"
-  | "practical_due";
+  | "practical_due"
+  | "security_alert";
 
 export interface ChannelConfig {
   /** True once the provider (SMTP, WhatsApp API, SMS gateway) is set up on the server. */
@@ -801,7 +804,8 @@ export interface OutboxMessage {
   studentId?: string;
   subject?: string;
   body: string;
-  status: "sent" | "failed";
+  /** "queued" only from the server: waiting to go out (retry or the day's email limit). */
+  status: "sent" | "failed" | "queued";
   createdAt: string;
 }
 

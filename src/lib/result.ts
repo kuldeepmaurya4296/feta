@@ -10,6 +10,10 @@ export type ErrorCode =
   | "conflict"
   | "rate_limited"
   | "second_step_required"
+  /** A new Google user who hasn't finished the registration profile yet. */
+  | "profile_incomplete"
+  /** The request body or file is over the size limit. */
+  | "too_large"
   | "unavailable"
   | "unknown";
 

@@ -5,7 +5,7 @@ import type { BillingSettings, Coupon, NotificationSettings } from "./types";
  * messages and OTP options follow whatever is configured. The real values come from the server's environment.
  */
 export const initialNotificationSettings: NotificationSettings = {
-  email: { configured: true, sender: "noreply@feta.academy" },
+  email: { configured: true, sender: "noreply@learnatfeta.com" },
   whatsapp: { configured: true, sender: "+91 89826 75004" },
   sms: { configured: false, sender: "FETAIN" },
   events: {
@@ -17,6 +17,7 @@ export const initialNotificationSettings: NotificationSettings = {
     password_reset: true,
     fee_reminder: true,
     practical_due: true,
+    security_alert: true,
   },
 };
 

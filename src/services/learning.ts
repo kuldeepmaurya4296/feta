@@ -2,7 +2,10 @@ import type { CourseModule, QuizAttempt, QuizQuestion } from "@/data/types";
 import type { QuizAccess } from "@/lib/learningRules";
 import { fail, ok } from "@/lib/result";
 import { parseInput, practicalReviewSchema, practicalSubmissionSchema, quizAnswersSchema } from "@/lib/schemas";
+import { API_CLASSROOM, API_LEARNING } from "@/lib/demo";
 import { me, run, wrap, type Store } from "./core";
+import { apiTeaching } from "./classroomApi";
+import { createApiLearningService } from "./learningApi";
 
 /** A quiz question as students get it: no correct answer or explanation until the quiz is over. */
 export type StudentQuizQuestion = Pick<QuizQuestion, "_id" | "question" | "options">;
@@ -20,12 +23,27 @@ export type StudentQuizAccess = Omit<QuizAccess, "quiz"> & { quiz?: StudentQuiz 
 /** Correct answers, shown only once the student passed or has no attempts left. */
 export type QuizReview = Pick<QuizQuestion, "_id" | "correctIndex" | "explanation">[];
 
+/** The attempt in progress (the API keeps it; the browser demo has none). */
+export interface OpenQuizAttempt {
+  _id: string;
+  startedAt: string;
+  deadlineAt?: string;
+}
+
 /**
  * Lesson progress, quizzes, practicals, bookmarks, notes and doubts.
  * API: /api/progress, /api/quizzes/:id (questions without answers), /api/quizzes/:id/attempts (graded on the server),
  * /api/practicals, /api/bookmarks, /api/notes, /api/support.
  */
 export function createLearningService(store: Store) {
+  const browser = createBrowserLearningService(store);
+  const service = API_LEARNING ? createApiLearningService(store, browser) : browser;
+  return API_CLASSROOM ? { ...service, ...apiTeaching(store) } : service;
+}
+
+export type LearningService = ReturnType<typeof createBrowserLearningService>;
+
+function createBrowserLearningService(store: Store) {
   const toStudentQuiz = (access: QuizAccess): StudentQuizAccess => {
     const { quiz, ...rest } = access;
     return {
@@ -49,6 +67,12 @@ export function createLearningService(store: Store) {
 
   return {
     // ---- Lessons ----
+    /** The full lesson for the player. In the browser demo it is already in the store. */
+    openLesson: (lessonId: string) =>
+      run(store, "student", () => {
+        const lesson = store.lessons.find((l) => l._id === lessonId);
+        return lesson ? ok(lesson) : fail("not_found", "This lesson is not available.");
+      }),
     saveLessonProgress: (lessonId: string, patch: Parameters<Store["saveLessonProgress"]>[2]) =>
       run(store, "student", () => {
         const who = me(store);
@@ -78,6 +102,16 @@ export function createLearningService(store: Store) {
         const who = me(store);
         if (!who.ok) return who;
         return ok({ access: toStudentQuiz(store.getQuizAccess(who.data.student._id, moduleId)), review: reviewFor(who.data.student._id, moduleId) });
+      }),
+
+    /** Starts an attempt. With the API the clock runs on the server; here there is nothing to keep. */
+    startQuiz: (moduleId: string) =>
+      run(store, "student", () => {
+        const who = me(store);
+        if (!who.ok) return who;
+        const access = store.getQuizAccess(who.data.student._id, moduleId);
+        if (!access.quiz || !access.allowed) return fail("forbidden", access.reason || "This quiz can't be taken now.");
+        return ok({ open: undefined as OpenQuizAttempt | undefined });
       }),
 
     /** Grades the answers (the server does this; the browser never needs the answer key). */

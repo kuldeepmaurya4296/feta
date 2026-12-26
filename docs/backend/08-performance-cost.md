@@ -38,7 +38,7 @@ Checked in Preview by load tests ([09-testing §6](09-testing.md#6-performance-a
 - Projections always; never return lesson bodies, quiz answers or documents in lists.
 - Keyset pagination (`_id > cursor`), not `skip` on large collections.
 - `bulkWrite` for "mark all present", attendance grids and seeding.
-- Counters with `$inc`, not "find max + 1".
+- Counters with `$inc`, not "find max + 1". Transactions that take a receipt, refund, roll or certificate number wait in one line per server process (`withTransaction(…, { inLine: "numbers" })`). Without it, 50 payments at once aborted each other on the shared counter and verify took 2.45 s at p95; with it, 0.66 s and no aborts ([09 §6](09-testing.md#6-performance-and-load-tests)). The receipt number is taken as late as possible inside the transaction.
 - Pre-computed `dailyStats` for dashboards instead of scanning payments and attendance on every load.
 - Pool size 5 on Atlas Free (10 after moving to Flex/M10) and `attachDatabasePool`, so a traffic spike doesn't exhaust Atlas connections.
 
@@ -82,6 +82,7 @@ Decision E keeps Production on Atlas Free for now. These are its limits, how the
 | Data transfer | 10 GB in and 10 GB out per rolling 7 days | Projections, paging, small GraphQL responses | Transfer passes ~7 GB in a week |
 | Backups | A daily snapshot only if Atlas offers it on Free (check in M0); no point-in-time restore | Daily `backup-export` cron to R2 ([03 §5](03-database.md#5-seed-migrations-and-backups)) | Losing up to a day of payments in a restore is no longer acceptable |
 | Monitoring | Basic metrics only; Performance Advisor and Query Profiler need M10 | `dbMs` in logs, `explain()` checks in tests | — |
+| Collections | 500 per cluster, all databases together (seen on 26 Dec 2026: the project's cluster was already full, so a new collection failed with "already using 500 collections of 500") | The app needs about 47 collections per database. Keep Production alone on its cluster; put dev, Preview, VAPT and load-test databases on another cluster, and drop old ones (each Preview database `feta_lms_pr_<n>` adds ~47) | Before adding a database to a cluster with fewer than ~50 collections free |
 | Idle pause | Atlas may pause idle Free clusters | Production has daily traffic and cron runs | — |
 | Server-side JavaScript | Not supported | Not used (`$where`, `$function`) | — |
 
@@ -104,4 +105,5 @@ The upgrade is done in place from the Atlas UI with no code change. Afterwards, 
 | Atlas metrics (on Free: ops/s, connections, storage); Performance Advisor + Query Profiler after moving to M10 | Usage against the Free limits; slow queries and index suggestions later |
 | `Server-Timing` header | DB, auth and total time per request (visible in browser DevTools) |
 | `/api/health` + an uptime checker (e.g. Better Stack or UptimeRobot free tier) | Up/down alerts |
+| `security-alerts` cron (hourly, built M8) | Emails admins on sign-in failure, 403 or 429 spikes, bad signatures, database at 80% of `ATLAS_STORAGE_LIMIT_MB`, email at 80% of the daily cap, failed mail and stopped jobs ([07 §4](07-integrations-jobs.md#4-scheduled-jobs-vercel-cron)) |
 | Structured logs `{ requestId, route, userRole, ms, dbMs, status }` | No personal data in logs |

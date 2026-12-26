@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Award, Bell, CreditCard, Megaphone, MessageCircleReply, Radio, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { liveSessionState } from "@/data";
 import { cn, formatINR } from "@/lib/utils";
 
@@ -125,7 +126,8 @@ function useStudentNotifications(): StudentNotification[] {
 }
 
 export function NotificationBell() {
-  const { markNotificationsRead, activeProgress } = useLMS();
+  const { activeProgress } = useLMS();
+  const { learning } = useServices();
   const items = useStudentNotifications();
   const [open, setOpen] = useState(false);
   const read = new Set(activeProgress.readNotificationIds ?? []);
@@ -158,7 +160,7 @@ export function NotificationBell() {
               {unread.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => markNotificationsRead(unread.map((n) => n.id))}
+                  onClick={() => void learning.markNotificationsRead(unread.map((n) => n.id))}
                   className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
                 >
                   Mark all read
@@ -175,7 +177,7 @@ export function NotificationBell() {
                     <Link
                       href={n.href}
                       onClick={() => {
-                        markNotificationsRead([n.id]);
+                        void learning.markNotificationsRead([n.id]);
                         setOpen(false);
                       }}
                       className={cn(

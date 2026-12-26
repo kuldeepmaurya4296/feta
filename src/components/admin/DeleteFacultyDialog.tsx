@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { Faculty } from "@/data";
 
 /** Remove a trainer. Their courses and batches can move to another trainer first. */
@@ -19,7 +20,9 @@ export function DeleteFacultyDialog({
   onOpenChange: (open: boolean) => void;
   onDeleted?: () => void;
 }) {
-  const { faculty: all, deleteFaculty, getFacultyCourses, getFacultyBatches } = useLMS();
+  const { faculty: all, getFacultyCourses, getFacultyBatches } = useLMS();
+  const { people } = useServices();
+  const { perform, pending } = usePerform();
   const [reassignTo, setReassignTo] = useState("");
   const courses = faculty ? getFacultyCourses(faculty._id) : [];
   const batches = faculty ? getFacultyBatches(faculty._id) : [];
@@ -73,13 +76,15 @@ export function DeleteFacultyDialog({
           </Button>
           <Button
             variant="destructive"
-            onClick={() => {
+            disabled={pending}
+            onClick={async () => {
               if (!faculty) return;
-              deleteFaculty(faculty._id, reassignTo || undefined);
               const target = others.find((f) => f._id === reassignTo);
-              toast.success(
+              const res = await perform(
+                () => people.deleteFaculty(faculty._id, reassignTo || undefined),
                 target ? `${faculty.name} removed · classes moved to ${target.name}` : `${faculty.name} removed`
               );
+              if (!res.ok) return;
               setReassignTo("");
               onOpenChange(false);
               onDeleted?.();

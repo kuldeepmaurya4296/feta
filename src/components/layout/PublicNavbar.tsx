@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ChevronDown,
   GraduationCap,
@@ -29,6 +30,7 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
     match: l.href.startsWith("/") && !l.href.includes("#") && l.href !== "/" ? l.href : undefined,
   }));
   const { theme, setTheme } = useTheme();
+  const prefersReduced = useReducedMotion();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -61,7 +63,10 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDropdownOpen(false);
+      if (e.key === "Escape") {
+        setDropdownOpen(false);
+        setMobileOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
@@ -71,7 +76,17 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileOpen]);
+
   return (
+    <>
     <header
       className={cn(
         "z-40 w-full transition-all duration-300",
@@ -240,31 +255,101 @@ export function PublicNavbar({ transparentOverHero = false }: { transparentOverH
           <Button
             variant="ghost"
             size="icon"
-            className={cn("md:hidden", isTransparent && "text-white hover:bg-white/15")}
+            className={cn("h-11 w-11 md:hidden", isTransparent && "text-white hover:bg-white/15")}
             onClick={() => setMobileOpen((v) => !v)}
+            aria-expanded={mobileOpen}
             aria-label="Toggle navigation menu"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
         </div>
       </div>
-
-      {mobileOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden dark:border-slate-800 dark:bg-slate-950">
-          <div className="flex flex-col gap-1 text-sm font-semibold">
-            {navLinks.map((item) => (
-              <Link
-                key={`${item.href}-${item.label}`}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl px-3 py-2 text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
     </header>
+
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
+            <motion.button
+              type="button"
+              aria-label="Close navigation menu"
+              onClick={() => setMobileOpen(false)}
+              initial={prefersReduced ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={prefersReduced ? undefined : { opacity: 0 }}
+              transition={{ duration: prefersReduced ? 0 : 0.2 }}
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+            />
+            <motion.aside
+              initial={prefersReduced ? false : { x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={prefersReduced ? undefined : { x: "-100%" }}
+              transition={prefersReduced ? { duration: 0 } : { type: "spring", stiffness: 360, damping: 34, mass: 0.9 }}
+              className="relative z-10 flex h-dvh w-[min(82vw,320px)] flex-col border-r border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-950"
+            >
+              <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-4 dark:border-slate-800">
+                <Link href="/" onClick={() => setMobileOpen(false)}>
+                  <FetaLogo size="sm" />
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-10 w-10"
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Close navigation menu"
+                >
+                  <X className="h-5 w-5" />
+                </Button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-3 py-4">
+                <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Explore
+                </p>
+                <div className="flex flex-col gap-1 text-sm font-semibold">
+                  {navLinks.map((item) => {
+                    const active = Boolean(item.match && pathname.startsWith(item.match));
+                    return (
+                      <Link
+                        key={`${item.href}-${item.label}`}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "flex min-h-[44px] items-center rounded-xl px-3.5 py-2.5 transition-colors",
+                          active
+                            ? "bg-teal-50 text-teal-700 font-bold dark:bg-teal-950/60 dark:text-teal-300"
+                            : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-900"
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="shrink-0 border-t border-slate-100 p-4 dark:border-slate-800">
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <LogIn className="h-4 w-4" /> Sign In
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-teal-600 px-3 text-xs font-bold text-white shadow-sm hover:bg-teal-700"
+                  >
+                    <UserPlus className="h-4 w-4" /> Register
+                  </Link>
+                </div>
+              </div>
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

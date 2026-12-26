@@ -9,6 +9,8 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { MediaUploader } from "@/components/shared/MediaUploader";
 import { Avatar } from "@/components/shared/Avatar";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { EmploymentType, Faculty, FacultyStatus, toISODate } from "@/data";
 import { validateEmail, validateIndianPhone, validateRequired, validateUrl } from "@/lib/validation";
 import { cn } from "@/lib/utils";
@@ -78,7 +80,9 @@ export function FacultyForm({
   faculty?: Faculty;
   onSaved?: (f: Faculty) => void;
 }) {
-  const { academy, categories, faculty: allFaculty, addFaculty, updateFaculty } = useLMS();
+  const { academy, categories, faculty: allFaculty } = useLMS();
+  const { people } = useServices();
+  const { perform, pending } = usePerform();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [skillsText, setSkillsText] = useState("");
@@ -122,7 +126,7 @@ export function FacultyForm({
     setStep((s) => s + 1);
   };
 
-  const save = () => {
+  const save = async () => {
     for (let i = 0; i < STEPS.length; i++) {
       const err = stepError(i);
       if (err) {
@@ -141,13 +145,14 @@ export function FacultyForm({
       qualifications: form.qualifications.filter((q) => q.title.trim()),
     };
     if (faculty) {
-      updateFaculty(faculty._id, payload);
-      toast.success(`${payload.name} updated`);
+      const res = await perform(() => people.updateFaculty(faculty._id, payload), `${payload.name} updated`);
+      if (!res.ok) return;
       onSaved?.({ ...faculty, ...payload });
     } else {
-      const created = addFaculty(payload);
-      toast.success(`${created.name} added to faculty`);
-      onSaved?.(created);
+      const res = await perform(() => people.addFaculty(payload));
+      if (!res.ok) return;
+      toast.success(`${res.data.name} added to faculty`);
+      onSaved?.(res.data);
     }
     onOpenChange(false);
   };
@@ -420,7 +425,7 @@ export function FacultyForm({
               Next <ArrowRight className="h-4 w-4" />
             </Button>
           ) : (
-            <Button type="button" onClick={save}>
+            <Button type="button" disabled={pending} onClick={save}>
               <Check className="h-4 w-4" /> {faculty ? "Save changes" : "Add faculty"}
             </Button>
           )}

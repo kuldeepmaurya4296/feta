@@ -97,12 +97,12 @@ test("student pages", async ({ page }) => {
 });
 
 test("admin pages", async ({ page }) => {
-  await signIn(page, "admin@feta.academy");
+  await signIn(page, "admin@learnatfeta.com");
   await sweep(page, ADMIN);
 });
 
 test("front desk pages", async ({ page }) => {
-  await signIn(page, "frontdesk@feta.academy");
+  await signIn(page, "frontdesk@learnatfeta.com");
   await sweep(page, FRONT_DESK);
 });
 

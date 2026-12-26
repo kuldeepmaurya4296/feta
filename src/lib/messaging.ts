@@ -34,6 +34,7 @@ export const EVENT_LABEL: Record<MessageEvent, string> = {
   password_reset: "Password reset code",
   fee_reminder: "Fee reminder",
   practical_due: "Practical due reminder",
+  security_alert: "Security alerts to admins",
 };
 
 const CHANNELS: MessageChannel[] = ["email", "whatsapp", "sms"];

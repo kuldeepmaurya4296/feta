@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Bell, CreditCard, FileCheck2, Inbox, Layers, LifeBuoy, ShieldCheck, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLMS } from "@/context/LMSContext";
+import { useServices } from "@/services";
 import { coursesWaitingForBatch, paymentStatus } from "@/data";
 import { can } from "@/lib/permissions";
 import { cn, formatDate } from "@/lib/utils";
@@ -118,7 +119,8 @@ function useAdminAlerts(): Alert[] {
 }
 
 export function AdminAlertsBell() {
-  const { currentUser, notificationReads, markNotificationsRead } = useLMS();
+  const { currentUser, notificationReads } = useLMS();
+  const { learning } = useServices();
   const items = useAdminAlerts();
   const [open, setOpen] = useState(false);
   const read = new Set(notificationReads.filter((r) => r.userId === currentUser?._id).map((r) => r.notificationId));
@@ -151,7 +153,7 @@ export function AdminAlertsBell() {
               {unread.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => markNotificationsRead(unread.map((n) => n.id))}
+                  onClick={() => void learning.markNotificationsRead(unread.map((n) => n.id))}
                   className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer dark:text-teal-300"
                 >
                   Mark all seen
@@ -167,7 +169,7 @@ export function AdminAlertsBell() {
                     <Link
                       href={n.href}
                       onClick={() => {
-                        markNotificationsRead([n.id]);
+                        void learning.markNotificationsRead([n.id]);
                         setOpen(false);
                       }}
                       className={cn(

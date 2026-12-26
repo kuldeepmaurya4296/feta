@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stops a commit that contains a secret (API key, password, private key) before it leaves this machine.
+# Turn on once per clone:   git config core.hooksPath .githooks
+# Needs gitleaks:            brew install gitleaks
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner || {
+    echo "gitleaks found a possible secret in the staged changes. Remove it, or see docs/security/threat-model.md."
+    exit 1
+  }
+else
+  echo "pre-commit: gitleaks is not installed, so staged files were not checked for secrets (brew install gitleaks)."
+fi

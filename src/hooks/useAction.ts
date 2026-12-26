@@ -61,3 +61,25 @@ export function useAction<A extends unknown[], T>(fn: (...args: A) => Promise<Re
 
   return { run, pending, error, clearError: () => setError(null) };
 }
+
+const callIt = (call: () => Promise<Result<unknown>>) => call();
+
+/**
+ * One loading flag for a screen with many different actions (edit, delete, move…). Same error handling as
+ * useAction. Returns the call's Result so the screen can close a dialog only when the save worked.
+ *
+ *   const { perform, pending } = usePerform();
+ *   const res = await perform(() => catalogue.deleteLesson(id), "Lesson deleted");
+ */
+export function usePerform() {
+  const action = useAction(callIt);
+  const perform = useCallback(
+    async <T,>(call: () => Promise<Result<T>>, success?: string): Promise<Result<T>> => {
+      const res = (await action.run(call)) as Result<T>;
+      if (res.ok && success) toast.success(success);
+      return res;
+    },
+    [action]
+  );
+  return { perform, pending: action.pending };
+}

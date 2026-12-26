@@ -1,9 +1,10 @@
 import type { FeePayment, PaymentChannel, PaymentMode, PaymentStatus } from "@/data/types";
 import { paymentChannel, paymentStatus } from "@/data/lookup";
-import { DEMO_MODE } from "@/lib/demo";
+import { API_PAYMENTS, DEMO_MODE } from "@/lib/demo";
 import { fail, ok } from "@/lib/result";
 import { centrePaymentSchema, couponSchema, parseInput, purchaseSchema, refundSchema } from "@/lib/schemas";
 import { matches, me, paginate, run, wrap, type Store } from "./core";
+import { createApiPaymentsService } from "./paymentsApi";
 
 export interface PaymentQuery {
   page?: number;
@@ -20,7 +21,7 @@ export interface PaymentQuery {
  * /api/payments/webhook (Razorpay), /api/refunds, /api/coupons. Amounts are whole rupees;
  * only the Razorpay order is in paise.
  */
-export function createPaymentsService(store: Store) {
+export function createBrowserPaymentsService(store: Store) {
   return {
     listPayments: (q: PaymentQuery = {}) =>
       run(store, "fees.view", () => {
@@ -126,4 +127,11 @@ export function createPaymentsService(store: Store) {
       }),
     deleteCoupon: wrap(store, "coupons.manage", "deleteCoupon"),
   };
+}
+
+export type PaymentsService = ReturnType<typeof createBrowserPaymentsService>;
+
+export function createPaymentsService(store: Store): PaymentsService {
+  const browser = createBrowserPaymentsService(store);
+  return API_PAYMENTS ? createApiPaymentsService(store, browser) : browser;
 }

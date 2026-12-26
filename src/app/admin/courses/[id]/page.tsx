@@ -18,7 +18,6 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Avatar, AvatarStack } from "@/components/shared/Avatar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FormatBadge } from "@/components/shared/CourseCard";
@@ -32,6 +31,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { formatDayRange, getCourseFormat } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
 import { cn, formatINR, safeUrl, plural } from "@/lib/utils";
@@ -54,12 +55,11 @@ function CourseManagementContent() {
     faculty,
     activeFaculty,
     hydrated,
-    updateCourse,
-    deleteCourse,
-    toggleCoursePublish,
     getStudentCourseIds,
     getCourseProgress,
   } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const categoryOf = useCategoryName();
 
   const { values, setValues } = useQueryState(["tab"] as const);
@@ -147,12 +147,14 @@ function CourseManagementContent() {
                 </Badge>
                 <button
                   type="button"
-                  disabled={!canEdit}
+                  disabled={!canEdit || pending}
                   onClick={() => {
                     const nextMode =
                       course.progressionMode === "sequential" ? "flexible" : "sequential";
-                    updateCourse(course._id, { progressionMode: nextMode });
-                    toast.success(`Course progression set to ${nextMode.toUpperCase()}`);
+                    void perform(
+                      () => catalogue.updateCourse(course._id, { progressionMode: nextMode }),
+                      `Course progression set to ${nextMode.toUpperCase()}`
+                    );
                   }}
                   className="cursor-pointer disabled:cursor-default"
                   title="Click to toggle Sequential vs Flexible student navigation"
@@ -214,10 +216,8 @@ function CourseManagementContent() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => {
-                      toggleCoursePublish(course._id);
-                      toast.info("Course visibility updated");
-                    }}
+                    disabled={pending}
+                    onClick={() => perform(() => catalogue.toggleCoursePublish(course._id), "Course visibility updated")}
                   >
                     {course.published ? (
                       <>
@@ -540,10 +540,9 @@ function CourseManagementContent() {
         } To hide it from the website, use Unpublish instead.`}
         confirmLabel="Delete"
         destructive
-        onConfirm={() => {
-          deleteCourse(course._id);
-          toast.success("Course removed");
-          router.push("/admin/courses");
+        onConfirm={async () => {
+          const res = await perform(() => catalogue.deleteCourse(course._id), "Course removed");
+          if (res.ok) router.push("/admin/courses");
         }}
       />
     </div>

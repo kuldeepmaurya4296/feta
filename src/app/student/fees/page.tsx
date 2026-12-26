@@ -26,6 +26,9 @@ import {
   requiresAttendance,
 } from "@/data";
 import { useQueryState } from "@/hooks/useQueryState";
+import { useServiceData } from "@/hooks/useServiceData";
+import { API_GRAPHQL } from "@/lib/demo";
+import { fetchMyFees } from "@/services/graphql";
 import { cn, downloadCsv, formatDate, formatINR } from "@/lib/utils";
 
 type HistoryTab = "all" | "program" | "purchases" | "issues" | "refunds";
@@ -55,16 +58,26 @@ function FeesContent() {
   const [payCourse, setPayCourse] = useState<Course | null>(null);
   const [page, setPage] = useState(1);
 
+  // With GraphQL on, the sums and history come from the server (`myFees`); the store's copy shows meanwhile.
+  const storeFees = fees.filter((f) => f.studentId === activeStudent._id);
+  const serverFees = useServiceData(
+    () => (API_GRAPHQL ? fetchMyFees() : Promise.resolve({ ok: true as const, data: null })),
+    `${activeStudent._id}:${storeFees.map((f) => `${f._id}.${f.status ?? ""}.${f.amount}`).join(",")}`
+  ).data;
+  const feeOf = (courseId: string) => serverFees?.courses.find((c) => c.courseId === courseId) ?? getCourseFeeSummary(activeStudent._id, courseId);
+
   const myCourses = courses.filter((c) => getStudentCourseIds(activeStudent._id).includes(c._id));
-  const ledger = myCourses.map((course) => ({ course, fee: getCourseFeeSummary(activeStudent._id, course._id) }));
-  const summary = getStudentFeeSummary(activeStudent._id);
+  const ledger = myCourses.map((course) => ({ course, fee: feeOf(course._id) }));
+  const summary = serverFees
+    ? { totalCourseFee: serverFees.totalCourseFee, paidFee: serverFees.paid, pendingDue: serverFees.due }
+    : getStudentFeeSummary(activeStudent._id);
   // Older payments have no courseId: they belong to the first classroom/live course.
   const legacyCourseId = myCourses.find((c) => requiresAttendance(c))?._id;
   const courseIdOf = (f: FeePayment) => f.courseId ?? legacyCourseId ?? "";
   const courseTitle = (f: FeePayment) => courses.find((c) => c._id === courseIdOf(f))?.title ?? "FETA Program";
 
-  const myFees = fees.filter((f) => f.studentId === activeStudent._id);
-  const myRefunds = getStudentRefunds(activeStudent._id);
+  const myFees: FeePayment[] = serverFees?.payments ?? storeFees;
+  const myRefunds = serverFees?.refunds ?? getStudentRefunds(activeStudent._id);
   const refundedOn = (f: FeePayment) => myRefunds.filter((r) => r.paymentId === f._id).reduce((sum, r) => sum + r.amount, 0);
   const lastPaid = myFees
     .filter((f) => paymentStatus(f) === "success")
@@ -306,7 +319,7 @@ function FeesContent() {
                     const st = paymentStatus(f);
                     const retryCourse = courses.find((c) => c._id === courseIdOf(f));
                     const canRetry =
-                      st === "failed" && retryCourse && getCourseFeeSummary(activeStudent._id, retryCourse._id).due > 0;
+                      st === "failed" && retryCourse && feeOf(retryCourse._id).due > 0;
                     return (
                       <tr key={f._id} className="align-middle">
                         <td className="py-2.5 pr-3 text-xs text-slate-500">{formatDate(f.paidAt)}</td>

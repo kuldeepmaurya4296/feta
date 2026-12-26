@@ -1,0 +1,276 @@
+type AttendanceCell {
+  date: String!
+  status: String!
+  studentId: ID!
+}
+
+type BatchInfo {
+  _id: ID!
+  assignedCourseIds: [ID!]!
+  capacity: Int!
+  code: String!
+  endDate: String!
+  holidays: [String!]!
+  mode: String
+  name: String!
+  startDate: String!
+  status: String!
+  timing: String!
+}
+
+type BatchLiveSession {
+  _id: ID!
+  courseId: ID!
+  endAt: String!
+  finalizedAt: String
+  startAt: String!
+  title: String!
+}
+
+type BatchNotice {
+  _id: ID!
+  createdAt: String!
+  title: String!
+  type: String!
+}
+
+type BatchStudent {
+  _id: ID!
+  attendancePercent: Int
+  name: String!
+  rollNo: String!
+  status: String!
+}
+
+type BatchWorkspace {
+  attendanceGrid(from: String!, to: String!): [AttendanceCell!]!
+  batch: BatchInfo!
+  liveSessions: [BatchLiveSession!]!
+  notices: [BatchNotice!]!
+  students: [BatchStudent!]!
+}
+
+type CertificateCard {
+  _id: ID!
+  certificateNo: String!
+  courseId: ID!
+  grade: String
+  issuedAt: String!
+  verifyCode: String!
+}
+
+type CourseFee {
+  course: CourseSummary
+  courseId: ID!
+  due: Int!
+  enrollmentId: ID
+  netFee: Int!
+  paid: Int!
+  status: String!
+}
+
+type CourseSummary {
+  _id: ID!
+  format: String!
+  slug: String!
+  thumbnailGradient: String
+  thumbnailUrl: String
+  title: String!
+}
+
+type Dashboard {
+  activeBatches: Int!
+  activeStudents: Int!
+  collectedThisMonth: Int
+  followUpsDue: Int
+  liveClassesNext24h: Int!
+  newEnquiries: Int
+  openPrivacyRequests: Int
+  openTickets: Int!
+  pendingPracticals: Int!
+  refundedThisMonth: Int
+  todayAttendancePercent: Int
+}
+
+type LessonState {
+  _id: ID!
+  bookmarked: Boolean!
+  completed: Boolean!
+  dayNumber: Int!
+  hasPractical: Boolean!
+  order: Int!
+  title: String!
+}
+
+type Me {
+  certificates: [CertificateCard!]!
+  enrollments: [MyEnrolment!]!
+  feeDue: Int!
+  feePaid: Int!
+  student: StudentProfile!
+}
+
+type Module {
+  _id: ID!
+  dayRange: String!
+  order: Int!
+  title: String!
+  unlockRule: String!
+}
+
+type ModuleAccess {
+  reason: String!
+  unlocked: Boolean!
+}
+
+type ModuleState {
+  access: ModuleAccess!
+  lessons: [LessonState!]!
+  module: Module!
+  practicals: [PracticalState!]!
+  quiz: QuizState
+}
+
+type MyCourse {
+  completedLessons: Int!
+  course: CourseSummary
+  courseId: ID!
+  modules: [ModuleState!]!
+  progressPercent: Int!
+  totalLessons: Int!
+}
+
+type MyEnrolment {
+  _id: ID!
+  batchId: ID
+  completedLessons: Int!
+  course: CourseSummary
+  courseId: ID!
+  enrolledAt: String
+  progressPercent: Int!
+  totalLessons: Int!
+}
+
+type MyFees {
+  courses: [CourseFee!]!
+  due: Int!
+  paid: Int!
+  payments: [Payment!]!
+  refunds: [Refund!]!
+  totalCourseFee: Int!
+}
+
+type Payment {
+  _id: ID!
+  amount: Int!
+  category: String
+  channel: String
+  courseId: ID
+  createdAt: String!
+  enrollmentId: ID
+  mode: String!
+  note: String!
+  paidAt: String!
+  receiptNo: String!
+  referenceId: String!
+  refunded: Int!
+  status: String
+  studentId: ID!
+}
+
+type PracticalState {
+  dueDate: String
+  late: Boolean!
+  lessonId: ID!
+  status: String!
+}
+
+type Query {
+  batch(id: ID!): BatchWorkspace
+  dashboard: Dashboard!
+  me: Me!
+  myCourse(courseId: ID!): MyCourse
+  myFees: MyFees!
+  report(from: String, name: String!, to: String): Report!
+  student(id: ID!): Student360
+}
+
+type QuizState {
+  allowed: Boolean!
+  attemptsLeft: Int
+  attemptsUsed: Int!
+  best: Int
+  blockedBy: String
+  maxAttempts: Int!
+  passed: Boolean!
+  passingScore: Int!
+  questionCount: Int!
+  reason: String!
+  timeLimitMinutes: Int!
+}
+
+type Refund {
+  _id: ID!
+  amount: Int!
+  courseId: ID
+  createdAt: String!
+  mode: String!
+  paymentId: ID!
+  reason: String!
+  referenceId: String!
+  refundNo: String!
+  refundedAt: String!
+  studentId: ID!
+}
+
+type Report {
+  from: String!
+  headers: [String!]!
+  name: String!
+  rows: [[String!]!]!
+  to: String!
+}
+
+type Student360 {
+  courses: [Student360Course!]!
+  openTickets: Int!
+  pendingPracticals: Int!
+  quizAttempts: Int!
+  student: Student360Info!
+}
+
+type Student360Course {
+  attendancePercent: Int
+  batchId: ID
+  certificateNo: String
+  courseId: ID!
+  due: Int
+  lessonsDone: Int!
+  lessonsTotal: Int!
+  netFee: Int
+  paid: Int
+  title: String!
+}
+
+type Student360Info {
+  _id: ID!
+  city: String!
+  email: String!
+  joinedAt: String!
+  name: String!
+  phone: String!
+  rollNo: String!
+  status: String!
+}
+
+type StudentProfile {
+  _id: ID!
+  city: String!
+  email: String!
+  joinedAt: String!
+  name: String!
+  phone: String!
+  photoUrl: String
+  rollNo: String!
+  status: String!
+}

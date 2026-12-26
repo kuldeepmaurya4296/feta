@@ -11,6 +11,8 @@ import { RichTextEditor } from "@/components/shared/RichTextEditor";
 import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { parseDayRange } from "@/components/admin/ModuleForm";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { DEFAULT_PRACTICAL_DUE_DAYS, getCourseFormat, Lesson, LessonResource, LessonStepType, MethodologyTag, nextOrder } from "@/data";
 import { cn, safeUrl } from "@/lib/utils";
 
@@ -77,7 +79,9 @@ export function LessonForm({
   lesson?: Lesson | null;
   defaultModuleId?: string;
 }) {
-  const { courses, modules, lessons, addLesson, updateLesson } = useLMS();
+  const { courses, modules, lessons } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const course = courses.find((c) => c._id === courseId);
   const courseModules = modules.filter((m) => m.courseId === courseId).sort((a, b) => a.order - b.order);
   const videoDefault = course ? getCourseFormat(course) !== "offline" : true;
@@ -151,7 +155,7 @@ export function LessonForm({
     return null;
   };
 
-  const save = (addNext: boolean) => {
+  const save = async (addNext: boolean) => {
     const err = validate();
     if (err) {
       toast.error(err);
@@ -185,14 +189,21 @@ export function LessonForm({
     if (editing) {
       // Moving to another module puts the lesson at the end of it.
       const moved = editing.moduleId !== form.moduleId;
-      updateLesson(editing._id, {
-        ...payload,
-        ...(moved ? { order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) } : {}),
-      });
-      toast.success("Lesson saved");
+      const res = await perform(
+        () =>
+          catalogue.updateLesson(editing._id, {
+            ...payload,
+            ...(moved ? { order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) } : {}),
+          }),
+        "Lesson saved"
+      );
+      if (!res.ok) return;
     } else {
-      addLesson({ ...payload, courseId, order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) });
-      toast.success(`Lesson added${form.status === "draft" ? " as a draft" : ""}`);
+      const res = await perform(
+        () => catalogue.addLesson({ ...payload, courseId, order: nextOrder(lessons.filter((l) => l.moduleId === form.moduleId)) }),
+        `Lesson added${form.status === "draft" ? " as a draft" : ""}`
+      );
+      if (!res.ok) return;
     }
     if (addNext) {
       const next = initialForm(null, form.moduleId, Math.min(range.end, Number(form.dayNumber) + 1), videoDefault);
@@ -576,10 +587,10 @@ export function LessonForm({
             </Button>
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => save(true)}>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => save(true)}>
               Save &amp; add next day
             </Button>
-            <Button type="button" onClick={() => save(false)}>
+            <Button type="button" disabled={pending} onClick={() => save(false)}>
               <Check className="h-4 w-4" /> Save lesson
             </Button>
           </div>

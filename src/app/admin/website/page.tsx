@@ -25,6 +25,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { FAQItem, Reel, RoadmapStep, nextOrder } from "@/data";
 import { cn, parseVideoUrl, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
@@ -44,21 +46,12 @@ export default function AdminWebsiteContentPage() {
     activeFaculty,
     reels,
     landing,
-    updateLanding,
     faqs,
     roadmap,
     courses,
-    addReel,
-    updateReel,
-    deleteReel,
-    toggleReelPublish,
-    addFaq,
-    updateFaq,
-    deleteFaq,
-    addRoadmapStep,
-    updateRoadmapStep,
-    deleteRoadmapStep,
   } = useLMS();
+  const { website } = useServices();
+  const { perform, pending } = usePerform();
   const heroConfig = landing.hero;
 
   const [tab, setTab] = useState<WebsiteTab>("reels");
@@ -167,7 +160,7 @@ export default function AdminWebsiteContentPage() {
     setReelModal(true);
   };
 
-  const handleSaveReel = (e: React.FormEvent) => {
+  const handleSaveReel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reelForm.title.trim()) {
       toast.error("Reel title is required.");
@@ -189,19 +182,15 @@ export default function AdminWebsiteContentPage() {
       thumbnailUrl: reelForm.thumbnailUrl.trim(),
       order: Math.max(1, Number(reelForm.order) || 1),
     };
-    if (editingReel) {
-      updateReel(editingReel._id, payload);
-      toast.success("Reel updated!");
-    } else {
-      addReel(payload);
-      toast.success("Reel added to website!");
-    }
-    setReelModal(false);
+    const res = editingReel
+      ? await perform(() => website.updateReel(editingReel._id, payload), "Reel updated!")
+      : await perform(() => website.addReel(payload), "Reel added to website!");
+    if (res.ok) setReelModal(false);
   };
 
-  const handleSaveHero = (e: React.FormEvent) => {
+  const handleSaveHero = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateLanding({ hero: {
+    await perform(() => website.updateLanding({ hero: {
       badgeText: heroForm.badgeText,
       headlinePrefix: heroForm.headlinePrefix,
       headlineHighlight1: heroForm.headlineHighlight1,
@@ -214,8 +203,7 @@ export default function AdminWebsiteContentPage() {
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean),
-    } });
-    toast.success("Landing page hero updated!");
+    } }), "Landing page hero updated!");
   };
 
   if (activeFaculty) {
@@ -347,10 +335,8 @@ export default function AdminWebsiteContentPage() {
                             size="sm"
                             variant="ghost"
                             aria-label={`Toggle publish for ${r.title}`}
-                            onClick={() => {
-                              toggleReelPublish(r._id);
-                              toast.info("Reel visibility toggled");
-                            }}
+                            disabled={pending}
+                            onClick={() => perform(() => website.toggleReelPublish(r._id), "Reel visibility toggled")}
                             title="Toggle Publish"
                           >
                             {r.published ? (
@@ -374,8 +360,7 @@ export default function AdminWebsiteContentPage() {
                                 description:
                                   "This reel will be permanently removed from the Home Page carousel.",
                                 onConfirm: () => {
-                                  deleteReel(r._id);
-                                  toast.success("Reel deleted");
+                                  void perform(() => website.deleteReel(r._id), "Reel deleted");
                                 },
                               })
                             }
@@ -502,7 +487,7 @@ export default function AdminWebsiteContentPage() {
                   />
                 </div>
 
-                <Button type="submit" size="lg">
+                <Button type="submit" size="lg" disabled={pending}>
                   Save Hero Content
                 </Button>
               </form>
@@ -593,8 +578,7 @@ export default function AdminWebsiteContentPage() {
                                 title: "Delete this FAQ?",
                                 description: f.question,
                                 onConfirm: () => {
-                                  deleteFaq(f._id);
-                                  toast.success("FAQ deleted");
+                                  void perform(() => website.deleteFaq(f._id), "FAQ deleted");
                                 },
                               })
                             }
@@ -700,8 +684,7 @@ export default function AdminWebsiteContentPage() {
                                 title: `Delete "${step.title}"?`,
                                 description: "This step will be removed from the FETA Roadmap.",
                                 onConfirm: () => {
-                                  deleteRoadmapStep(step._id);
-                                  toast.success("Roadmap step deleted");
+                                  void perform(() => website.deleteRoadmapStep(step._id), "Roadmap step deleted");
                                 },
                               })
                             }
@@ -801,7 +784,7 @@ export default function AdminWebsiteContentPage() {
               />
               Published on Home Page Carousel
             </label>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               {editingReel ? "Save Reel Changes" : "Create Reel"}
             </Button>
           </form>
@@ -837,18 +820,14 @@ export default function AdminWebsiteContentPage() {
             <DialogTitle>{editingFaq ? "Edit FAQ" : "Add New FAQ"}</DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!faqForm.question || !faqForm.answer) return;
               const payload = { ...faqForm, order: Number(faqForm.order) || 1 };
-              if (editingFaq) {
-                updateFaq(editingFaq._id, payload);
-                toast.success("FAQ updated!");
-              } else {
-                addFaq(payload);
-                toast.success("FAQ added!");
-              }
-              setFaqModal(false);
+              const res = editingFaq
+                ? await perform(() => website.updateFaq(editingFaq._id, payload), "FAQ updated!")
+                : await perform(() => website.addFaq(payload), "FAQ added!");
+              if (res.ok) setFaqModal(false);
             }}
             className="space-y-3"
           >
@@ -896,7 +875,7 @@ export default function AdminWebsiteContentPage() {
               />
               Published
             </label>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               {editingFaq ? "Save FAQ" : "Create FAQ"}
             </Button>
           </form>
@@ -927,18 +906,14 @@ export default function AdminWebsiteContentPage() {
             </DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!roadForm.title || !roadForm.dayRange || !roadForm.courseId) return;
               const payload = { ...roadForm, order: Number(roadForm.order) || 1 };
-              if (editingRoad) {
-                updateRoadmapStep(editingRoad._id, payload);
-                toast.success("Roadmap step updated!");
-              } else {
-                addRoadmapStep(payload);
-                toast.success("Roadmap step added!");
-              }
-              setRoadModal(false);
+              const res = editingRoad
+                ? await perform(() => website.updateRoadmapStep(editingRoad._id, payload), "Roadmap step updated!")
+                : await perform(() => website.addRoadmapStep(payload), "Roadmap step added!");
+              if (res.ok) setRoadModal(false);
             }}
             className="space-y-3"
           >
@@ -1016,7 +991,7 @@ export default function AdminWebsiteContentPage() {
                 Published
               </label>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               {editingRoad ? "Save Changes" : "Add Step"}
             </Button>
           </form>

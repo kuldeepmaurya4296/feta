@@ -1,7 +1,11 @@
 import type { Enquiry, StudentStatus } from "@/data/types";
-import { fail, ok } from "@/lib/result";
+import { API_ADMIN, API_CLASSROOM, API_LEARNING } from "@/lib/demo";
+import { fail, ok, type Result } from "@/lib/result";
 import { contactEnquirySchema, enquiryNoteSchema, idProofSchema, parseInput, staffAccountSchema } from "@/lib/schemas";
 import { denied, matches, me, paginate, run, wrap, type Store } from "./core";
+import { apiClassroomPeople } from "./classroomApi";
+import { apiOfficePeople } from "./officeApi";
+import { apiUpdateMyProfile } from "./learningApi";
 
 export interface StudentQuery {
   page?: number;
@@ -48,11 +52,13 @@ export function createPeopleService(store: Store) {
     deleteStudent: wrap(store, "students.delete", "deleteStudent"),
     addStudentNote: wrap(store, "students.edit", "addStudentNote"),
     /** A student edits their own profile. */
-    updateMyProfile: (patch: Parameters<Store["updateStudentProfile"]>[1]) =>
-      run(store, "student", () => {
-        const who = me(store);
-        return who.ok ? store.updateStudentProfile(who.data.student._id, patch) : who;
-      }),
+    updateMyProfile: API_LEARNING
+      ? (apiUpdateMyProfile(store) as (patch: Parameters<Store["updateStudentProfile"]>[1]) => Promise<Result<undefined>>)
+      : (patch: Parameters<Store["updateStudentProfile"]>[1]) =>
+          run(store, "student", () => {
+            const who = me(store);
+            return who.ok ? store.updateStudentProfile(who.data.student._id, patch) : who;
+          }),
 
     /** Staff add an ID proof for any student; a student adds their own. */
     addIdProof: (studentId: string, doc: Parameters<Store["addStudentDocument"]>[1]) =>
@@ -130,5 +136,7 @@ export function createPeopleService(store: Store) {
     updateGuestLecture: wrap(store, "support.manage", "updateGuestLecture"),
     deleteGuestLecture: wrap(store, "support.manage", "deleteGuestLecture"),
     toggleGuestLectureAttendance: wrap(store, "support.manage", "toggleGuestLectureAttendance"),
+    ...(API_CLASSROOM ? apiClassroomPeople(store) : {}),
+    ...(API_ADMIN ? apiOfficePeople(store) : {}),
   };
 }

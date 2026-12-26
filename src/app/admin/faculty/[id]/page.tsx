@@ -20,7 +20,6 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Avatar } from "@/components/shared/Avatar";
 import { CategoryChip, FormatBadge } from "@/components/shared/CourseCard";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -33,6 +32,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { useQueryState } from "@/hooks/useQueryState";
 import { getCourseFormat, seatsTaken } from "@/data";
 import { cn, formatDate, safeUrl } from "@/lib/utils";
@@ -60,11 +61,12 @@ function FacultyProfileContent() {
     getFacultyCourses,
     getFacultyBatches,
     getStudentAttendanceRate,
-    setFacultyAssignments,
     academy,
     getStudentBatchIds,
     enrollments,
   } = useLMS();
+  const { people } = useServices();
+  const { perform, pending } = usePerform();
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab"] as const);
   const [editOpen, setEditOpen] = useState(false);
@@ -464,10 +466,13 @@ function FacultyProfileContent() {
               Cancel
             </Button>
             <Button
-              onClick={() => {
-                setFacultyAssignments(f._id, draftCourses, draftBatches);
-                setAssignOpen(false);
-                toast.success("Assignments saved");
+              disabled={pending}
+              onClick={async () => {
+                const res = await perform(
+                  () => people.setFacultyAssignments(f._id, draftCourses, draftBatches),
+                  "Assignments saved"
+                );
+                if (res.ok) setAssignOpen(false);
               }}
             >
               Save

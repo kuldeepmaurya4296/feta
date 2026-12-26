@@ -14,6 +14,8 @@ import { toISODate } from "@/data";
 import { formatDate } from "@/lib/utils";
 import { validateNumberRange, validateRequired } from "@/lib/validation";
 import { toast } from "sonner";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 
 export default function AdminGuestLecturesPage() {
   const {
@@ -22,14 +24,11 @@ export default function AdminGuestLecturesPage() {
     guestLectures: allGuestLectures,
     supportTickets: allSupportTickets,
     activeFaculty,
-    addGuestLecture,
-    updateGuestLecture,
-    toggleGuestLectureAttendance,
-    deleteGuestLecture,
-    updateSupportTicket,
     getSyllabus,
     getStudentBatchIds,
   } = useLMS();
+  const { people, learning } = useServices();
+  const { perform } = usePerform();
 
   // Viewing as a trainer: only their batches, those batches' students and their tickets.
   const batches = activeFaculty
@@ -93,7 +92,7 @@ export default function AdminGuestLecturesPage() {
   const formCourseId = batchCourseIds.includes(form.courseId) ? form.courseId : batchCourseIds[0] ?? form.courseId;
   const maxDay = getSyllabus(formCourseId)?.totalDays ?? 90;
 
-  const handleAddLecture = (e: React.FormEvent) => {
+  const handleAddLecture = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextErrors = {
       title: validateRequired(form.title, "Lecture title"),
@@ -116,11 +115,13 @@ export default function AdminGuestLecturesPage() {
       speakerName: form.speakerName.trim(),
       speakerRole: form.speakerRole.trim(),
     };
-    if (editingId) updateGuestLecture(editingId, payload);
-    else addGuestLecture(payload);
+    const res = await perform<unknown>(
+      () => (editingId ? people.updateGuestLecture(editingId, payload) : people.addGuestLecture(payload)),
+      editingId ? "Guest lecture updated" : "Guest lecture scheduled!"
+    );
+    if (!res.ok) return;
     setCreateOpen(false);
     setForm(blankForm());
-    toast.success(editingId ? "Guest lecture updated" : "Guest lecture scheduled!");
   };
 
   return (
@@ -195,9 +196,9 @@ export default function AdminGuestLecturesPage() {
                           <button
                             key={s._id}
                             type="button"
-                            onClick={() => {
-                              toggleGuestLectureAttendance(gl._id, s._id);
-                              toast.info(`${s.name}: ${present ? "marked absent" : "marked attended"}`);
+                            onClick={async () => {
+                              const res = await perform(() => people.toggleGuestLectureAttendance(gl._id, s._id));
+                              if (res.ok) toast.info(`${s.name}: ${present ? "marked absent" : "marked attended"}`);
                             }}
                             className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
                               present
@@ -367,19 +368,18 @@ export default function AdminGuestLecturesPage() {
             <DialogTitle>Respond to Support Ticket</DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!replyTicketId) return;
               if (!replyText.trim()) {
                 toast.error("Please enter a mentor reply.");
                 return;
               }
-              updateSupportTicket(replyTicketId, {
-                status: replyStatus,
-                adminReply: replyText.trim(),
-              });
-              setReplyTicketId(null);
-              toast.success("Support ticket updated!");
+              const res = await perform(
+                () => learning.updateSupportTicket(replyTicketId, { status: replyStatus, adminReply: replyText.trim() }),
+                "Support ticket updated!"
+              );
+              if (res.ok) setReplyTicketId(null);
             }}
             className="space-y-3"
           >
@@ -415,10 +415,7 @@ export default function AdminGuestLecturesPage() {
         confirmLabel="Delete Lecture"
         destructive
         onConfirm={() => {
-          if (deleteTarget) {
-            deleteGuestLecture(deleteTarget.id);
-            toast.success("Guest lecture deleted.");
-          }
+          if (deleteTarget) void perform(() => people.deleteGuestLecture(deleteTarget.id), "Guest lecture deleted.");
         }}
       />
     </>

@@ -215,7 +215,7 @@ export function StaffAccountsPanel() {
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
                 />
-                <p className="mt-1 text-[11px] text-slate-500">At least 8 characters with letters and a number. They can change it later.</p>
+                <p className="mt-1 text-[11px] text-slate-500">At least 8 characters, not a common password. They can change it later.</p>
               </div>
             )}
             {error && (

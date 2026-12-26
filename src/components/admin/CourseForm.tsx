@@ -14,6 +14,8 @@ import { FacultyPicker } from "@/components/admin/FacultyPicker";
 import { SplitSliders, Split, normaliseSplit } from "@/components/admin/SplitSliders";
 import { ThumbnailField } from "@/components/admin/ThumbnailField";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { Course, CourseFormat, CourseProgressionMode, getCourseFormat } from "@/data";
 import { levelNames } from "@/lib/courseFilters";
 import { cn, formatINR } from "@/lib/utils";
@@ -74,7 +76,9 @@ export function CourseForm({
   course?: Course | null;
   onSaved?: (c: Course) => void;
 }) {
-  const { categories, levels, modules, lessons, syllabi, faculty, addCourse, updateCourse } = useLMS();
+  const { categories, levels, modules, lessons, syllabi, faculty } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const sortedCats = [...categories].sort((a, b) => a.order - b.order);
   const levelList = levelNames(levels);
   const defaults = { categoryId: sortedCats[0]?._id ?? "", level: levelList[0] ?? "Beginner" };
@@ -137,7 +141,7 @@ export function CourseForm({
     setStep(i);
   };
 
-  const save = () => {
+  const save = async () => {
     for (let s = 0; s < STEPS.length; s++) {
       const err = stepError(s);
       if (err) {
@@ -173,13 +177,14 @@ export function CourseForm({
       methodologySplit: split,
     };
     if (course) {
-      updateCourse(course._id, payload);
-      toast.success(`Saved "${payload.title}"`);
+      const res = await perform(() => catalogue.updateCourse(course._id, payload), `Saved "${payload.title}"`);
+      if (!res.ok) return;
       onSaved?.({ ...course, ...payload });
     } else {
-      const created = addCourse(payload);
-      toast.success(`Course "${created.title}" created${payload.published ? "" : " as a draft"}`);
-      onSaved?.(created);
+      const res = await perform(() => catalogue.addCourse(payload));
+      if (!res.ok) return;
+      toast.success(`Course "${res.data.title}" created${payload.published ? "" : " as a draft"}`);
+      onSaved?.(res.data);
     }
     onOpenChange(false);
   };
@@ -633,7 +638,7 @@ export function CourseForm({
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={save}>
+              <Button type="button" variant="outline" disabled={pending} onClick={save}>
                 <Check className="h-4 w-4" /> {course ? "Save" : form.published ? "Save" : "Save draft"}
               </Button>
               {step < STEPS.length - 1 && (

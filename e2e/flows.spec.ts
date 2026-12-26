@@ -64,7 +64,7 @@ test("a student can't open the admin panel", async ({ page }) => {
 });
 
 test("front desk sees only what their role allows", async ({ page }) => {
-  await signIn(page, "frontdesk@feta.academy");
+  await signIn(page, "frontdesk@learnatfeta.com");
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("link", { name: "Enquiries", exact: true })).toBeVisible();
   await expect(page.locator('a[href="/admin/settings"]')).toHaveCount(0);
@@ -76,7 +76,7 @@ test("front desk sees only what their role allows", async ({ page }) => {
 test("one-time code sign-in shows the demo code and rejects a wrong one", async ({ page }) => {
   await page.goto("/login?next=%2Fadmin%2Ffees");
   await page.getByRole("tab", { name: "One-time code" }).click();
-  await page.locator("#login-id").fill("admin@feta.academy");
+  await page.locator("#login-id").fill("admin@learnatfeta.com");
   await page.locator("form button[type=submit]").click();
   const code = await latestDemoCode(page);
 
@@ -93,7 +93,7 @@ test("one-time code sign-in shows the demo code and rejects a wrong one", async 
 test("an admin can't open the admin panel until the emailed code is entered", async ({ page }) => {
   const noErrors = watchErrors(page);
   await page.goto("/login?next=%2Fadmin%2Fstudents");
-  await page.locator("#login-id").fill("admin@feta.academy");
+  await page.locator("#login-id").fill("admin@learnatfeta.com");
   await page.locator("#login-password").fill(DEMO_PASSWORD);
   await page.locator("form button[type=submit]").click();
   await expect(page).toHaveURL(/\/login\/verify\?next=%2Fadmin%2Fstudents/);
@@ -115,7 +115,7 @@ test("an admin can't open the admin panel until the emailed code is entered", as
 });
 
 test("front desk signs in without the admin code", async ({ page }) => {
-  await signIn(page, "frontdesk@feta.academy");
+  await signIn(page, "frontdesk@learnatfeta.com");
   await expect(page).toHaveURL(/\/admin$/);
 });
 
@@ -252,13 +252,13 @@ test("contact form enquiry reaches the admin's enquiry list", async ({ page }) =
   await page.getByRole("button", { name: /Submit Enquiry/ }).click();
   await expect(page.getByRole("button", { name: "Send Another Message" })).toBeVisible();
 
-  await signIn(page, "admin@feta.academy", DEMO_PASSWORD, "/admin/enquiries");
+  await signIn(page, "admin@learnatfeta.com", DEMO_PASSWORD, "/admin/enquiries");
   await expect(page).toHaveURL(/\/admin\/enquiries$/);
   await expect(page.getByText("Enquiry Person").first()).toBeVisible();
 });
 
 test("a refund can't be more than what was paid", async ({ page }) => {
-  await signIn(page, "admin@feta.academy", DEMO_PASSWORD, "/admin/fees");
+  await signIn(page, "admin@learnatfeta.com", DEMO_PASSWORD, "/admin/fees");
   await expect(page).toHaveURL(/\/admin\/fees$/);
   await page.locator("button[aria-label^='Refund']").first().click();
   const dialog = page.getByRole("dialog");

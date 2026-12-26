@@ -10,6 +10,8 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useLMS } from "@/context/LMSContext";
 import { LiveSession, enrolledByDate, getBatchDayNumber, liveSessionState, liveWatchedPercent, toISODate } from "@/data";
 import { toast } from "sonner";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 
 const hhmm = (iso: string) => {
   const d = new Date(iso);
@@ -28,15 +30,12 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     liveWatchLogs,
     enrollments,
     academy,
-    finalizeLiveSession,
-    addLiveSession,
-    updateLiveSession,
-    deleteLiveSession,
     getSyllabus,
     getCurriculumDay,
     getBatchStudents,
-    sendLiveReminder,
   } = useLMS();
+  const { live } = useServices();
+  const { perform, pending } = usePerform();
   const threshold = academy.livePresentPercent;
   const batch = batches.find((b) => b._id === batchId);
   const batchCourses = courses.filter((c) => (batch?.assignedCourseIds ?? []).includes(c._id));
@@ -77,7 +76,7 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
     setEditingId(s._id);
   };
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const startAt = new Date(`${form.date}T${form.start}:00`);
     const endAt = new Date(`${form.date}T${form.end}:00`);
@@ -95,10 +94,11 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
       endAt: endAt.toISOString(),
       joinUrl: form.joinUrl.trim(),
     };
-    if (editingId) updateLiveSession(editingId, data);
-    else addLiveSession(data);
-    toast.success(editingId ? "Live class updated" : "Live class scheduled");
-    setEditingId(null);
+    const res = await perform<unknown>(
+      () => (editingId ? live.updateLiveSession(editingId, data) : live.addLiveSession(data)),
+      editingId ? "Live class updated" : "Live class scheduled"
+    );
+    if (res.ok) setEditingId(null);
   };
 
   return (
@@ -216,8 +216,11 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => {
-                        const n = sendLiveReminder(session._id);
+                      disabled={pending}
+                      onClick={async () => {
+                        const res = await perform(() => live.sendLiveReminder(session._id));
+                        if (!res.ok) return;
+                        const n = res.data;
                         if (n === 0) toast.error("No active students in this batch to remind.");
                         else toast.success(`Reminder sent to ${n} student${n === 1 ? "" : "s"}`);
                       }}
@@ -245,9 +248,10 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
                     <Button
                       size="sm"
                       variant={session.finalizedAt ? "outline" : "default"}
-                      onClick={() => {
-                        const r = finalizeLiveSession(session._id);
-                        toast.success(`Attendance saved: ${r.present} present, ${r.absent} absent`);
+                      disabled={pending}
+                      onClick={async () => {
+                        const r = await perform(() => live.finalizeLiveSession(session._id));
+                        if (r.ok) toast.success(`Attendance saved: ${r.data.present} present, ${r.data.absent} absent`);
                       }}
                     >
                       {session.finalizedAt ? "Recalculate" : "Finalize attendance"}
@@ -279,10 +283,12 @@ export function LiveSessionsPanel({ batchId }: { batchId: string }) {
         confirmLabel="Delete class"
         destructive
         onConfirm={() => {
-          if (deleteTarget) deleteLiveSession(deleteTarget._id);
-          if (deleteTarget?._id === editingId) setEditingId(null);
+          const target = deleteTarget;
           setDeleteTarget(null);
-          toast.success("Live class deleted");
+          if (!target) return;
+          void perform(() => live.deleteLiveSession(target._id), "Live class deleted").then((r) => {
+            if (r.ok && target._id === editingId) setEditingId(null);
+          });
         }}
       />
     </Card>

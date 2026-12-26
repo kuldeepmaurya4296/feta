@@ -1,6 +1,6 @@
-import { DEMO_MODE } from "@/lib/demo";
+import { API_AUTH, DEMO_MODE } from "@/lib/demo";
 import { otpChannels } from "@/lib/messaging";
-import { fail } from "@/lib/result";
+import { fail, ok } from "@/lib/result";
 import {
   changePasswordSchema,
   otpRequestSchema,
@@ -9,10 +9,20 @@ import {
   passwordSignInSchema,
   resetPasswordSchema,
 } from "@/lib/schemas";
+import { createApiAuthService } from "./authApi";
 import { run, type Store } from "./core";
 
-/** Sign-in, codes, passwords and sessions. API: /api/auth/* (the server sets an httpOnly session cookie). */
-export function createAuthService(store: Store) {
+/**
+ * Sign-in, codes, passwords and sessions. With NEXT_PUBLIC_API_AUTH=true they go to the API (./authApi.ts,
+ * NextAuth sets an httpOnly session cookie); otherwise they run on the browser demo below.
+ */
+export function createAuthService(store: Store): AuthService {
+  return API_AUTH ? createApiAuthService(store) : createBrowserAuthService(store);
+}
+
+export type AuthService = ReturnType<typeof createBrowserAuthService>;
+
+function createBrowserAuthService(store: Store) {
   return {
     /** Ways a code can be sent right now (depends on which message providers are set up). */
     otpChannels: () => otpChannels(store.notificationSettings),
@@ -66,5 +76,18 @@ export function createAuthService(store: Store) {
     /** Demo only: sign in as a sample account without a password. */
     demoSignInAs: (accountId: string) =>
       run(store, "public", () => (DEMO_MODE ? store.demoSignInAs(accountId) : fail("forbidden", "Not available."))),
+
+    /** Google sign-in needs the server (API sign-in). */
+    googleAvailable: async () => false,
+    signInWithGoogle: async (next: string) => {
+      void next;
+    },
+    signInErrorMessage: (code: string | null) => {
+      void code;
+      return "";
+    },
+
+    /** On page load the browser session is already the source of truth here. */
+    syncSession: async () => ok(store.currentUser ?? null),
   };
 }

@@ -15,16 +15,13 @@ import { Badge } from "@/components/ui/badge";
 import {
   formatFileSize,
   MediaKind,
+  UPLOAD_ACCEPT,
   uploadMediaAsset,
 } from "@/lib/uploadAdapter";
 import { cn, safeUrl } from "@/lib/utils";
 import { toast } from "sonner";
 
-const acceptMap: Record<MediaKind, string> = {
-  image: "image/png,image/jpeg,image/webp,image/gif",
-  video: "video/mp4,video/webm,video/quicktime",
-  pdf: "application/pdf",
-};
+const acceptMap = UPLOAD_ACCEPT;
 
 const labelMap: Record<MediaKind, string> = {
   image: "Image",

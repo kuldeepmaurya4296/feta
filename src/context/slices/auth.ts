@@ -1,5 +1,5 @@
 import type { AccountRole, OtpChannel, UserAccount } from "@/data/types";
-import { DEMO_MODE } from "@/lib/demo";
+import { API_PAYMENTS, DEMO_MODE } from "@/lib/demo";
 import { MIN_PASSWORD_LENGTH } from "@/lib/schemas/auth";
 import { demoPasswordHash, makeOtp } from "@/lib/demoAuth";
 import { timeId } from "@/lib/ids";
@@ -20,7 +20,6 @@ const norm = (identifier: string) => identifier.trim().toLowerCase();
 /** Problem with a new password, or null when it is fine. */
 export function passwordProblem(password: string): string | null {
   if (password.length < MIN_PASSWORD_LENGTH) return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return "Use letters and at least one number.";
   return null;
 }
 
@@ -282,6 +281,39 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
     startSessionWhere((a) => a.studentId === studentId);
   };
 
+  /**
+   * API sign-in (NEXT_PUBLIC_API_AUTH): the server has signed this person in; the browser follows.
+   * The server already decided; this only mirrors it, so it skips the browser's own checks.
+   */
+  const adoptServerSession = (who: { userId: string; role: AccountRole; secondStepPending: boolean; name?: string; studentId?: string; facultyId?: string }) => {
+    // With registration on the API (M3) the server makes logins the browser never saw: a student's login is
+    // matched by their student record, or made from what the server said.
+    const known = state.accounts.some((a) => a._id === who.userId);
+    const byStudent = !known && API_PAYMENTS && who.studentId ? state.accounts.find((a) => a.studentId === who.studentId) : undefined;
+    if (!known && !(API_PAYMENTS && who.role === "student" && who.studentId)) {
+      return fail("not_found", "Your account isn't in this app's data yet. Please contact the FETA front desk.");
+    }
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      accounts: known
+        ? prev.accounts
+        : byStudent
+          ? prev.accounts.map((a) => (a._id === byStudent._id ? { ...a, _id: who.userId } : a))
+          : [
+              ...prev.accounts,
+              { _id: who.userId, role: who.role, name: who.name ?? "", email: "", phone: "", studentId: who.studentId, status: "active" as const, createdAt: now },
+            ],
+      session: {
+        userId: who.userId,
+        role: who.role,
+        signedInAt: prev.session?.userId === who.userId ? prev.session.signedInAt : now,
+        ...(who.role === "admin" && who.secondStepPending ? { secondStepPending: true } : {}),
+      },
+    }));
+    return ok(true);
+  };
+
   /** Demo shortcut: sign in as any account without a password. */
   const demoSignInAs = (accountId: string) => {
     const account = state.accounts.find((a) => a._id === accountId);
@@ -394,6 +426,7 @@ export function createAuthActions(ctx: SliceContext, otps: OtpStore) {
     changePassword,
     signOut,
     signInRegisteredStudent,
+    adoptServerSession,
     demoSignInAs,
     addStaffAccount,
     updateAccount,

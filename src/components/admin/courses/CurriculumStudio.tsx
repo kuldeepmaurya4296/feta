@@ -28,6 +28,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { ok, type Result } from "@/lib/result";
+import { useServices } from "@/services";
 import { Course, CourseModule, Lesson, UnlockRule, nextOrder } from "@/data";
 import { getLessonSteps, plural } from "@/lib/utils";
 
@@ -40,18 +43,9 @@ export function CurriculumStudio({
   canEdit: boolean;
   initialQuizModuleId?: string | null;
 }) {
-  const {
-    modules,
-    lessons,
-    quizzes,
-    addModule,
-    deleteModule,
-    updateModule,
-    updateModuleRule,
-    addLesson,
-    updateLesson,
-    deleteLesson,
-  } = useLMS();
+  const { modules, lessons, quizzes } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
 
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   const [moduleModal, setModuleModal] = useState(false);
@@ -100,47 +94,55 @@ export function CurriculumStudio({
     list: T[],
     index: number,
     dir: -1 | 1,
-    save: (id: string, patch: { order: number }) => void
+    save: (id: string, patch: { order: number }) => Promise<Result<void>>
   ) => {
     const next = [...list];
     if (!next[index] || !next[index + dir]) return;
     [next[index], next[index + dir]] = [next[index + dir], next[index]];
-    next.forEach((item, i) => item.order !== i + 1 && save(item._id, { order: i + 1 }));
+    void perform(async () => {
+      for (const [i, item] of next.entries()) {
+        if (item.order === i + 1) continue;
+        const res = await save(item._id, { order: i + 1 });
+        if (!res.ok) return res;
+      }
+      return ok(undefined);
+    });
   };
-  const moveModule = (index: number, dir: -1 | 1) => move(courseModules, index, dir, updateModule);
-  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => move(list, index, dir, updateLesson);
+  const moveModule = (index: number, dir: -1 | 1) => move(courseModules, index, dir, catalogue.updateModule);
+  const moveLesson = (list: Lesson[], index: number, dir: -1 | 1) => move(list, index, dir, catalogue.updateLesson);
+  /** A copy of a lesson without its id and date, as a draft. */
+  const copyOf = (l: Lesson, patch: Partial<Lesson>) => {
+    const { _id, createdAt, ...rest } = l;
+    void _id;
+    void createdAt;
+    return { ...rest, ...patch, status: "draft" as const };
+  };
   const duplicateModule = (m: CourseModule) => {
     const modLessons = lessons
       .filter((l) => l.moduleId === m._id)
       .sort((a, b) => a.order - b.order);
-    const created = addModule({
-      courseId: m.courseId,
-      title: `${m.title} (copy)`,
-      dayRange: m.dayRange,
-      description: m.description,
-      order: nextOrder(courseModules),
-      unlockRule: m.unlockRule,
-    });
-    modLessons.forEach((l, i) => {
-      const { _id, createdAt, ...rest } = l;
-      void _id;
-      void createdAt;
-      addLesson({
-        ...rest,
-        moduleId: created._id,
-        order: i + 1,
-        status: "draft",
+    void perform(async () => {
+      const created = await catalogue.addModule({
+        courseId: m.courseId,
+        title: `${m.title} (copy)`,
+        dayRange: m.dayRange,
+        description: m.description,
+        order: nextOrder(courseModules),
+        unlockRule: m.unlockRule,
       });
-    });
-    toast.success(`Module copied with ${modLessons.length} draft lesson(s)`);
+      if (!created.ok) return created;
+      for (const [i, l] of modLessons.entries()) {
+        const res = await catalogue.addLesson(copyOf(l, { moduleId: created.data._id, order: i + 1 }));
+        if (!res.ok) return res;
+      }
+      return ok(undefined);
+    }, `Module copied with ${modLessons.length} draft lesson(s)`);
   };
-  const duplicateLesson = (l: Lesson, siblings: Lesson[]) => {
-    const { _id, createdAt, ...rest } = l;
-    void _id;
-    void createdAt;
-    addLesson({ ...rest, title: `${l.title} (copy)`, order: nextOrder(siblings), status: "draft" });
-    toast.success("Lesson copied as a draft");
-  };
+  const duplicateLesson = (l: Lesson, siblings: Lesson[]) =>
+    perform(
+      () => catalogue.addLesson(copyOf(l, { title: `${l.title} (copy)`, order: nextOrder(siblings) })),
+      "Lesson copied as a draft"
+    );
 
   const allExpanded =
     courseModules.length > 0 &&
@@ -261,9 +263,10 @@ export function CurriculumStudio({
                         <Select
                           aria-label={`Unlock rule for ${mod.title}`}
                           value={mod.unlockRule}
+                          disabled={pending}
                           onChange={(e) => {
-                            updateModuleRule(mod._id, e.target.value as UnlockRule);
-                            toast.success(`Updated unlock rule for ${mod.title}`);
+                            const rule = e.target.value as UnlockRule;
+                            void perform(() => catalogue.updateModuleRule(mod._id, rule), `Updated unlock rule for ${mod.title}`);
                           }}
                           className="w-40 h-8 text-xs"
                         >
@@ -303,8 +306,7 @@ export function CurriculumStudio({
                               description:
                                 "All lessons and quiz questions in this module will be deleted.",
                               onConfirm: () => {
-                                deleteModule(mod._id);
-                                toast.success("Module deleted");
+                                void perform(() => catalogue.deleteModule(mod._id), "Module deleted");
                               },
                             })
                           }
@@ -407,8 +409,7 @@ export function CurriculumStudio({
                                         title: `Delete lesson "${les.title}"?`,
                                         description: "This lesson will be removed from the module.",
                                         onConfirm: () => {
-                                          deleteLesson(les._id);
-                                          toast.info("Lesson deleted");
+                                          void perform(() => catalogue.deleteLesson(les._id), "Lesson deleted");
                                         },
                                       })
                                     }

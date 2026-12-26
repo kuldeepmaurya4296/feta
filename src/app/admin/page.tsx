@@ -49,14 +49,13 @@ export default function AdminDashboardPage() {
     getStudentCourseIds,
     getStudentFeeSummary,
     getStudentAttendanceRate,
-    addAnnouncement,
     enquiries,
     currentUser,
     academy,
     getStudentBatchIds,
     enrollments,
   } = useLMS();
-  const { learning } = useServices();
+  const { learning, people } = useServices();
   const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: the dashboard covers only this trainer's batches and their students.
@@ -147,7 +146,7 @@ export default function AdminDashboardPage() {
         .filter((x) => x.courses.length > 0);
   const totalPending = dueStudents.reduce((sum, d) => sum + d.due, 0);
 
-  const handleAddAnnouncement = (e: React.FormEvent) => {
+  const handleAddAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!annForm.title.trim()) {
       toast.error("Announcement title is required.");
@@ -165,13 +164,17 @@ export default function AdminDashboardPage() {
       return;
     }
     const liveLink = annForm.liveLink.trim();
-    addAnnouncement({
+    const res = await people.addAnnouncement({
       title: annForm.title.trim(),
       message: annForm.message.trim(),
       liveLink: liveLink || undefined,
       batchId: annBatchId,
       type: liveLink ? "live_class" : "notice",
     });
+    if (!res.ok) {
+      toast.error(res.error.message);
+      return;
+    }
     setAnnOpen(false);
     setAnnForm(blankNotice);
     toast.success("Announcement posted to Student Portal!");

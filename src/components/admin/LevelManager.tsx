@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { CourseLevelItem } from "@/data";
 
 /**
@@ -15,7 +17,9 @@ import { CourseLevelItem } from "@/data";
  * it on its courses; deleting asks where those courses go.
  */
 export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const { levels, courses, addLevel, updateLevel, deleteLevel, moveLevel } = useLMS();
+  const { levels, courses } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const [editing, setEditing] = useState<CourseLevelItem | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -30,7 +34,7 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
     setDescription("");
   };
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const n = name.trim();
     if (!n) {
@@ -41,14 +45,10 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
       toast.error("A level with this name already exists.");
       return;
     }
-    if (editing) {
-      updateLevel(editing._id, { name: n, description });
-      toast.success(`Level "${n}" updated`);
-    } else {
-      addLevel({ name: n, description });
-      toast.success(`Level "${n}" added`);
-    }
-    reset();
+    const res = editing
+      ? await perform(() => catalogue.updateLevel(editing._id, { name: n, description }), `Level "${n}" updated`)
+      : await perform(() => catalogue.addLevel({ name: n, description }), `Level "${n}" added`);
+    if (res.ok) reset();
   };
 
   return (
@@ -69,14 +69,14 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
                     {l.description ? ` · ${l.description}` : ""}
                   </p>
                 </div>
-                <Button size="icon" variant="ghost" disabled={i === 0} onClick={() => moveLevel(l._id, "up")} aria-label="Move up">
+                <Button size="icon" variant="ghost" disabled={i === 0} onClick={() => perform(() => catalogue.moveLevel(l._id, "up"))} aria-label="Move up">
                   <ArrowUp className="h-3.5 w-3.5" />
                 </Button>
                 <Button
                   size="icon"
                   variant="ghost"
                   disabled={i === sorted.length - 1}
-                  onClick={() => moveLevel(l._id, "down")}
+                  onClick={() => perform(() => catalogue.moveLevel(l._id, "down"))}
                   aria-label="Move down"
                 >
                   <ArrowDown className="h-3.5 w-3.5" />
@@ -123,7 +123,7 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
                   Cancel
                 </Button>
               )}
-              <Button type="submit">{editing ? "Save level" : "Add level"}</Button>
+              <Button type="submit" disabled={pending}>{editing ? "Save level" : "Add level"}</Button>
             </div>
           </form>
         </DialogContent>
@@ -156,11 +156,11 @@ export function LevelManager({ open, onOpenChange }: { open: boolean; onOpenChan
             </Button>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (!deleting || !moveTo) return;
-                deleteLevel(deleting._id, moveTo);
-                toast.success(`Level "${deleting.name}" deleted`);
-                setDeleting(null);
+              disabled={pending || (!!deleting && usage(deleting.name) > 0 && !moveTo)}
+              onClick={async () => {
+                if (!deleting) return;
+                const res = await perform(() => catalogue.deleteLevel(deleting._id, moveTo), `Level "${deleting.name}" deleted`);
+                if (res.ok) setDeleting(null);
               }}
             >
               Delete level

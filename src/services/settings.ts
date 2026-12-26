@@ -1,6 +1,8 @@
 import type { ActivityEntity, MessageChannel } from "@/data/types";
-import { DEMO_MODE } from "@/lib/demo";
-import { fail, ok } from "@/lib/result";
+import { API_ADMIN, API_CATALOGUE, DEMO_MODE } from "@/lib/demo";
+import { createApiWebsiteService } from "./catalogueApi";
+import { apiOfficeSettings, type JobStatus } from "./officeApi";
+import { fail, ok, type Result } from "@/lib/result";
 import { billingSchema, parseInput } from "@/lib/schemas";
 import { matches, me, paginate, run, wrap, type Store } from "./core";
 
@@ -14,8 +16,8 @@ export interface ActivityQuery {
   to?: string;
 }
 
-/** Public website content. API: /api/website/*. */
-export function createWebsiteService(store: Store) {
+/** Public website content. API: /api/v1/website/*. */
+function createBrowserWebsiteService(store: Store) {
   const manage = <K extends keyof Store>(key: K) => wrap(store, "website.manage", key);
   return {
     updateLanding: manage("updateLanding"),
@@ -30,6 +32,13 @@ export function createWebsiteService(store: Store) {
     updateRoadmapStep: manage("updateRoadmapStep"),
     deleteRoadmapStep: manage("deleteRoadmapStep"),
   };
+}
+
+export type WebsiteService = ReturnType<typeof createBrowserWebsiteService>;
+
+/** The API version when NEXT_PUBLIC_API_CATALOGUE is on, else the browser store. */
+export function createWebsiteService(store: Store): WebsiteService {
+  return API_CATALOGUE ? createApiWebsiteService(store) : createBrowserWebsiteService(store);
 }
 
 /**
@@ -60,6 +69,9 @@ export function createSettingsService(store: Store) {
     exportStudentData: (studentId: string) => run(store, "privacy.manage", () => ok(store.exportStudentData(studentId))),
     resolvePrivacyRequest: wrap(store, "privacy.manage", "resolvePrivacyRequest"),
 
+    // Scheduled jobs exist only on the server; the panel hides this part without the API.
+    jobStatus: async (): Promise<Result<JobStatus>> => fail("unavailable", "Scheduled jobs run on the server."),
+
     // ---- Logs ----
     listActivity: (q: ActivityQuery = {}) =>
       run(store, "activity.view", () => {
@@ -88,5 +100,6 @@ export function createSettingsService(store: Store) {
     importBackup: (json: string) =>
       run(store, "settings.manage", () => (DEMO_MODE ? store.importStateJson(json) : fail("forbidden", "Not available."))),
     resetDemoData: () => run(store, "settings.manage", () => (DEMO_MODE ? store.resetDemoData() : fail("forbidden", "Not available."))),
+    ...(API_ADMIN ? apiOfficeSettings(store) : {}),
   };
 }

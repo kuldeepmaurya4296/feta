@@ -38,6 +38,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import {
   Course,
   FORMAT_LABEL,
@@ -63,16 +65,6 @@ function BatchContentManager() {
     students,
     attendance,
     announcements,
-    updateBatch,
-    updateBatchHolidays,
-    updateCourse,
-    updateModuleRule,
-    addLesson,
-    addAnnouncement,
-    updateAnnouncement,
-    deleteAnnouncement,
-    setAttendanceStatus,
-    markAllPresent,
     getCourseFeeSummary,
     getStudentCourseIds,
     getStudentAttendanceRate,
@@ -83,9 +75,10 @@ function BatchContentManager() {
     academy,
     getStudentBatchIds,
     enrollments,
-    assignBatch,
     getStudentBatch,
   } = useLMS();
+  const { catalogue, enrollment, attendance: marks, people } = useServices();
+  const { perform, pending } = usePerform();
   const categoryOf = useCategoryName();
   const attNeed = academy.certificateAttendancePercent;
   // Trainers run attendance and notices; batch setup, courses and fees stay with FETA Admin.
@@ -234,7 +227,7 @@ function BatchContentManager() {
     });
   };
 
-  const handleSaveCourse = (e: React.FormEvent) => {
+  const handleSaveCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCourse) return;
     if (!courseForm.title.trim()) {
@@ -252,20 +245,23 @@ function BatchContentManager() {
     // "45 Days" also sets the program length used by the day plan.
     const duration = courseForm.duration.trim();
     const days = Number.parseInt(duration, 10);
-    updateCourse(editingCourse._id, {
-      ...(duration !== editingCourse.duration && days > 0 ? { durationDays: days } : {}),
-      title: courseForm.title.trim(),
-      subtitle: courseForm.subtitle.trim(),
-      duration: duration || editingCourse.duration,
-      price: Number(courseForm.price),
-      offerPrice: Number(courseForm.offerPrice),
-      badgeText: courseForm.badgeText.trim(),
-    });
-    setEditingCourse(null);
-    toast.success("Course details updated!");
+    const res = await perform(
+      () =>
+        catalogue.updateCourse(editingCourse._id, {
+          ...(duration !== editingCourse.duration && days > 0 ? { durationDays: days } : {}),
+          title: courseForm.title.trim(),
+          subtitle: courseForm.subtitle.trim(),
+          duration: duration || editingCourse.duration,
+          price: Number(courseForm.price),
+          offerPrice: Number(courseForm.offerPrice),
+          badgeText: courseForm.badgeText.trim(),
+        }),
+      "Course details updated!"
+    );
+    if (res.ok) setEditingCourse(null);
   };
 
-  const handleAddLesson = (e: React.FormEvent) => {
+  const handleAddLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lessonForm.title.trim() || !lessonForm.moduleId) {
       toast.error("Please select a module and enter a lesson title.");
@@ -287,7 +283,7 @@ function BatchContentManager() {
       toast.error("Enter a valid http(s) or uploaded PDF URL.");
       return;
     }
-    addLesson({
+    const res = await perform(() => catalogue.addLesson({
       courseId: lessonForm.courseId,
       moduleId: lessonForm.moduleId,
       order: nextOrder(lessons.filter((l) => l.moduleId === lessonForm.moduleId)),
@@ -301,7 +297,8 @@ function BatchContentManager() {
         lessonForm.content ||
         `# ${lessonForm.title.trim()}\n\nClassroom & practical guide.`,
       resources: [],
-    });
+    }), "Lesson added to the course");
+    if (!res.ok) return;
     setLessonModal(false);
     setLessonForm({
       ...lessonForm,
@@ -310,10 +307,9 @@ function BatchContentManager() {
       pdfUrl: "",
       content: "",
     });
-    toast.success("Lesson added to the course");
   };
 
-  const handleAddNotice = (e: React.FormEvent) => {
+  const handleAddNotice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noticeForm.title.trim()) {
       toast.error("Notice title is required.");
@@ -329,11 +325,13 @@ function BatchContentManager() {
       liveLink: noticeForm.liveLink.trim() || undefined,
       type: (noticeForm.liveLink.trim() ? "live_class" : "notice") as "live_class" | "notice",
     };
-    if (editingNoticeId) updateAnnouncement(editingNoticeId, data);
-    else addAnnouncement({ ...data, batchId: batch._id });
+    const res = await perform<unknown>(
+      () => (editingNoticeId ? people.updateAnnouncement(editingNoticeId, data) : people.addAnnouncement({ ...data, batchId: batch._id })),
+      editingNoticeId ? "Notice updated" : `Posted notice to ${batch.code}!`
+    );
+    if (!res.ok) return;
     setNoticeModal(false);
     setNoticeForm({ title: "", message: "", liveLink: "" });
-    toast.success(editingNoticeId ? "Notice updated" : `Posted notice to ${batch.code}!`);
   };
   const openNewNotice = () => {
     setEditingNoticeId(null);
@@ -522,10 +520,12 @@ function BatchContentManager() {
                       description: `Add ${addedCount} course(s) and remove ${removedCount} course(s) for ${batch.code}.`,
                       confirmLabel: "Save Courses",
                       destructive: removedCount > 0 && addedCount === 0,
-                      onConfirm: () => {
-                        updateBatch(batch._id, { assignedCourseIds: draftCourseIds });
-                        setManageCoursesOpen(false);
-                        toast.success(`Saved course assignments for ${batch.code}!`);
+                      onConfirm: async () => {
+                        const res = await perform(
+                          () => people.updateBatch(batch._id, { assignedCourseIds: draftCourseIds }),
+                          `Saved course assignments for ${batch.code}!`
+                        );
+                        if (res.ok) setManageCoursesOpen(false);
                       },
                     });
                   }}
@@ -719,8 +719,7 @@ function BatchContentManager() {
                     confirmLabel: "Mark All Present",
                     destructive: false,
                     onConfirm: () => {
-                      markAllPresent(batch._id, attDate, attMeta);
-                      toast.success(`Marked all students Present for ${attDate}`);
+                      void perform(() => marks.markAllPresent(batch._id, attDate, attMeta), `Marked all students Present for ${attDate}`);
                     },
                   })
                 }
@@ -760,8 +759,8 @@ function BatchContentManager() {
                       description: `This will transfer ${st?.name} into ${batch.name}.`,
                       confirmLabel: "Add Student",
                       destructive: false,
-                      onConfirm: () => {
-                        const res = assignBatch(transferStudentId, batch._id);
+                      onConfirm: async () => {
+                        const res = await enrollment.assignBatch(transferStudentId, batch._id);
                         if (!res.ok) return toast.error(res.error.message);
                         toast.success(`${st?.name} assigned to ${batch.code}`);
                         setTransferStudentId("");
@@ -847,8 +846,7 @@ function BatchContentManager() {
                               id={`batch-${s._id}-${attDate}`}
                               value={rec?.status}
                               onChange={(status) => {
-                                setAttendanceStatus(s._id, batch._id, attDate, status, attMeta);
-                                toast.success(`${s.name} marked ${status} (${attDate})`);
+                                void perform(() => marks.setAttendanceStatus(s._id, batch._id, attDate, status, attMeta), `${s.name} marked ${status} (${attDate})`);
                               }}
                             />
                           ) : (
@@ -873,9 +871,9 @@ function BatchContentManager() {
                                   description: "Student will be unassigned from this batch.",
                                   confirmLabel: "Remove",
                                   destructive: true,
-                                  onConfirm: () => {
+                                  onConfirm: async () => {
                                     const course = (batch.assignedCourseIds ?? []).find((cid) => getStudentBatch(s._id, cid)?._id === batch._id);
-                                    const res = assignBatch(s._id, "", course);
+                                    const res = await enrollment.assignBatch(s._id, "", course);
                                     if (!res.ok) return toast.error(res.error.message);
                                     toast.info(`${s.name} removed from ${batch.code}`);
                                   },
@@ -970,10 +968,10 @@ function BatchContentManager() {
                                 <Select
                                   aria-label={`Unlock rule for ${mod.title}`}
                                   value={mod.unlockRule}
-                                  disabled={!canEdit}
+                                  disabled={!canEdit || pending}
                                   onChange={(e) => {
-                                    updateModuleRule(mod._id, e.target.value as UnlockRule);
-                                    toast.success(`Updated rule for ${mod.title}`);
+                                    const rule = e.target.value as UnlockRule;
+                                    void perform(() => catalogue.updateModuleRule(mod._id, rule), `Updated rule for ${mod.title}`);
                                   }}
                                   className="h-8 w-44 text-xs"
                                 >
@@ -1033,9 +1031,10 @@ function BatchContentManager() {
                       toast.info(`${holidayInput} is already marked as a holiday.`);
                       return;
                     }
-                    updateBatchHolidays(batch._id, [...(batch.holidays || []), holidayInput]);
-                    toast.success(`Added holiday: ${holidayInput}`);
-                    setHolidayInput("");
+                    const day = holidayInput;
+                    void perform(() => marks.updateBatchHolidays(batch._id, [...(batch.holidays || []), day]), `Added holiday: ${day}`).then((r) => {
+                      if (r.ok) setHolidayInput("");
+                    });
                   }}
                   className="flex items-center gap-2"
                 >
@@ -1069,11 +1068,7 @@ function BatchContentManager() {
                               confirmLabel: "Remove Holiday",
                               destructive: true,
                               onConfirm: () => {
-                                updateBatchHolidays(
-                                  batch._id,
-                                  (batch.holidays || []).filter((d) => d !== h)
-                                );
-                                toast.success(`Removed holiday ${h}`);
+                                void perform(() => marks.updateBatchHolidays(batch._id, (batch.holidays || []).filter((d) => d !== h)), `Removed holiday ${h}`);
                               },
                             })
                           }
@@ -1139,8 +1134,7 @@ function BatchContentManager() {
                               confirmLabel: "Delete Notice",
                               destructive: true,
                               onConfirm: () => {
-                                deleteAnnouncement(n._id);
-                                toast.success("Notice deleted");
+                                void perform(() => people.deleteAnnouncement(n._id), "Notice deleted");
                               },
                             })
                           }
@@ -1227,7 +1221,7 @@ function BatchContentManager() {
                 />
               </div>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               <Save className="h-4 w-4" /> Save Course Changes
             </Button>
           </form>
@@ -1241,7 +1235,7 @@ function BatchContentManager() {
             <DialogTitle>Edit Batch — {batch.code}</DialogTitle>
           </DialogHeader>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               if (!batchForm.name.trim()) {
                 toast.error("Batch name is required.");
@@ -1256,16 +1250,19 @@ function BatchContentManager() {
                 toast.error(`Capacity cannot be less than currently enrolled students (${usedSeats}).`);
                 return;
               }
-              updateBatch(batch._id, {
-                name: batchForm.name.trim(),
-                timing: batchForm.timing.trim(),
-                facultyIds: batchForm.facultyIds,
-                capacity: cap,
-                status: batchForm.status,
-                mode: batchForm.mode,
-              });
-              setEditBatchModal(false);
-              toast.success("Batch details updated!");
+              const res = await perform(
+                () =>
+                  people.updateBatch(batch._id, {
+                    name: batchForm.name.trim(),
+                    timing: batchForm.timing.trim(),
+                    facultyIds: batchForm.facultyIds,
+                    capacity: cap,
+                    status: batchForm.status,
+                    mode: batchForm.mode,
+                  }),
+                "Batch details updated!"
+              );
+              if (res.ok) setEditBatchModal(false);
             }}
             className="space-y-3"
           >
@@ -1335,7 +1332,7 @@ function BatchContentManager() {
                 </Select>
               </div>
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               Save Batch Settings
             </Button>
           </form>
@@ -1450,7 +1447,7 @@ function BatchContentManager() {
                 onChange={(e) => setLessonForm({ ...lessonForm, pdfUrl: e.target.value })}
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               Add Lesson to Course
             </Button>
           </form>

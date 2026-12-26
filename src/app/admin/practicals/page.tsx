@@ -34,7 +34,6 @@ function AdminPracticalsContent() {
     getStudentBatchIds,
     getStudentCourseIds,
     getPracticalDueDate,
-    sendPracticalReminder,
   } = useLMS();
   const { learning } = useServices();
   const review = useAction(learning.reviewPractical);
@@ -94,9 +93,24 @@ function AdminPracticalsContent() {
         .filter((r): r is typeof r & { due: string } => Boolean(r.due && r.due < today));
     })
     .sort((a, b) => a.due.localeCompare(b.due));
-  const remind = (rows: typeof overdue) => {
-    const sent = rows.reduce((n, r) => n + sendPracticalReminder(r.student._id, r.lesson._id, r.due), 0);
-    if (sent === 0) toast.error("No message went out. Check Settings → Messages.");
+  const [reminding, setReminding] = useState(false);
+  const remind = async (rows: typeof overdue) => {
+    if (reminding) return;
+    setReminding(true);
+    let sent = 0;
+    let failed: string | null = null;
+    // One at a time, so a limit or a lost connection stops the run instead of failing every row.
+    for (const r of rows) {
+      const res = await learning.sendPracticalReminder(r.student._id, r.lesson._id, r.due);
+      if (!res.ok) {
+        failed = res.error.message;
+        break;
+      }
+      sent += res.data;
+    }
+    setReminding(false);
+    if (failed) toast.error(sent ? `Sent ${sent}, then stopped: ${failed}` : failed);
+    else if (sent === 0) toast.error("No message went out. Check Settings → Messages.");
     else toast.success(`Sent ${sent} reminder message${sent === 1 ? "" : "s"}`);
   };
 
@@ -185,7 +199,7 @@ function AdminPracticalsContent() {
               >
                 {overdue.length} practical{overdue.length === 1 ? "" : "s"} overdue, not sent yet {showOverdue ? "▴" : "▾"}
               </button>
-              <Button size="sm" variant="outline" onClick={() => remind(overdue)}>
+              <Button size="sm" variant="outline" disabled={reminding} onClick={() => remind(overdue)}>
                 <BellRing className="h-3.5 w-3.5" /> Remind all
               </Button>
             </div>
@@ -199,7 +213,7 @@ function AdminPracticalsContent() {
                       </Link>{" "}
                       · Day {r.lesson.dayNumber}: {r.lesson.title} · <span className="text-rose-600">due {formatDate(r.due)}</span>
                     </span>
-                    <Button size="sm" variant="ghost" onClick={() => remind([r])}>
+                    <Button size="sm" variant="ghost" disabled={reminding} onClick={() => remind([r])}>
                       Remind
                     </Button>
                   </li>

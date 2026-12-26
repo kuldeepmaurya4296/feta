@@ -13,15 +13,15 @@ import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { can } from "@/lib/permissions";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { downloadCsv, formatINR } from "@/lib/utils";
-import { toast } from "sonner";
 
 export default function AdminStudentsPage() {
   const {
     students: allStudents,
     batches: allBatches,
     activeFaculty, currentUser,
-    deleteStudent,
     getStudentFeeSummary,
     getStudentAttendanceRate,
     getStudentRiskFlags,
@@ -29,6 +29,8 @@ export default function AdminStudentsPage() {
     getStudentBatch,
     getStudentBatchIds,
   } = useLMS();
+  const { people } = useServices();
+  const { perform } = usePerform();
   const attNeed = academy.certificateAttendancePercent;
 
   // Faculty view: students of this trainer's batches only; admission stays with FETA Admin.
@@ -265,8 +267,8 @@ export default function AdminStudentsPage() {
         destructive
         onConfirm={() => {
           if (deleteTarget) {
-            deleteStudent(deleteTarget._id);
-            toast.success(`${deleteTarget.name} removed from directory.`);
+            const target = deleteTarget;
+            void perform(() => people.deleteStudent(target._id), `${target.name} removed from directory.`);
           }
         }}
       />

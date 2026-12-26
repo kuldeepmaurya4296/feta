@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { toCsv } from "./csv";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -40,6 +41,9 @@ interface ParsedVideo {
  * Returns "" for unsafe schemes like javascript: or data: or protocol-relative //.
  * allowImageData also accepts uploaded pictures (data:image/png, jpeg, webp, gif) — for <img> only.
  */
+/** A file uploaded through the API: `/api/v1/files/<id>`. It has no extension; its upload purpose fixes the type. */
+export const isUploadedFileUrl = (url: string) => /^\/api\/v1\/files\/[A-Za-z0-9_-]+$/.test(url);
+
 export function safeUrl(
   url: string,
   opts: { allowRelative?: boolean; allowBlob?: boolean; allowImageData?: boolean } = {}
@@ -114,8 +118,8 @@ export function parseVideoUrl(url: string): ParsedVideo {
     };
   }
 
-  // Direct MP4 / WebM or local uploaded blob video
-  if (clean.startsWith("blob:") || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(clean)) {
+  // Direct MP4 / WebM, a local uploaded blob video, or a file uploaded to the server (lesson videos are MP4 only)
+  if (clean.startsWith("blob:") || isUploadedFileUrl(clean) || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(clean)) {
     return { provider: "mp4", embedUrl: clean, originalUrl: clean };
   }
 
@@ -182,16 +186,7 @@ export function downloadCsv(
   headers: string[],
   rows: (string | number)[][]
 ) {
-  // Text starting with = + - @ would run as a formula in Excel, so it gets a leading apostrophe.
-  const escape = (val: string | number) => {
-    const text = String(val ?? "");
-    const safe = typeof val === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-    return `"${safe.replace(/"/g, '""')}"`;
-  };
-  const csv = [
-    headers.map(escape).join(","),
-    ...rows.map((r) => r.map(escape).join(",")),
-  ].join("\n");
+  const csv = toCsv(headers, rows);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

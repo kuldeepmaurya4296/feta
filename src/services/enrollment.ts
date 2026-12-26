@@ -2,7 +2,9 @@ import { requiresAttendance, seatsTaken } from "@/data/lookup";
 import { fail, ok } from "@/lib/result";
 import { parseInput, registrationSchema, type RegistrationInput } from "@/lib/schemas";
 import { findDuplicateStudent } from "@/lib/validation";
+import { API_PAYMENTS } from "@/lib/demo";
 import { denied, run, wrap, type Store } from "./core";
+import { createApiEnrollmentService } from "./paymentsApi";
 
 /**
  * Admission and course enrolment. API: POST /api/registrations (public, website; needs the code
@@ -10,7 +12,7 @@ import { denied, run, wrap, type Store } from "./core";
  * POST /api/students (staff, centre), POST /api/enrollments, PATCH /api/enrollments/:id (batch).
  * The server repeats every check here: duplicates, seats, fee and consent.
  */
-export function createEnrollmentService(store: Store) {
+export function createBrowserEnrollmentService(store: Store) {
   return {
     /**
      * Registers a student. From the website (`channel` "online") anyone may call it;
@@ -47,7 +49,9 @@ export function createEnrollmentService(store: Store) {
           const code = store.checkRegistrationCode(data.email, data.phone, data.contactCode ?? "");
           if (!code.ok) return code;
         }
-        return ok(store.registerStudent(data));
+        const res = store.registerStudent(data);
+        // The browser takes the payment with the form, so nothing is left to pay through checkout.
+        return ok({ ...res, paymentPending: false });
       }),
 
     /** Adds a course to an existing student (staff). */
@@ -64,4 +68,11 @@ export function createEnrollmentService(store: Store) {
       return wrap(store, "students.edit", "assignBatch")(studentId, batchId, courseId);
     },
   };
+}
+
+export type EnrollmentService = ReturnType<typeof createBrowserEnrollmentService>;
+
+export function createEnrollmentService(store: Store): EnrollmentService {
+  const browser = createBrowserEnrollmentService(store);
+  return API_PAYMENTS ? createApiEnrollmentService(store, browser) : browser;
 }

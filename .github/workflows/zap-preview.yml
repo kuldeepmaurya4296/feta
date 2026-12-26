@@ -1,0 +1,23 @@
+# ZAP baseline scan (passive, safe) of each successful Vercel Preview deployment (docs/backend/11-vapt.md §4).
+# Vercel reports deployments to GitHub, which triggers this. To silence a false alarm, add a rules file
+# (rule id, IGNORE, reason) and pass it as rules_file_name; every IGNORE needs a written reason.
+name: ZAP baseline (Preview)
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    if: github.event.deployment_status.state == 'success' && contains(github.event.deployment.environment, 'Preview')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+        with:
+          target: ${{ github.event.deployment_status.environment_url }}
+          allow_issue_writing: false
+          fail_action: true

@@ -31,11 +31,21 @@ All integrations live in `src/server/integrations/`, use `fetch` (no heavy SDKs)
 - **Centre payments** (cash/UPI at the desk) don't touch Razorpay.
 - Test mode in Development and Preview; live keys only in Production.
 
+**As built in M3 (2026-12-23)** — [razorpay.ts](../../src/server/integrations/razorpay.ts), [payments.ts](../../src/server/services/payments.ts), [webhooks.ts](../../src/server/services/webhooks.ts):
+
+- Razorpay is called with `fetch` (Basic auth with `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`, 10 s timeout); no SDK. Signatures are HMAC-SHA256 hex compared with `timingSafeEqual`; the webhook uses `RAZORPAY_WEBHOOK_SECRET`.
+- The order call reuses an open order of the same kind (same student, course, amount and coupon) for 30 minutes, so a reload doesn't make another. A 100% coupon never reaches Razorpay: it settles at once, and its use limit is strict there (no money moved, so a use past the limit is refused, not honoured).
+- Webhook events handled: `payment.captured`, `payment.failed`, `order.paid`, `refund.processed`, `refund.failed`. The event id comes from the `x-razorpay-event-id` header; it is released if handling throws, so Razorpay's retry runs it again.
+- Reconcile (`/api/cron/reconcile`, hourly at :15 UTC): pending orders 15 minutes to 7 days old, 100 a run. A captured payment settles; all attempts failed for over an hour → `failed`; no attempt after 24 hours → the pending row is removed (checkout was opened and closed).
+- **Pretend gateway** for Development, tests and smoke runs: `RAZORPAY_FAKE=true` (refused on Production by the env check). No script loads; the order answer carries `fake: { paymentId, signature, failPaymentId, failSignature }` and the page sends one back as if Checkout had. The demo "simulate a failed payment" box uses the decline. Tests swap the gateway with `setGatewayForTests`.
+- The browser loads `checkout.razorpay.com/v1/checkout.js` only when Checkout opens ([razorpayCheckout.ts](../../src/lib/razorpayCheckout.ts)); the payment dialogs stop being modal while it is open, so Razorpay's window gets focus. Closing Checkout → "Payment cancelled. You have not been charged."
+- Not tried yet: real Razorpay test mode (needs the owner's go-ahead and the webhook set up in the dashboard).
+
 ## 2. Cloudflare R2 (files)
 
 | Item | Plan |
 |------|------|
-| Buckets | One private bucket per environment (`feta-lms-media[-dev|-preview]`). Optional public bucket `feta-lms-public` on a custom domain for thumbnails, reel covers and logos (served by Cloudflare's CDN for free). |
+| Buckets | One private bucket per environment (`feta-lms-media[-dev|-preview]`). Optional public bucket `feta-lms-public` on a custom domain such as `media.learnatfeta.com` for thumbnails, reel covers and logos (served by Cloudflare's CDN for free). |
 | Upload | `POST /uploads/presign` records a `pending` upload and returns a presigned `PUT` URL (5 min) signed with `aws4fetch` for that exact `Content-Type` and `Content-Length` → browser uploads straight to R2 → `POST /uploads/complete` checks the object with `HEAD` and a ranged `GET` of its first bytes, then marks it `complete`. |
 | Download | `GET /files/:uploadId` checks permission and redirects to a presigned `GET` URL (10 min) with `response-content-type` from our record and `response-content-disposition: attachment` for non-images. |
 | Keys | `courses/<courseId>/lessons/<lessonId>/<uuid>.mp4`, `students/<studentId>/id-proof/<uuid>.jpg`, `practicals/<studentId>/<lessonId>/<uuid>.<ext>`. Keys are random and never shown to users; the app refers to files by upload id. |
@@ -47,6 +57,27 @@ All integrations live in `src/server/integrations/`, use `fetch` (no heavy SDKs)
 | Client change | `src/lib/uploadAdapter.ts` gets an `r2` provider that calls presign → PUT → complete. Pages already go through it. |
 
 R2 has no egress fees, so video watching does not grow the bill with traffic; only storage (cents per GB per month) and operations count.
+
+**As built in M2 (2026-12-23)**
+- [r2.ts](../../src/server/integrations/r2.ts) signs with `aws4fetch` (path-style `R2_S3_ENDPOINT/bucket/key`). Keys are `<purpose>/<year>/<uploadId>.<ext>`, made by the server only; the file name never reaches the key.
+- [uploadAdapter.ts](../../src/lib/uploadAdapter.ts) `r2` provider, used when `NEXT_PUBLIC_API_CATALOGUE=true`: presign → `PUT` with exactly the signed `content-type` (the browser sets the length) → complete. Pictures are redrawn as WebP (max 1280 px) before upload. The file picker offers only what the server takes (MP4, PDF, JPEG/PNG/WebP). Without R2 settings the server answers "File uploads aren't set up yet. Paste a link instead." and nothing is recorded.
+- Course and website media only. ID proofs and practicals move with their records in M3/M4.
+- The `cleanup` job for uploads left `pending` comes in M7.
+
+**Bucket CORS (owner, before switching uploads on).** In Cloudflare → R2 → the bucket → Settings → CORS policy, allow the site's own origins only, for example:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://learnatfeta.com", "https://<preview domain>", "http://localhost:3000"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Preview deployments with a new URL each time need a stable preview domain listed here. When a Content-Security-Policy is added (M8), the R2 endpoint host must be in `connect-src` (upload) and `img-src` / `media-src` / `frame-src` (viewing).
 
 ## 3. Messages (email, WhatsApp, SMS)
 
@@ -84,21 +115,24 @@ A personal Gmail account sends to about 500 recipients a day. The dispatcher kee
 | Bulk sends | `fee-reminders` and notices send at most 100 per run, so a big batch spreads over days instead of using the cap. |
 | Time to switch | 7-day average above ~350 a day, or the cap is hit twice in a month: move to a transactional provider (Amazon SES, Brevo or Resend). |
 
+**As built in M3 (2026-12-23)** — [outbox.ts](../../src/server/services/outbox.ts), [messages.ts](../../src/server/services/messages.ts), [mail.ts](../../src/server/integrations/mail.ts): email only, over Nodemailer. Messages are queued inside the same transaction as the change they announce (`dedupeKey`: `registration:<studentId>`, `receipt:<feeId>`, `batch:<key>`, `reminder:<key>`), so a rolled-back payment never emails a receipt. Events built: registration, fee receipt, batch assigned, fee reminder (Settings template with `{name} {amount} {course} {academy}`). Simpler than the table above for now: priority 1 is codes, password reset and receipts; everything else past `EMAIL_DAILY_LIMIT` waits until the next IST midnight; a warning is logged at 90% of the limit (the admin banner comes with Settings → Messages in M7). No SMTP settings → the message is marked `failed` with `not_configured`. Templates are inline in `messages.ts` until WhatsApp and SMS need per-channel files.
+
 ## 4. Scheduled jobs (Vercel Cron)
 
 Declared in `vercel.json`. Each job is a Route Handler under `/api/cron/<job>` that checks `CRON_SECRET`, does a bounded amount of work (batches of 100), and returns a summary. Times are UTC (IST = UTC + 5:30). Per-minute schedules need Vercel Pro.
 
 | Job | Schedule (UTC) | IST | What it does |
 |-----|----------------|-----|--------------|
-| `outbox` | `*/5 * * * *` | every 5 min | Retry queued messages |
-| `live-reminders` | `*/15 * * * *` | every 15 min | Queue reminders for live classes starting in the next 60 min (once per class) |
-| `live-finalize` | `*/15 * * * *` | every 15 min | Finalise attendance for live classes that ended (≥ live present % watched → present) |
-| `payments-reconcile` | `0 * * * *` | hourly | Settle pending Razorpay orders |
-| `practical-reminders` | `30 3 * * *` | 09:00 | Remind students of practicals due tomorrow / overdue (decision 6) |
-| `fee-reminders` | `30 4 * * 1` | Mon 10:00 | Weekly due reminders, if switched on in Settings |
-| `daily-stats` | `0 19 * * *` | 00:30 | Write yesterday's numbers to `dailyStats` (dashboard, reports) |
-| `cleanup` | `0 20 * * *` | 01:30 | Expire stale pending payments, remove orphaned upload records, delete `pending_profile` users older than 30 days |
-| `backup-export` | `0 21 * * *` | 02:30 daily | Export every collection to R2 while on Atlas Free ([03-database §5](03-database.md#5-seed-migrations-and-backups)) |
+| `outbox` (built M3) | `*/5 * * * *` | every 5 min | Retry queued messages |
+| `live-reminders` (built M5) | `*/15 * * * *` | every 15 min | Queue reminders for live classes starting in the next 60 min (once per class) |
+| `live-finalize` (built M5) | `*/15 * * * *` | every 15 min | Finalise attendance for live classes that ended (≥ live present % watched → present) |
+| `reconcile` (built M3) | `15 * * * *` | hourly at :45 | Settle pending Razorpay orders |
+| `practical-reminders` (built M5) | `30 3 * * *` | 09:00 | Remind students of practicals due tomorrow / up to 7 days overdue, once a day each (decision 6); at most 500 a run |
+| `fee-reminders` (built M7) | `30 4 * * *` | daily 10:00 | Due reminders, at most once a week per student and course and 100 a run; off with the fee-reminder message setting (daily instead of weekly so a long list spreads over days) |
+| `daily-stats` (built M7) | `0 19 * * *` | 00:30 | Write yesterday's numbers to `dailyStats` (dashboard, reports) |
+| `cleanup` (built M7) | `0 20 * * *` | 01:30 | Uploads unfinished after a day (record and file), `pending_profile` users older than 30 days, failed messages older than 90 days (stale pending payments are the reconcile job's) |
+| `security-alerts` (built M8) | `55 * * * *` | hourly at :55 | Counts the last hour's failed sign-ins (alert at 50), wrong codes (50), 403s (100), 429s (200) and bad signatures (webhook 1, checkout 5, cron secret 5), database size (80% of `ATLAS_STORAGE_LIMIT_MB`), today's email (80% of `EMAIL_DAILY_LIMIT`), failed mail in the last day (5) and jobs that failed or stopped. Emails every active admin once a day per kind (`security_alert`, sent even past the email cap; admins can switch it off in Settings). Bad signatures are counted in hourly `rateLimits` counters, never one record each, so junk can't fill the database |
+| `backup-export` (built M7) | `0 21 * * *` | 02:30 daily | Every collection except short-lived codes, grants, limits and retry keys, as gzipped canonical EJSON plus `manifest.json`, to R2 `backups/<date>/` ([03-database §5](03-database.md#5-seed-migrations-and-backups)); restore with `npm run db:restore -- --from=<folder> --db=<empty database>` |
 
 Every job is **idempotent** (safe to run twice), takes a lease in `jobRuns` first (`lockedUntil`; if another run holds it, this run exits), and records its last run there, shown on Settings → Messages for admins. Each job's `maxDuration` is 60 s, except `backup-export` (300 s, streams one collection at a time) and `daily-stats` (120 s).
 

@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { CourseModule, UnlockRule, nextOrder } from "@/data";
 
 /** "Days 8 – 30" → { start: 8, end: 30 }. A single "Day 5" gives start = end = 5. */
@@ -37,7 +39,9 @@ export function ModuleForm({
   courseId: string;
   module?: CourseModule | null;
 }) {
-  const { courses, modules, syllabi, addModule, updateModule } = useLMS();
+  const { courses, modules, syllabi } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const course = courses.find((c) => c._id === courseId);
   const siblings = modules.filter((m) => m.courseId === courseId && m._id !== module?._id).sort((a, b) => a.order - b.order);
   const syllabus = syllabi.find((s) => s.courseId === courseId);
@@ -88,7 +92,7 @@ export function ModuleForm({
     toast.success(`Filled from ${syllabusDays.length} syllabus day(s)`);
   };
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim()) return toast.error("Add a module title.");
     if (form.start < 1 || form.end < form.start) return toast.error("End day must be on or after the start day.");
@@ -100,14 +104,10 @@ export function ModuleForm({
       dayRange: dayRangeLabel(form.start, form.end),
       unlockRule: form.unlockRule,
     };
-    if (module) {
-      updateModule(module._id, patch);
-      toast.success("Module updated");
-    } else {
-      addModule({ ...patch, courseId, order: nextOrder(siblings) });
-      toast.success("Module added");
-    }
-    onOpenChange(false);
+    const res = module
+      ? await perform(() => catalogue.updateModule(module._id, patch), "Module updated")
+      : await perform(() => catalogue.addModule({ ...patch, courseId, order: nextOrder(siblings) }), "Module added");
+    if (res.ok) onOpenChange(false);
   };
 
   const label = "text-xs font-semibold";
@@ -199,7 +199,7 @@ export function ModuleForm({
             <p className="self-end text-[11px] text-slate-500">The quiz pass mark is set in the module&apos;s quiz settings.</p>
           </div>
           <p className="text-[11px] text-slate-500">{RULE_HELP[form.unlockRule]}</p>
-          <Button type="submit" className="w-full">
+          <Button type="submit" className="w-full" disabled={pending}>
             {module ? "Save module" : "Add module"}
           </Button>
         </form>

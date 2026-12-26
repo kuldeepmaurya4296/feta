@@ -1,5 +1,17 @@
 "use client";
 
+import {
+  applyCatalogue,
+  applyWebsite,
+  upsertRecords,
+  type CatalogueMode,
+  type CatalogueSnapshot,
+  type ServerRecords,
+  type WebsiteSnapshot,
+} from "@/lib/catalogueSync";
+import { applyPeople, upsertPeople, type PeopleMode, type PeopleSnapshot } from "@/lib/peopleSync";
+import { applyLearning, upsertLearning, type LearningSnapshot } from "@/lib/learningSync";
+import { applyChanges, type ServerChanges } from "@/lib/recordSync";
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -62,6 +74,7 @@ import {
   UserRole,
   buildSyllabusIndex,
   countsAsPaid,
+  couponPrice,
   courseSyllabi,
   groupBy,
   indexById,
@@ -122,10 +135,12 @@ import { moduleAccess, quizAccess, type Learner, type ModuleAccess, type QuizAcc
 import { makeVerifyCode, nextSequence, paymentReference, shortRef, timeId } from "@/lib/ids";
 import { buildMessages, type MessageContent, type Recipient } from "@/lib/messaging";
 import { formatINR } from "@/lib/utils";
+import { API_ONLY } from "@/lib/demo";
 import { createAuthActions, type AuthActions, type OtpStore } from "./slices/auth";
 import { createLearningActions, type LearningActions } from "./slices/learning";
 import { createAdminActions, type AdminActions } from "./slices/admin";
 import type { Actor, SliceContext } from "./slices/types";
+import { SITE_HOST } from "@/lib/site";
 
 /** Student fields admin can edit. */
 type StudentPatch = Partial<
@@ -253,6 +268,16 @@ const CURRENT_SEED_HASH = computeSeedHash(defaultState);
  * Saved or imported data on top of `base`. Anything missing or of the wrong type keeps the base value,
  * so an old or damaged save can never crash a page.
  */
+/**
+ * What the browser may keep between visits in API-only mode: the public catalogue and website, nothing about a
+ * person (no session, students, fees, attendance, staff or logs). The server is the record; this only makes the
+ * public pages fast on the next visit.
+ */
+const PUBLIC_KEYS = ["courses", "modules", "categories", "levels", "syllabi", "reels", "faqs", "roadmap", "academy", "landing"] as const satisfies readonly (keyof LMSState)[];
+function publicPart(state: LMSState): Partial<LMSState> {
+  return Object.fromEntries(PUBLIC_KEYS.map((k) => [k, state[k]]));
+}
+
 function normalizeState(raw: unknown, base: LMSState): LMSState {
   const saved = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const next: Record<string, unknown> = { ...base };
@@ -357,6 +382,21 @@ interface AddFeePaymentInput {
 
 export interface LMSContextValue extends LMSState, AuthActions, LearningActions, AdminActions {
   hydrated: boolean;
+  /** Takes in the catalogue from the API (NEXT_PUBLIC_API_CATALOGUE=true). See src/lib/catalogueSync.ts. */
+  applyServerCatalogue: (snap: CatalogueSnapshot, mode: CatalogueMode) => void;
+  /** Takes in website content from the API. */
+  applyServerWebsite: (snap: WebsiteSnapshot) => void;
+  /** Puts records the API just saved into the store. */
+  applyServerRecords: (recs: ServerRecords) => void;
+  /** Takes in students, enrolments and money from the API (NEXT_PUBLIC_API_PAYMENTS=true). See src/lib/peopleSync.ts. */
+  applyServerPeople: (snap: PeopleSnapshot, mode: PeopleMode) => void;
+  /** Puts students, enrolments, payments or refunds the API just saved into the store. */
+  upsertServerPeople: (recs: Partial<PeopleSnapshot> & { removeFeeIds?: string[] }) => void;
+  /** The signed-in student's learning records from the API (M4). */
+  applyServerLearning: (snap: LearningSnapshot, studentId: string, userId: string) => void;
+  upsertServerLearning: (recs: Parameters<typeof upsertLearning>[1]) => void;
+  /** Classroom and admin records from the API (M5+): snapshots, saves and removals. */
+  applyServerChanges: (changes: ServerChanges) => void;
   /** "admin" for every staff role, "student", or "guest" when signed out. */
   role: UserRole | "guest";
   /** The signed-in account, if any. */
@@ -696,7 +736,8 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) setState(normalizeState(JSON.parse(raw), defaultState));
+        // API-only: a copy saved before (with personal records) is read for its public part only.
+        if (raw) setState(normalizeState(API_ONLY ? publicPart(JSON.parse(raw) as LMSState) : JSON.parse(raw), defaultState));
       } catch {
         // ignore storage errors
       } finally {
@@ -735,7 +776,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       localStorage.setItem(SEED_HASH_KEY, CURRENT_SEED_HASH);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(API_ONLY ? publicPart(state) : state));
     } catch (err) {
       if (err instanceof DOMException && err.name === "QuotaExceededError") {
         toast.error("Browser storage is full — recent changes may not persist.");
@@ -782,6 +823,16 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
   const authActions = createAuthActions(sliceCtx, pendingOtps);
   const learningActions = createLearningActions(sliceCtx);
   const adminActions = createAdminActions(sliceCtx);
+  const applyServerCatalogue = (snap: CatalogueSnapshot, mode: CatalogueMode) =>
+    setState((prev) => applyCatalogue(prev, snap, mode));
+  const applyServerWebsite = (snap: WebsiteSnapshot) => setState((prev) => applyWebsite(prev, snap));
+  const applyServerRecords = (recs: ServerRecords) => setState((prev) => upsertRecords(prev, recs));
+  const applyServerPeople = (snap: PeopleSnapshot, mode: PeopleMode) => setState((prev) => applyPeople(prev, snap, mode));
+  const upsertServerPeople = (recs: Partial<PeopleSnapshot> & { removeFeeIds?: string[] }) => setState((prev) => upsertPeople(prev, recs));
+  const applyServerLearning = (snap: LearningSnapshot, studentId: string, userId: string) =>
+    setState((prev) => applyLearning(prev, snap, studentId, userId));
+  const upsertServerLearning = (recs: Parameters<typeof upsertLearning>[1]) => setState((prev) => upsertLearning(prev, recs));
+  const applyServerChanges = (changes: ServerChanges) => setState((prev) => applyChanges(prev, changes));
 
   const registerStudent = (input: RegisterStudentInput) => {
     const nextNum = state.students.length + 1;
@@ -877,7 +928,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       { name: student.name, email: student.email, phone: student.phone, studentId: id },
       {
         subject: `Welcome to ${state.academy.shortName}, ${student.name}`,
-        body: `Hi ${student.name}, your registration for ${course?.title ?? "your course"} is done. Roll no ${rollNo}. Sign in to the FETA LMS with your email or phone and a one-time code. — ${state.academy.shortName}`,
+        body: `Hi ${student.name}, your registration for ${course?.title ?? "your course"} is done. Roll no ${rollNo}. Sign in at ${SITE_HOST}/login with your email or phone and a one-time code. — ${state.academy.shortName}`,
       }
     );
     if (newPayment) sendReceipt(newPayment, student);
@@ -1034,7 +1085,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
       { name: student.name, email: student.email, phone: student.phone, studentId: student._id },
       {
         subject: `Fee receipt ${payment.receiptNo}`,
-        body: `Hi ${student.name}, we received ${formatINR(payment.amount)} for ${course?.title ?? "your course"} (receipt ${payment.receiptNo}, ${payment.mode}). Download it from Fees & Payments in the FETA LMS. — ${state.academy.shortName}`,
+        body: `Hi ${student.name}, we received ${formatINR(payment.amount)} for ${course?.title ?? "your course"} (receipt ${payment.receiptNo}, ${payment.mode}). Download it from Fees & Payments at ${SITE_HOST}/student/fees. — ${state.academy.shortName}`,
       }
     );
   };
@@ -1734,7 +1785,7 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
     input = {
       ...input,
       couponUsed: couponCode,
-      amount: coupon?.ok ? Math.round(offer * (1 - coupon.data.percent / 100)) : offer,
+      amount: coupon?.ok ? couponPrice(offer, coupon.data.percent) : offer,
     };
     const existingEnr = state.enrollments.find(
       (e) => e.studentId === input.studentId && e.courseId === input.courseId
@@ -2647,6 +2698,14 @@ export function LMSProvider({ children }: { children: React.ReactNode }) {
         // Students never see draft lessons; the admin panel sees everything.
         lessons: role === "student" ? studentLessons : state.lessons,
         hydrated,
+        applyServerCatalogue,
+        applyServerWebsite,
+        applyServerRecords,
+        applyServerPeople,
+        upsertServerPeople,
+        applyServerLearning,
+        upsertServerLearning,
+        applyServerChanges,
         activeStudent,
         registerStudent,
         setAttendanceStatus,

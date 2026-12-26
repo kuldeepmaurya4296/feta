@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PaginationBar } from "@/components/shared/PaginationBar";
+import { JobsCard } from "./JobsCard";
 import { useLMS } from "@/context/LMSContext";
 import { useServices } from "@/services";
 import { toast } from "sonner";
@@ -113,6 +114,8 @@ export function NotificationSettingsPanel() {
         </CardContent>
       </Card>
 
+      <JobsCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Message log ({outbox.length})</CardTitle>
@@ -175,7 +178,7 @@ export function NotificationSettingsPanel() {
                         </span>
                       </td>
                       <td className="py-2 pr-3">
-                        <Badge variant={m.status === "sent" ? "secondary" : "destructive"}>{CHANNEL_LABEL[m.channel]}</Badge>
+                        <Badge variant={m.status === "failed" ? "destructive" : "secondary"}>{CHANNEL_LABEL[m.channel]}</Badge>
                       </td>
                     </tr>
                   ))}

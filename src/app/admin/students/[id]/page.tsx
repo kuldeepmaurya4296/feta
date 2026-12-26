@@ -42,7 +42,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StudentDocumentsCard } from "@/components/admin/StudentDocumentsCard";
 import { useLMS } from "@/context/LMSContext";
-import { useAction } from "@/hooks/useAction";
+import { useAction, usePerform } from "@/hooks/useAction";
 import { useServices } from "@/services";
 import { can } from "@/lib/permissions";
 import { useQueryState } from "@/hooks/useQueryState";
@@ -123,22 +123,14 @@ function Student360Content() {
     getCourseProgress,
     getStudentRiskFlags,
     isModuleUnlockedForStudent,
-    toggleStudentModuleOverride,
     getStudentProgress,
     getStudentBatchIds,
     getStudentBatch,
-    assignBatch,
-    updateStudent,
-    deleteStudent,
-    updateCertificate,
-    revokeCertificate,
-    enrollStudent,
-    addStudentNote,
     getQuizAccess,
-    resetQuizAttempts,
     academy,
   } = useLMS();
-  const { learning, certificates } = useServices();
+  const { learning, certificates, enrollment, people } = useServices();
+  const { perform, pending: performing } = usePerform();
   const review = useAction(learning.reviewPractical);
   const attNeed = academy.certificateAttendancePercent;
   const { values, setValues } = useQueryState(["tab", "course", "month"] as const);
@@ -500,9 +492,9 @@ function Student360Content() {
                     />
                   </div>
                   <Button
-                    onClick={() => {
-                      const enr = enrollStudent(student._id, picked._id, fee);
-                      if (!enr) return toast.error("Already enrolled in this course.");
+                    onClick={async () => {
+                      const enr = await enrollment.enrollStudent(student._id, picked._id, fee);
+                      if (!enr.ok) return toast.error(enr.error.message);
                       setEnrollCourseId("");
                       setEnrollFee(null);
                       toast.success(`${student.name} added to ${picked.title}. Collect the fee from Fees & Receipts.`);
@@ -557,12 +549,12 @@ function Student360Content() {
                           aria-label={`Batch for ${c.title}`}
                           className="mt-2 h-8 w-64 text-xs"
                           value={courseBatch?._id ?? ""}
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const target = batches.find((b) => b._id === e.target.value);
                             if (target && student.status === "active" && seatsTaken(students, enrollments, target._id) >= target.capacity) {
                               return toast.error(`${target.name} is full (${target.capacity} seats).`);
                             }
-                            const res = assignBatch(student._id, e.target.value, c._id);
+                            const res = await enrollment.assignBatch(student._id, e.target.value, c._id);
                             if (!res.ok) return toast.error(res.error.message);
                             toast.success(target ? `Moved to ${target.name}` : "Taken out of the batch");
                           }}
@@ -616,9 +608,9 @@ function Student360Content() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  onClick={() => {
-                                    toggleStudentModuleOverride(student._id, m._id, "clear");
-                                    toast.info(`${m.title} follows the course rule again`);
+                                  onClick={async () => {
+                                    const res = await perform(() => learning.toggleStudentModuleOverride(student._id, m._id, "clear"));
+                                    if (res.ok) toast.info(`${m.title} follows the course rule again`);
                                   }}
                                 >
                                   Use course rule
@@ -629,9 +621,9 @@ function Student360Content() {
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={() => {
-                                      toggleStudentModuleOverride(student._id, m._id, "lock");
-                                      toast.info(`Locked ${m.title}`);
+                                    onClick={async () => {
+                                      const res = await perform(() => learning.toggleStudentModuleOverride(student._id, m._id, "lock"));
+                                      if (res.ok) toast.info(`Locked ${m.title}`);
                                     }}
                                   >
                                     <Lock className="h-3.5 w-3.5" /> Lock
@@ -639,10 +631,7 @@ function Student360Content() {
                                 ) : (
                                   <Button
                                     size="sm"
-                                    onClick={() => {
-                                      toggleStudentModuleOverride(student._id, m._id, "unlock");
-                                      toast.success(`Unlocked ${m.title}`);
-                                    }}
+                                    onClick={() => void perform(() => learning.toggleStudentModuleOverride(student._id, m._id, "unlock"), `Unlocked ${m.title}`)}
                                   >
                                     <Unlock className="h-3.5 w-3.5" /> Unlock
                                   </Button>
@@ -866,9 +855,11 @@ function Student360Content() {
                             className="h-8 text-xs"
                             value={cert.grade ?? ""}
                             onChange={(e) =>
-                              updateCertificate(cert._id, {
-                                grade: (e.target.value || undefined) as typeof cert.grade,
-                              })
+                              void perform(() =>
+                                certificates.updateCertificate(cert._id, {
+                                  grade: (e.target.value || undefined) as typeof cert.grade,
+                                })
+                              )
                             }
                           >
                             <option value="">No grade</option>
@@ -887,7 +878,7 @@ function Student360Content() {
                               type="date"
                               className="h-8 text-xs"
                               value={cert.ceremonyDate ?? ""}
-                              onChange={(e) => updateCertificate(cert._id, { ceremonyDate: e.target.value || undefined })}
+                              onChange={(e) => void perform(() => certificates.updateCertificate(cert._id, { ceremonyDate: e.target.value || undefined }))}
                             />
                           </div>
                         )}
@@ -1051,11 +1042,10 @@ function Student360Content() {
               <div className="flex justify-end">
                 <Button
                   size="sm"
-                  disabled={!note.trim()}
-                  onClick={() => {
-                    addStudentNote(student._id, note.trim());
-                    setNote("");
-                    toast.success("Note saved");
+                  disabled={!note.trim() || performing}
+                  onClick={async () => {
+                    const res = await perform(() => people.addStudentNote(student._id, note.trim()), "Note saved");
+                    if (res.ok) setNote("");
                   }}
                 >
                   <StickyNote className="h-3.5 w-3.5" /> Save note
@@ -1099,10 +1089,9 @@ function Student360Content() {
         description="Their fees, attendance, quiz results and certificates are deleted too. This can't be undone. To keep the record, set the status to Dropped instead."
         confirmLabel="Remove Student"
         destructive
-        onConfirm={() => {
-          deleteStudent(student._id);
-          toast.success(`${student.name} removed`);
-          router.push("/admin/students");
+        onConfirm={async () => {
+          const res = await perform(() => people.deleteStudent(student._id), `${student.name} removed`);
+          if (res.ok) router.push("/admin/students");
         }}
       />
       <ConfirmDialog
@@ -1132,9 +1121,9 @@ function Student360Content() {
         description={`${student.name}'s past scores for this quiz are deleted and they can take it again from the first attempt.`}
         confirmLabel="Reset attempts"
         onConfirm={() => {
-          if (resetQuiz) resetQuizAttempts(student._id, resetQuiz.id);
+          const target = resetQuiz;
           setResetQuiz(null);
-          toast.success("Attempts reset");
+          if (target) void perform(() => learning.resetQuizAttempts(student._id, target.id), "Attempts reset");
         }}
       />
       <ConfirmDialog
@@ -1149,9 +1138,9 @@ function Student360Content() {
         confirmLabel="Revoke"
         destructive
         onConfirm={() => {
-          if (revokeCert) revokeCertificate(revokeCert.id);
+          const target = revokeCert;
           setRevokeCert(null);
-          toast.success("Certificate revoked");
+          if (target) void perform(() => certificates.revokeCertificate(target.id), "Certificate revoked");
         }}
       />
 
@@ -1162,7 +1151,7 @@ function Student360Content() {
           </DialogHeader>
           {editForm && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const err =
                   validateRequired(editForm.name, "Name") ||
@@ -1177,14 +1166,17 @@ function Student360Content() {
                   const full = studentBatches.find((b) => seatsTaken(students, enrollments, b._id) >= b.capacity);
                   if (full) return toast.error(`${full.name} is full (${full.capacity} seats).`);
                 }
-                updateStudent(student._id, {
-                  ...editForm,
-                  name: editForm.name.trim(),
-                  email: editForm.email.trim(),
-                  photoUrl: editForm.photoUrl || undefined,
-                });
-                setEditOpen(false);
-                toast.success("Student profile updated");
+                const res = await perform(
+                  () =>
+                    people.updateStudent(student._id, {
+                      ...editForm,
+                      name: editForm.name.trim(),
+                      email: editForm.email.trim(),
+                      photoUrl: editForm.photoUrl || undefined,
+                    }),
+                  "Student profile updated"
+                );
+                if (res.ok) setEditOpen(false);
               }}
               className="space-y-3"
             >
@@ -1290,7 +1282,7 @@ function Student360Content() {
                 />
               </div>
               <p className="text-[11px] text-slate-500">Fees are changed from Fees & Receipts, not here.</p>
-              <Button type="submit" className="w-full">
+              <Button type="submit" className="w-full" disabled={performing}>
                 Save changes
               </Button>
             </form>

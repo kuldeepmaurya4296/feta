@@ -6,6 +6,8 @@ The browser store already holds one array per collection, shaped like MongoDB do
 
 Every index below backs a real query in a screen or a rule. Don't add indexes "just in case": each one costs storage and slows writes.
 
+**Built in M0:** `src/server/db/indexes.ts` holds every index in this section (90 on 47 collections; `npm run db:indexes`). "Unique sparse" below is built as a unique index with a partial filter `{ field: { $gt: "" } }`, so records without the field **or with an empty string** don't collide (a plain sparse index treats `""` as a value). The seed (`src/server/db/seed.ts`) adds the server fields: `students.nameLower` and 10-digit phones, `batches.seatsTaken`, `coupons.usedCount`, `fees.refundedAmount`, `lessonProgress.courseId`, `submissions.batchId`, and folds the browser's one-log-per-visit `liveWatchLogs` into one document per student and session with summed `minutes`. Seeded browser collections keep their ISO date strings for now (the shared rules compare strings, and seed `paidAt`/`joinedAt` mix date-only and date-time values); each area converts its timestamps to `Date` when its repo is written. Server-only collections (`users`, `otpCodes`, logs, `outbox`, `rateLimits`) use `Date`, which TTL indexes need.
+
 ### Sign-in and people
 
 | Collection | Notes | Indexes |
@@ -49,9 +51,9 @@ Every index below backs a real query in a screen or a rule. Don't add indexes "j
 | `liveSessions` | | `{ batchId: 1, startAt: 1 }` · `{ startAt: 1 }` (reminder cron) |
 | `liveWatchLogs` | One doc per student per session: `joinedAt` of the open visit and summed `minutes` (join/leave update it) | `{ sessionId: 1, studentId: 1 }` unique |
 | `announcements` | | `{ batchId: 1, createdAt: -1 }` |
-| `assessments`, `assessmentResults` | | `{ batchId: 1 }` / `{ assessmentId: 1, studentId: 1 }` unique |
+| `assessments`, `assessmentResults` | Assessments belong to a course (no `batchId` field) | `{ courseId: 1 }` / `{ assessmentId: 1, studentId: 1 }` unique |
 | `certificates` | `verifyCode` is random, not a counter ([02 §8](02-architecture.md#8-conventions)) | `{ verifyCode: 1 }` unique · `{ certificateNo: 1 }` unique · `{ studentId: 1, courseId: 1 }` unique |
-| `guestLectures`, `supportTickets` | | `{ date: -1 }` / `{ status: 1, createdAt: -1 }` · `{ studentId: 1 }` |
+| `guestLectures`, `supportTickets` | Guest lectures are dated by `scheduledDate` | `{ scheduledDate: -1 }` · `{ batchId: 1 }` / `{ status: 1, createdAt: -1 }` · `{ studentId: 1 }` |
 
 ### Money
 
@@ -124,4 +126,4 @@ Atlas Free allows 0.5 GB (decision E), so at this rate plan the move to Flex (5 
 | Indexes | `npm run db:indexes` runs `src/server/db/indexes.ts`. Also run in CI before integration tests. Index builds on Atlas are online, so no downtime. |
 | Migrations | Plain scripts in `scripts/migrations/2027-01-10-add-batch-to-submissions.ts`, each idempotent, recorded in a `migrations` collection. Run with `npm run db:migrate`. |
 | Backups | **While on Atlas Free (decision E):** turn on the free daily snapshot in the cluster's Backup tab if Atlas offers it (its docs differ; check in M0). There is no point-in-time restore. The `backup-export` cron runs **daily** and exports **every collection** as gzipped EJSON with the driver (Vercel has no `mongodump` binary) to the private R2 bucket, kept 30 days by an R2 lifecycle rule; the whole database is under 0.5 GB, so this costs cents. **After moving to Flex:** Flex has daily snapshots and Dedicated clusters add point-in-time restore; the cron can drop to weekly for the money collections (`fees`, `refunds`, `enrollments`, `certificates`). |
-| Restore drill | Once before launch and every quarter: restore the latest export (or snapshot) into a scratch database and run the integration tests against it. |
+| Restore drill | Once before launch and every quarter: download a day's folder from R2 `backups/<date>/`, run `npm run db:restore -- --from=<folder> --db=feta_lms_restore` (it needs an empty database, builds the indexes, and refuses a production name without `--into-production`), then point a Preview at it and check sign-in, a student's fees and a batch's attendance. Built in M7; the round trip (dates kept) is tested in `reports-jobs.test.ts`. |

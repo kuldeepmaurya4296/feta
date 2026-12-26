@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "framer-motion";
 import { ArrowRight, CheckCircle2, PlayCircle } from "lucide-react";
 import { ConsentCheckbox, makeConsent } from "@/components/shared/ConsentCheckbox";
 import { useLMS } from "@/context/LMSContext";
@@ -76,6 +76,15 @@ export default function LandingPage() {
     damping: 30,
     restDelta: 0.001,
   });
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: heroScroll } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const heroBgY = useTransform(heroScroll, [0, 1], ["0%", "22%"]);
+  const heroBgScale = useTransform(heroScroll, [0, 1], [1.05, 1.15]);
+  const heroContentY = useTransform(heroScroll, [0, 1], ["0%", "14%"]);
+  const heroContentOpacity = useTransform(heroScroll, [0, 0.85], [1, 0.15]);
 
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [checkoutCourse, setCheckoutCourse] = useState<Course | null>(null);
@@ -217,20 +226,29 @@ export default function LandingPage() {
       />
       <PublicNavbar transparentOverHero />
 
-      <section className="relative flex min-h-[88vh] lg:min-h-screen w-full items-center justify-center overflow-hidden rounded-b-[20px]">
-        <Image
-          src="/hero-academy.jpg"
-          alt="Fakhri e-Commerce Training Academy studio"
-          fill
-          priority
-          className="object-cover object-center"
-        />
+      <section ref={heroRef} className="relative flex min-h-[88vh] lg:min-h-screen w-full items-center justify-center overflow-hidden rounded-b-[20px]">
+        <motion.div
+          aria-hidden="true"
+          style={prefersReducedMotion ? undefined : { y: heroBgY, scale: heroBgScale }}
+          className="absolute inset-0 will-change-transform"
+        >
+          <Image
+            src="/hero-academy.jpg"
+            alt="Fakhri e-Commerce Training Academy studio"
+            fill
+            priority
+            className="object-cover object-center"
+          />
+        </motion.div>
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-b from-black/70 via-slate-950/60 to-slate-950/80"
         />
 
-        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pt-24 pb-16 text-center text-white sm:px-6">
+        <motion.div
+          style={prefersReducedMotion ? undefined : { y: heroContentY, opacity: heroContentOpacity }}
+          className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 pt-24 pb-16 text-center text-white will-change-transform sm:px-6"
+        >
           {heroConfig.enrollmentBenefitTitle && (
             <span className="mb-5 rounded-full border border-white/25 bg-white/15 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-teal-200 backdrop-blur-md">
               {heroConfig.enrollmentBenefitTitle}
@@ -320,7 +338,7 @@ export default function LandingPage() {
               Admissions helpline: <span className="font-bold">{academy.helpline}</span>
             </a>
           )}
-        </div>
+        </motion.div>
       </section>
 
       <section id="methodology" className="border-t border-slate-200/80 bg-slate-50/70 py-16 dark:border-slate-800 dark:bg-slate-900/40">

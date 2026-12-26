@@ -86,13 +86,15 @@ export function LiveClassCard({ courseId }: { courseId: string }) {
             disabled={state === "upcoming"}
             title={state === "upcoming" ? "Opens 15 minutes before the class" : undefined}
             onClick={async () => {
-              const target = safeUrl(session.joinUrl, { allowRelative: false });
+              // With the classroom on the API the link is given only when joining, so watch time is always counted.
+              const res = await live.join(session._id);
+              if (!res.ok) return toast.error(res.error.message);
+              const given = res.data && typeof res.data === "object" && "joinUrl" in res.data ? res.data.joinUrl : "";
+              const target = safeUrl(given || session.joinUrl, { allowRelative: false });
               if (!target) {
                 toast.error("Invalid live class link. Please contact your mentor.");
                 return;
               }
-              const res = await live.join(session._id);
-              if (!res.ok) return toast.error(res.error.message);
               window.open(target, "_blank", "noopener,noreferrer");
               toast.success("Joined — your watch time is being counted.");
             }}

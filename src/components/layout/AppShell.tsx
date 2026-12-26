@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -50,7 +50,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { NotificationBell } from "@/components/student/NotificationBell";
 import { buildStudentNav, StudentNavItem } from "@/lib/studentSelectors";
-import { DEMO_MODE } from "@/lib/demo";
+import { API_AUTH, API_ONLY, DEMO_MODE } from "@/lib/demo";
+import { useServerReady } from "@/lib/syncStatus";
+import { useServices } from "@/services";
 import { can, canOpenAdminPath, ROLE_LABEL } from "@/lib/permissions";
 import { AdminAlertsBell } from "@/components/admin/AdminAlertsBell";
 import { cn } from "@/lib/utils";
@@ -110,7 +112,6 @@ export function AppShell({
     currentUser,
     secondStepPending,
     accounts,
-    signOut: endSession,
     demoSignInAs,
     exportStateJson,
     importStateJson,
@@ -121,7 +122,13 @@ export function AppShell({
     getStudentFeeSummary,
     isStudentEnrolledInCourse,
   } = useLMS();
-  const showDemoSwitcher = DEMO_MODE;
+  // The demo switch signs in without a password, so it never exists with API sign-in.
+  const showDemoSwitcher = DEMO_MODE && !API_AUTH;
+  const { auth } = useServices();
+  const serverReady = useServerReady();
+  // API sign-in: check the server's session once per visit before guarding the page.
+  const [sessionChecked, setSessionChecked] = useState(!API_AUTH);
+  const syncStarted = useRef(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -134,11 +141,17 @@ export function AppShell({
   const pageAllowed = portal === "student" || canOpenAdminPath(currentUser?.role, pathname);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!API_AUTH || !hydrated || syncStarted.current) return;
+    syncStarted.current = true;
+    void auth.syncSession().finally(() => setSessionChecked(true));
+  }, [auth, hydrated]);
+
+  useEffect(() => {
+    if (!hydrated || !sessionChecked) return;
     if (!currentUser) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     else if (secondStepPending) router.replace(`/login/verify?next=${encodeURIComponent(pathname)}`);
     else if (wrongPortal) router.replace(isStaff ? "/admin" : "/student");
-  }, [hydrated, currentUser, secondStepPending, wrongPortal, isStaff, pathname, router]);
+  }, [hydrated, sessionChecked, currentUser, secondStepPending, wrongPortal, isStaff, pathname, router]);
 
   // Demo only: jump to the other portal by signing in as a sample account of that kind.
   const switchPortal = (target: "admin" | "student") => {
@@ -187,7 +200,7 @@ export function AppShell({
   const moreActive = moreItems.some((i) => isActive(pathname, i.href));
 
   const signOut = () => {
-    endSession();
+    void auth.signOut();
     toast.info("Signed out");
     router.push("/login");
   };
@@ -372,6 +385,14 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
+              aria-label="Quick search"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100 sm:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 cursor-pointer"
             >
               <Search className="h-3.5 w-3.5" />
@@ -431,7 +452,7 @@ export function AppShell({
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {switchingTo ? (
             <BrandLoader variant={switchingTo} />
-          ) : hydrated && currentUser && !wrongPortal && !secondStepPending ? (
+          ) : hydrated && currentUser && !wrongPortal && !secondStepPending && (!API_ONLY || serverReady) ? (
             !pageAllowed ? (
               <div className="mx-auto max-w-md rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
                 <p className="font-bold">You don&apos;t have access to this page</p>
@@ -474,7 +495,7 @@ export function AppShell({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1.5 py-1.5 pb-[calc(env(safe-area-inset-bottom)+0.45rem)] shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
         {primaryItems.map((item) => {
           const Icon = item.icon;
@@ -485,13 +506,15 @@ export function AppShell({
               href={item.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-1 text-[10px] font-semibold",
-                active ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
+                "relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition-colors",
+                active
+                  ? "bg-teal-50 text-teal-700 font-bold dark:bg-teal-950/60 dark:text-teal-300"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               )}
             >
               <Icon className="h-4 w-4" />
-              <span className="whitespace-nowrap">{item.short}</span>
-              {item.dot && <span className="absolute right-1/3 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
+              <span className="max-w-full truncate">{item.short}</span>
+              {item.dot && <span className="absolute right-1/3 top-1 h-1.5 w-1.5 rounded-full bg-amber-500" />}
             </Link>
           );
         })}
@@ -499,13 +522,19 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
+            aria-expanded={moreOpen}
             className={cn(
-              "flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 py-1 text-[10px] font-semibold cursor-pointer",
-              moreActive ? "text-teal-600 dark:text-teal-400" : "text-slate-500"
+              "relative flex min-h-[44px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition-colors cursor-pointer",
+              moreActive
+                ? "bg-teal-50 text-teal-700 font-bold dark:bg-teal-950/60 dark:text-teal-300"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
             )}
           >
             <MoreHorizontal className="h-4 w-4" />
             <span className="whitespace-nowrap">More</span>
+            {moreItems.some((i) => i.dot || i.badge) && (
+              <span className="absolute right-1/3 top-1 h-1.5 w-1.5 rounded-full bg-teal-500" />
+            )}
           </button>
         )}
       </nav>
@@ -513,7 +542,14 @@ export function AppShell({
       {/* Mobile "More" menu */}
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
         <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto p-4">
-          <DialogTitle className="text-sm">More</DialogTitle>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+            <div>
+              <DialogTitle className="text-sm font-bold">
+                {portal === "admin" ? "Admin Navigation" : "Student Navigation"}
+              </DialogTitle>
+              <p className="text-[11px] text-slate-500">All pages &amp; quick actions</p>
+            </div>
+          </div>
           <div className="mt-2 grid gap-1">
             {moreItems.map((item) => {
               const Icon = item.icon;
@@ -523,27 +559,37 @@ export function AppShell({
                   key={item.href}
                   href={item.href}
                   onClick={() => setMoreOpen(false)}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold",
+                    "flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors",
                     active
-                      ? "bg-teal-600 text-white"
+                      ? "bg-teal-600 text-white shadow-sm"
                       : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   <span className="flex-1">{item.label}</span>
-                  {item.badge && <span className="text-xs font-bold">{item.badge}</span>}
+                  {item.badge && (
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[10px] font-bold",
+                        active ? "bg-white/20 text-white" : "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
           </div>
           <div className="mt-3 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-800">
             {viewingAs}
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="outline"
                 size="sm"
-                className="flex-1"
+                className="min-h-[40px]"
                 onClick={() => {
                   setMoreOpen(false);
                   setCmdOpen(true);
@@ -551,10 +597,17 @@ export function AppShell({
               >
                 <Search className="h-3.5 w-3.5" /> Search
               </Button>
-              <Button variant="outline" size="sm" className="flex-1" onClick={signOut}>
+              <Button variant="outline" size="sm" className="min-h-[40px]" onClick={signOut}>
                 <LogOut className="h-3.5 w-3.5" /> Sign out
               </Button>
             </div>
+            <Link
+              href="/"
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-[40px] items-center justify-center rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              ← Landing Page
+            </Link>
           </div>
         </DialogContent>
       </Dialog>

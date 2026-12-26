@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { LANDING_ICONS } from "@/components/landing/landingIcons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { LandingContent, LandingIcon } from "@/data";
 import { safeUrl } from "@/lib/utils";
 
@@ -38,13 +39,15 @@ const clean = (list: string[]) => list.map((l) => l.trim()).filter(Boolean);
 
 /** Website CMS → Landing Text: every marketing line on the home page, register page and navbar. */
 export function LandingContentForm() {
-  const { landing, updateLanding } = useLMS();
+  const { landing } = useLMS();
+  const { website } = useServices();
+  const { perform, pending } = usePerform();
   const [f, setF] = useState<LandingContent>(landing);
   const set = <K extends keyof LandingContent>(key: K, value: LandingContent[K]) => setF((prev) => ({ ...prev, [key]: value }));
 
-  const save = (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateLanding({
+    await perform(() => website.updateLanding({
       ...f,
       methodology: {
         ...f.methodology,
@@ -55,8 +58,7 @@ export function LandingContentForm() {
       features: { ...f.features, items: f.features.items.filter((i) => i.title.trim()) },
       banner: { ...f.banner, points: clean(f.banner.points) },
       navLinks: f.navLinks.filter((l) => l.label.trim() && safeUrl(l.href, { allowRelative: true })),
-    });
-    toast.success("Landing page text saved");
+    }), "Landing page text saved");
   };
 
   const pillars = f.methodology.pillars;
@@ -276,7 +278,7 @@ export function LandingContentForm() {
         </CardContent>
       </Card>
 
-      <Button type="submit" size="lg">
+      <Button type="submit" size="lg" disabled={pending}>
         Save Landing Text
       </Button>
     </form>

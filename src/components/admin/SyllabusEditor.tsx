@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { parseDayRange } from "@/components/admin/ModuleForm";
 import { useLMS } from "@/context/LMSContext";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 import { Course, CourseSyllabus, CurriculumDay, CurriculumDayKind, formatDayRange } from "@/data";
 import { cn } from "@/lib/utils";
 
@@ -64,7 +66,9 @@ export function SyllabusEditor({
   onOpenChange: (v: boolean) => void;
   course: Course;
 }) {
-  const { modules, getSyllabus, updateSyllabus, saveCurriculumDay, deleteCurriculumDay } = useLMS();
+  const { modules, getSyllabus } = useLMS();
+  const { catalogue } = useServices();
+  const { perform, pending } = usePerform();
   const syllabus = getSyllabus(course._id);
   const totalDays = course.durationDays ?? syllabus?.totalDays ?? 30;
   const days = syllabus?.days ?? [];
@@ -118,7 +122,7 @@ export function SyllabusEditor({
     setEditingDay(d.day);
   };
 
-  const saveDay = () => {
+  const saveDay = async () => {
     const start = Math.round(dayForm.day);
     const end = Math.max(start, Math.round(dayForm.dayEnd || start));
     if (!dayForm.title.trim()) return toast.error("Add a topic title.");
@@ -128,7 +132,7 @@ export function SyllabusEditor({
       (d) => d.day !== editingDay && start <= (d.dayEnd ?? d.day) && end >= d.day
     );
     if (clash) return toast.error(`${formatDayRange(clash)} already has "${clash.title}".`);
-    saveCurriculumDay(
+    const res = await perform(() => catalogue.saveCurriculumDay(
       course._id,
       {
         day: start,
@@ -140,14 +144,13 @@ export function SyllabusEditor({
         summary: dayForm.summary.trim(),
       },
       editingDay || undefined
-    );
-    toast.success(editingDay ? "Topic updated" : "Topic added");
-    setEditingDay(null);
+    ), editingDay ? "Topic updated" : "Topic added");
+    if (res.ok) setEditingDay(null);
   };
 
-  const saveOverview = (e: React.FormEvent) => {
+  const saveOverview = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateSyllabus(course._id, {
+    await perform(() => catalogue.updateSyllabus(course._id, {
       tagline: form.tagline.trim(),
       format: form.format.trim(),
       syllabusPdfUrl: form.syllabusPdfUrl.trim(),
@@ -164,8 +167,7 @@ export function SyllabusEditor({
           return { title: title.trim(), detail: rest.join(" — ").trim() };
         }),
       eligibilityNote: form.eligibilityNote.trim(),
-    });
-    toast.success("Syllabus saved");
+    }), "Syllabus saved");
   };
 
   const counted = days.reduce(
@@ -286,7 +288,7 @@ export function SyllabusEditor({
                   <Button size="sm" variant="ghost" onClick={() => setEditingDay(null)}>
                     Cancel
                   </Button>
-                  <Button size="sm" onClick={saveDay}>
+                  <Button size="sm" disabled={pending} onClick={saveDay}>
                     {editingDay ? "Save topic" : "Add topic"}
                   </Button>
                 </div>
@@ -330,10 +332,10 @@ export function SyllabusEditor({
                       variant="ghost"
                       className="h-7 w-7 text-rose-600"
                       aria-label="Delete topic"
-                      onClick={() => {
-                        deleteCurriculumDay(course._id, d.day);
-                        if (editingDay === d.day) setEditingDay(null);
-                        toast.success("Topic removed");
+                      disabled={pending}
+                      onClick={async () => {
+                        const res = await perform(() => catalogue.deleteCurriculumDay(course._id, d.day), "Topic removed");
+                        if (res.ok && editingDay === d.day) setEditingDay(null);
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -411,7 +413,7 @@ export function SyllabusEditor({
                 onChange={(e) => setForm({ ...form, eligibilityNote: e.target.value })}
               />
             </div>
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full" disabled={pending}>
               Save overview
             </Button>
           </form>

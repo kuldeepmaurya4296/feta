@@ -38,6 +38,7 @@ import { Course, CourseModule, FORMAT_LABEL, getCourseFormat, Lesson, LessonStep
 import { cn, DynamicLessonStep, formatDate, getLessonSteps, plural, safeUrl } from "@/lib/utils";
 import { FileAttachments, FileList } from "@/components/shared/FileAttachments";
 import { toast } from "sonner";
+import { API_LEARNING } from "@/lib/demo";
 import { useCategoryName } from "@/hooks/useCategoryName";
 
 const stepIconMap: Record<LessonStepType, typeof PlayCircle> = {
@@ -324,9 +325,7 @@ function LessonViewerInner({ course }: { course: Course }) {
     lessons,
     submissions,
     isModuleUnlockedForStudent,
-    markStepComplete,
     getPracticalDueDate,
-    saveLessonProgress,
     getQuizAccess,
     getCourseProgress,
     activeProgress,
@@ -421,12 +420,21 @@ function LessonViewerInner({ course }: { course: Course }) {
   const [activeLessonId, setActiveLessonId] = useState(startAt.lessonId);
   const [activeStepType, setActiveStepType] = useState<LessonStepType>(startAt.step);
 
+  // With the API the lesson body comes from the server, which checks the module is unlocked.
+  useEffect(() => {
+    if (!API_LEARNING || !activeLessonId) return;
+    void learning.openLesson(activeLessonId).then((res) => {
+      if (!res.ok && res.error.code !== "unavailable") toast.error(res.error.message);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLessonId]);
+
   // Remember where a recorded lesson was left so Home can offer "Continue watching".
   useEffect(() => {
     if (!isRecorded || !activeLessonId) return;
     const prev = activeProgress.lessonProgress?.[activeLessonId];
     if (prev?.step === activeStepType) return;
-    saveLessonProgress(activeStudent._id, activeLessonId, {
+    void learning.saveLessonProgress(activeLessonId, {
       step: activeStepType,
       watchedPercent: prev?.watchedPercent ?? 0,
     });
@@ -508,14 +516,13 @@ function LessonViewerInner({ course }: { course: Course }) {
         return;
       }
     }
-    markStepComplete(
-      activeStudent._id,
+    void learning.markStepComplete(
       currentLesson._id,
       activeStep.key,
       currentSteps.map((s) => s.key)
     );
     if (activeStep.type === "video") {
-      saveLessonProgress(activeStudent._id, currentLesson._id, { step: "video", watchedPercent: 100 });
+      void learning.saveLessonProgress(currentLesson._id, { step: "video", watchedPercent: 100 });
     }
     toast.success(`Completed: ${activeStep.label}`);
     if (nextStepItem) {

@@ -76,7 +76,8 @@ export function PaymentDialog({
   const failed = result?.status === "failed";
 
   return (
-    <Dialog open={open} onOpenChange={(v) => step !== "processing" && onOpenChange(v)}>
+    // While paying, Razorpay's own window sits on top; a modal dialog would keep focus away from it.
+    <Dialog open={open} modal={step !== "processing"} onOpenChange={(v) => step !== "processing" && onOpenChange(v)}>
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>

@@ -52,12 +52,9 @@ function AdminFeesContent() {
     fees,
     enrollments,
     feeReminders,
-    deleteFeePayment,
     getStudentCourseIds,
     getCourseFeeSummary,
-    logFeeReminder,
     academy,
-    updateFeePayment,
     getStudentBatch,
     getStudentBatchIds,
     currentUser,
@@ -108,7 +105,7 @@ function AdminFeesContent() {
       status: paymentStatus(f),
     });
   };
-  const saveEditFee = (e: React.FormEvent) => {
+  const saveEditFee = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editFee) return;
     const amount = Number(editForm.amount);
@@ -122,7 +119,13 @@ function AdminFeesContent() {
     }
     // Keep the original time when the day has not changed.
     const paidAt = editForm.paidAt === editFee.paidAt.slice(0, 10) ? editFee.paidAt : editForm.paidAt;
-    updateFeePayment(editFee._id, { ...editForm, paidAt, amount, referenceId: editForm.referenceId.trim(), note: editForm.note.trim() });
+    const next = { ...editForm, paidAt, amount, referenceId: editForm.referenceId.trim(), note: editForm.note.trim() };
+    // Only what changed is sent: online receipts accept a new note but not new money details.
+    const before = { ...editForm, amount: editFee.amount, mode: editFee.mode, referenceId: editFee.referenceId, note: editFee.note, paidAt: editFee.paidAt, status: paymentStatus(editFee) };
+    const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => before[k as keyof typeof before] !== v)) as Partial<typeof next>;
+    if (Object.keys(patch).length === 0) return setEditFee(null);
+    const res = await payments.updatePayment(editFee._id, patch);
+    if (!res.ok) return toast.error(res.error.message);
     toast.success(`Receipt ${editFee.receiptNo} updated`);
     setEditFee(null);
   };
@@ -236,18 +239,21 @@ function AdminFeesContent() {
 
   const reminderText = (name: string, course: string, due: number) =>
     fillReminder(academy.feeReminderTemplate, { name, course, due, academy: academy.name });
-  const remind = (r: (typeof dueRows)[number]) => {
+  const remind = async (r: (typeof dueRows)[number]) => {
     const text = reminderText(r.student.name, courseTitle(r.courseId), r.fee.due);
     window.open(waLink(r.student.phone, text), "_blank", "noopener,noreferrer");
-    logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due });
-    toast.success(`Reminder logged for ${r.student.name}`);
+    const res = await payments.logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due });
+    if (res.ok) toast.success(`Reminder logged for ${r.student.name}`);
+    else toast.error(res.error.message);
   };
   const selectedRows = dueRows.filter((r) => selected.includes(r.key));
   const remindSelected = async () => {
     const text = selectedRows
       .map((r) => `${r.student.name} (${r.student.phone}): ${reminderText(r.student.name, courseTitle(r.courseId), r.fee.due)}`)
       .join("\n\n");
-    selectedRows.forEach((r) => logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due }));
+    const logged = await Promise.all(selectedRows.map((r) => payments.logFeeReminder({ studentId: r.student._id, courseId: r.courseId, amount: r.fee.due })));
+    const failed = logged.find((x) => !x.ok);
+    if (failed && !failed.ok) toast.error(failed.error.message);
     try {
       await navigator.clipboard.writeText(text);
       toast.success(`${selectedRows.length} reminders logged · messages copied for WhatsApp`);
@@ -855,10 +861,11 @@ function AdminFeesContent() {
         description="This will remove the payment record from the ledger."
         confirmLabel="Delete Receipt"
         destructive
-        onConfirm={() => {
+        onConfirm={async () => {
           if (deleteFeeTarget) {
-            deleteFeePayment(deleteFeeTarget._id);
-            toast.success("Receipt deleted");
+            const res = await payments.deletePayment(deleteFeeTarget._id);
+            if (res.ok) toast.success("Receipt deleted");
+            else toast.error(res.error.message);
           }
         }}
       />

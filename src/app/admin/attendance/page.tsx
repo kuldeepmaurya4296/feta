@@ -15,6 +15,8 @@ import { useLMS } from "@/context/LMSContext";
 import { Student, getBatchDayNumber, toISODate } from "@/data";
 import { downloadCsv, formatDate, plural } from "@/lib/utils";
 import { toast } from "sonner";
+import { usePerform } from "@/hooks/useAction";
+import { useServices } from "@/services";
 
 export default function AdminAttendancePage() {
   const {
@@ -22,14 +24,14 @@ export default function AdminAttendancePage() {
     students,
     attendance,
     activeFaculty,
-    setAttendanceStatus,
-    markAllPresent,
     getStudentAttendanceRate,
     getSyllabus,
     getCurriculumDay,
     academy,
     getStudentBatchIds,
   } = useLMS();
+  const { attendance: marks } = useServices();
+  const { perform } = usePerform();
   const attNeed = academy.certificateAttendancePercent;
   // Faculty view: a trainer marks attendance for their own batches only.
   const batches = activeFaculty
@@ -298,8 +300,7 @@ export default function AdminAttendancePage() {
                             id={`${s._id}-${date}`}
                             value={record?.status}
                             onChange={(status) => {
-                              setAttendanceStatus(s._id, batchId, date, status, attMeta);
-                              toast.success(`${s.name} marked ${status}`);
+                              void perform(() => marks.setAttendanceStatus(s._id, batchId, date, status, attMeta), `${s.name} marked ${status}`);
                             }}
                           />
                         )}
@@ -483,9 +484,8 @@ export default function AdminAttendancePage() {
         description={`Mark all ${batchStudents.length} students in ${selectedBatch?.code || "this batch"} as Present for ${date}${dayTopic ? ` (Day ${batchDay}: ${dayTopic.title})` : ""}.`}
         confirmLabel="Mark All Present"
         onConfirm={() => {
-          markAllPresent(batchId, date, attMeta);
           setConfirmMarkAll(false);
-          toast.success(`Marked all students Present for ${date}`);
+          void perform(() => marks.markAllPresent(batchId, date, attMeta), `Marked all students Present for ${date}`);
         }}
       />
     </>
